@@ -2,7 +2,7 @@ defmodule Ket.Scripts.DeadLetters do
   @moduledoc """
   Dead letters of scripts (03 §10.2): Oban jobs of the `scripts` and `scripts_spill` queues that exhausted their
   attempts (`discarded`),
-  kept 30 days (`Ket.Jobs.Prune`). No extra table. A job belongs to the environment in its args (`"env"`), which
+  kept `KET_JOB_HISTORY_RETENTION_DAYS` (`Ket.Jobs.Prune`). No extra table. A job belongs to the environment in its args (`"env"`), which
   every scripts job carries (`Ket.Scripts.Jobs.WebhookReceive`, `Ket.Scripts.Jobs.Invoke`), so another
   environment's dead letters are `not_found`.
 

@@ -20,7 +20,7 @@ PATCH /api/v1/environments/{env_id}/findings-settings
 | MCP tool | [`findings_settings_update`](../../mcp/insights.md#findings_settings_update) |
 
 Sets anomaly detection for the environment (anomalies_enabled; null returns to the default, on for production)
-and the project's finding notifications: notify (off by default, OD-69: findings only land in the inbox and the
+and the project's finding notifications: notify (off by default: findings only land in the inbox and the
 digest), min_severity and channels (the crash alert action shapes; *_secret fields name project secrets). When
 notify is on, each new finding at or above min_severity is sent once to every channel. Omitted keys are kept.
 

@@ -21,6 +21,7 @@ defmodule Ket.Ops.Krm.Agent do
     do: {:error, Ket.Error.new(:forbidden, "the KRM agent API takes a ket_krm_ token on /krm/v1")}
 
   @doc false
+  # `sha256` is the stored version's, whose secrets are still references
   def config(v), do: %{id: v.id, version: v.version, sha256: v.sha256, config: v.config}
 
   @doc false
@@ -29,7 +30,10 @@ defmodule Ket.Ops.Krm.Agent do
       type: :object,
       nullable: true,
       properties: %{
-        id: %Schema{type: :string, description: "`krv_` id; send it back as `have`"},
+        id: %Schema{
+          type: :string,
+          description: "opaque version id (starts with `krv_`); send it back as `have`"
+        },
         version: %Schema{type: :integer},
         sha256: %Schema{type: :string},
         config: Schemas.json("the resolved monitor config")
@@ -81,6 +85,11 @@ defmodule Ket.Ops.Krm.Hello do
         available: %Schema{type: :array, items: %Schema{type: :string}},
         overrides: Schemas.json("the krm.toml [overrides]"),
         runtimes: %Schema{type: :array, items: %Schema{type: :object}},
+        runtimes_total: %Schema{
+          type: :integer,
+          minimum: 0,
+          description: "how many runtimes were found; runtimes may be cut"
+        },
         sent_at_ms: %Schema{
           type: :integer,
           description: "the agent clock (Unix ms) when it sent the hello"
@@ -202,7 +211,10 @@ defmodule Ket.Ops.Krm.ConfigPoll do
 
     OpenApiSpex.schema(
       Schemas.input("KrmConfigPollInput", %{
-        have: %Schema{type: :string, description: "the `krv_` id the agent runs"},
+        have: %Schema{
+          type: :string,
+          description: "the config id the agent runs, as last answered"
+        },
         wait: %Schema{
           type: :integer,
           minimum: 0,
@@ -238,7 +250,8 @@ defmodule Ket.Ops.Krm.ConfigPoll do
     The KRM agent's config long poll (GET /krm/v1/config?have=<krv>&wait=55 with its ket_krm_ token; not for
     members or models): answers the monitor's current config version at once when it differs from have, else
     waits up to wait seconds for a change pushed on any Ket node (about a second after it is saved) and answers
-    changed: false (304) when none came. Counts as contact for the online state.
+    changed: false (304) when none came. Vault references (vault:<secret name>) in the config are answered resolved,
+    and a changed secret counts as a change. Counts as contact for the online state.
     """,
     permission: "monitors:read",
     scope: :environment,
@@ -283,7 +296,7 @@ defmodule Ket.Ops.Krm.ConfigAck do
         "KrmConfigAckInput",
         %{
           version: %Schema{
-            description: "the `krv_` id (or the number) the agent applied or rejected"
+            description: "the config id (or the version number) the agent applied or rejected"
           },
           ok: %Schema{type: :boolean},
           error: %Schema{
@@ -369,6 +382,11 @@ defmodule Ket.Ops.Krm.StatusReport do
           ),
         inventory: Schemas.json("CPUs, mounts, interfaces, containers, GPUs, checks (≤ 256 KiB)"),
         runtimes: %Schema{type: :array, items: %Schema{type: :object}},
+        runtimes_total: %Schema{
+          type: :integer,
+          minimum: 0,
+          description: "how many runtimes were found; runtimes may be cut"
+        },
         clock_skew_ms: %Schema{type: :integer},
         last_seq: %Schema{type: :integer},
         transport: Schemas.json("mode, state, last_error, last_success (shown on the monitor)")
@@ -453,6 +471,13 @@ defmodule Ket.Ops.Krm.Ingest do
           items: Schemas.json("ref, ts_ms, value; min, max, count, p95 for an aggregated point")
         },
         logs: %Schema{type: :array, items: Schemas.json("OTLP ResourceLogs (JSON)")},
+        otlp: %Schema{
+          type: :array,
+          items:
+            Schemas.json(
+              "an OTLP export request the agent forwards: signal (metrics | logs | traces), body (base64 protobuf)"
+            )
+        },
         stats: Schemas.json("the agent's buffer and collection counters"),
         part: %Schema{type: :integer},
         parts: %Schema{type: :integer}
@@ -493,7 +518,8 @@ defmodule Ket.Ops.Krm.Ingest do
     Content-Encoding, ≤ 8 MiB decoded and ≤ 50 000 points. A batch_id already accepted in the last 15 minutes
     answers duplicate: true; new series past max_series (per monitor) or max_series_per_env are refused and
     counted. Over 10 batches/s per monitor is 429, ingest backpressure 503 with Retry-After. Points land in
-    krm_samples (rolled up to 1 m, 1 h and 1 d), logs in otel_logs with source krm (scope logs). Not audited.
+    krm_samples (rolled up to 1 m, 1 h and 1 d), logs in otel_logs with source krm (scope logs), and
+    otlp (what apps sent to the agent's local receiver) where the OTLP receiver puts it. Not audited.
     """,
     permission: "monitors:write",
     scope: :environment,

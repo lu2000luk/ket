@@ -108,14 +108,14 @@ defmodule Ket.Wire do
 
   @doc """
   Decodes a decompressed KRM native batch (`krm.v1` `Batch`, 26 §8.2) in the NIF, on a dirty CPU scheduler:
-  `{:ok, %{batch_id, seq, sent_at_ms, config_version, defs, points, logs, stats, part, parts}}` (`defs` of
-  `t:krm_def/0`, `points` of `t:krm_point/0`, `logs` the encoded OTLP `ResourceLogs`, `stats` a map of the agent's
-  counters or nil), or `{:error, :invalid_frame | :batch_too_large}` (over 50 000 points or defs).
+  `{:ok, %{batch_id, seq, sent_at_ms, config_version, defs, points, logs, otlp, stats, part, parts}}` (`defs` of
+  `t:krm_def/0`, `points` of `t:krm_point/0`, `logs` the encoded OTLP `ResourceLogs`, `otlp` encoded export
+  requests `{signal, body}`, `stats` a map of the agent's counters or nil), or `{:error, :invalid_frame | :batch_too_large}` (over 50 000 points or defs).
   """
   @spec krm_decode(binary()) :: {:ok, map()} | {:error, :invalid_frame | :batch_too_large}
   def krm_decode(body) do
     case Native.krm_decode(body) do
-      {:ok, {id, seq, sent, version, defs, points, logs, stats, part, parts}} ->
+      {:ok, {id, seq, sent, version, defs, points, logs, stats, part, parts, otlp}} ->
         {:ok,
          %{
            batch_id: id,
@@ -125,6 +125,7 @@ defmodule Ket.Wire do
            defs: defs,
            points: points,
            logs: logs,
+           otlp: otlp,
            stats: krm_stats(stats),
            part: part,
            parts: parts

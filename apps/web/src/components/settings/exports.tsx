@@ -3,7 +3,7 @@
 
 import type { Schemas } from "@ket/api";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { DatabaseZap, Download, Plus } from "lucide-react";
+import { DatabaseZap, Download, Plus, RotateCcw, X } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { KindLabel, kindOptions } from "@/components/kind-label";
@@ -539,6 +539,22 @@ function Runs({
           paging={q}
           loading={q.isPending}
           rowKey={(r) => r.id ?? ""}
+          rowActions={(r) => [
+            canWrite &&
+              (r.status === "failed" || r.status === "cancelled") && {
+                id: "retry",
+                label: t("exports.retry"),
+                icon: <RotateCcw aria-hidden />,
+                onSelect: () => retry.mutate({ env_id: envId, id: r.id }),
+              },
+            canWrite &&
+              (r.status === "pending" || r.status === "running") && {
+                id: "cancel",
+                label: t("common.cancel"),
+                icon: <X aria-hidden />,
+                onSelect: () => cancel.mutate({ env_id: envId, id: r.id }),
+              },
+          ]}
           maxHeight="32rem"
           empty={<EmptyState title={t("exports.no_runs")} />}
         />
@@ -682,6 +698,22 @@ export function AdhocExports({ envId, canWrite }: { envId: string; canWrite: boo
           paging={q}
           loading={q.isPending}
           rowKey={(x) => x.id ?? ""}
+          rowActions={(x) => [
+            x.status === "succeeded" &&
+              !x.expired && {
+                id: "download",
+                label: t("exports.download"),
+                icon: <Download aria-hidden />,
+                onSelect: () => x.id && void download(x.id),
+              },
+            canWrite &&
+              (x.status === "pending" || x.status === "running") && {
+                id: "cancel",
+                label: t("common.cancel"),
+                icon: <X aria-hidden />,
+                onSelect: () => cancel.mutate({ env_id: envId, id: x.id }),
+              },
+          ]}
           controls={false}
           empty={<EmptyState title={t("exports.no_adhoc")} />}
         />

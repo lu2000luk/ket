@@ -19,10 +19,12 @@ GET /api/v1/environments/{env_id}/otel-settings
 | MCP tool | [`otel_settings_get`](../../mcp/events.md#otel_settings_get) |
 
 Reads how the edge's OTLP/HTTP receiver (POST /otlp/v1/traces, /logs, /metrics; protobuf or JSON) treats this
-environment: enabled, accept_publishable_keys (publishable keys may send traces and logs, never metrics) and
+environment: enabled, accept_publishable_keys (publishable keys may send traces and logs, never metrics), store
+(all, or forward_only: received items only go to the forward rules' destinations, nothing is kept in Ket) and
 the limits with their defaults: max_items per request (10000), max_attributes per item (128),
 max_attribute_value_bytes (4096), max_log_body_bytes (65536), max_span_events (128), max_span_links (128) and
-max_series_per_metric (10000), plus federation_cache_s (30: seconds a federated obs.query answer is cached).
+max_series_per_metric (10000), plus federation_cache_s (30: seconds a federated obs.query answer is cached),
+max_forward_rules per destination (32) and max_forward_destinations (20).
 Items over a limit are rejected and counted in the OTLP partial_success answer.
 
 ## Parameters
@@ -50,13 +52,18 @@ Response `200`:
   "endpoint": "/otlp",
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
   "federation_cache_s": 30,
+  "lost_signals": [],
   "max_attribute_value_bytes": 4096,
   "max_attributes": 128,
+  "max_forward_destinations": 20,
+  "max_forward_rules": 32,
   "max_items": 10000,
   "max_log_body_bytes": 65536,
   "max_series_per_metric": 10000,
   "max_span_events": 128,
-  "max_span_links": 128
+  "max_span_links": 128,
+  "store": "all",
+  "warnings": []
 }
 ```
 

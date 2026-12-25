@@ -19,7 +19,7 @@ GET /api/v1/environments/{env_id}/scripts/dead_letters
 | MCP tool | [`script_dead_letters_list`](../../mcp/scripts.md#script_dead_letters_list) |
 
 Script jobs of the environment that failed every attempt (webhooks.receive, jobs.run, cron and durable hook
-invocations) and were discarded; kept 30 days. Newest first (default 50, at most 100; pass `next` as `before`
+invocations) and were discarded; kept KET_JOB_HISTORY_RETENTION_DAYS (30 by default). Newest first (default 50, at most 100; pass `next` as `before`
 for the next page). Each shows the hook, attempts and the last errors, never the job's payload. Retry with
 script_dead_letters.retry or delete with script_dead_letters.discard.
 

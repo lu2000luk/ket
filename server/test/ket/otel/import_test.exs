@@ -141,6 +141,33 @@ defmodule Ket.Otel.ImportTest do
     assert length(rows(c, "otel_metrics", "ts")) == 8
   end
 
+  test "pull_filter keeps only the items it matches; the others count as filtered", c do
+    logs = for n <- 1..4, do: Map.put(log(n, c.at), "severity_number", if(n > 3, do: 17, else: 9))
+    keep = fn src -> put_in(c, [:inst], Map.put(c.inst, :config, %{"pull_filter" => src})) end
+
+    assert {:ok, %{"read" => 4, "written" => 1, "deduped" => 0, "filtered" => 3}} =
+             write(keep.("severity >= 17"), "logs", logs, c.at, c.at + 1000)
+
+    # a filter that stopped compiling fails the page: the cursor stays before it, so nothing is lost
+    assert {:error, msg} = write(keep.("nope =="), "logs", logs, c.at, c.at + 2000)
+    assert msg =~ "pull_filter" and msg =~ "integrations.update"
+
+    assert length(rows(c, "otel_logs", "time_ns")) == 1
+    assert Import.check_filter(~s(service == "web" && severity >= 13)) == :ok
+    assert {:error, "pull_filter" <> _} = Import.check_filter("nope ==")
+  end
+
+  test "pull_filter keeps a trace whole when one of its spans matches", c do
+    slow = %{span(1, 1, c.at) | "end_ns" => (c.at + 500) * 1_000_000}
+    spans = [slow, span(1, 2, c.at), span(2, 3, c.at)]
+    c = put_in(c, [:inst], Map.put(c.inst, :config, %{"pull_filter" => "duration_ms > 100"}))
+
+    assert {:ok, %{"written" => 2, "filtered" => 1}} =
+             write(c, "traces", spans, c.at, c.at + 1000)
+
+    assert rows(c, "otel_spans", "trace_id") |> List.flatten() |> Enum.uniq() == [hex(1, 32)]
+  end
+
   test "the insert token alone drops a replayed page; receiver rows are `otlp`", c do
     entries = [{:otel_log, otlp_log(c, 42)}]
     {_n, data} = Rows.encode(:otel_logs, c.env, entries)

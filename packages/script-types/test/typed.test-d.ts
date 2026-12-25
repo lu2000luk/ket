@@ -24,6 +24,23 @@ async function observability(prom: Ket.PrometheusClient, tempo: Ket.TempoClient)
 }
 sink(observability);
 
+// utils.ket with generated peers (21 §10): Op names, inputs and outputs come from ket types
+async function peers() {
+  const partner = utils.ket.connect("partner");
+  const r = await partner.op("flags.list", { limit: 5 }, { timeoutMs: 800 });
+  expectType<Equal<typeof r.flags, ReadonlyArray<{ key?: string | null }> | null | undefined>>();
+  await partner.op("flags.list");
+  await partner.op("computed.set", { key: "score", value: 1 });
+  // @ts-expect-error computed.set needs its input
+  await partner.op("computed.set");
+  // @ts-expect-error a limit is a number
+  await partner.op("flags.list", { limit: "5" });
+  // an Op the generated file does not have stays open
+  sink((await partner.op("cohorts.list", { anything: true })).cohorts);
+  sink(await utils.ket.connect("another").op("flags.list"));
+}
+sink(peers);
+
 crash.report = async (ctx) => {
   // known slugs autocomplete; others are still accepted (Open<...>) and checked at runtime
   sink(ctx.clients("server"), ctx.clients("staging-box"));

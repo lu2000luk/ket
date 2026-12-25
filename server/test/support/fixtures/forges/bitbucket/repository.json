@@ -1,0 +1,1 @@
+{"type": "repository", "full_name": "acme/app", "is_private": true, "mainbranch": {"type": "branch", "name": "main"}, "links": {"html": {"href": "https://bitbucket.org/acme/app"}, "clone": [{"name": "https", "href": "https://ada@bitbucket.org/acme/app.git"}, {"name": "ssh", "href": "git@bitbucket.org:acme/app.git"}]}}

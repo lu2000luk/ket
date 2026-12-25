@@ -2,8 +2,8 @@
 // actions, overflow menu, tabs, breadcrumb) and then <Section>s. Every page uses the full width (never a capped
 // container); readable widths live inside: prose `max-w-prose`, forms a field grid. Padding 24 (16 below `lg`). Also the detail-page layout
 // (`DetailLayout` + `FactsList`) and the builder layout (`BuilderLayout`).
-import { Link } from "@tanstack/react-router";
-import { ChevronRight, Ellipsis } from "lucide-react";
+import { Link, useLocation } from "@tanstack/react-router";
+import { ChevronRight, Link2 } from "lucide-react";
 import {
   type ComponentProps,
   createContext,
@@ -12,14 +12,24 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { EntityIcon, type EntityKind, type IconSpec } from "@/components/icons/entity-icon";
-import { Button } from "@/components/ui/button";
+import {
+  type ActionList,
+  ActionMenu,
+  actionGroups,
+  ContextMenu,
+  copyAction,
+  linkUnder,
+} from "@/components/ui/action-menu";
 import { CopyValue } from "@/components/ui/copy-value";
-import { Menu, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { NumberRoll } from "@/components/ui/number-roll";
+import { SlidingIndicator } from "@/components/ui/segmented-control";
+import { Skeleton } from "@/components/ui/skeleton";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -48,7 +58,7 @@ export function Page({ children, className }: { children: ReactNode; className?:
     <PageEmpty.Provider value={value}>
       <div
         data-slot="page"
-        className={cn("flex w-full min-w-0 flex-col gap-6 p-4 lg:p-6", className)}
+        className={cn("shows-in-order flex w-full min-w-0 flex-col gap-6 p-4 lg:p-6", className)}
       >
         {children}
       </div>
@@ -66,9 +76,17 @@ export function useFirstRunEmpty(on: boolean) {
   }, [on, add]);
 }
 
-/** A header create action that steps aside while the page's list shows its first-run empty state (which has it). */
+/**
+ * A header create action that steps aside while the page's list shows its first-run empty state (which has it). It
+ * keeps its place: on a phone it is a row of the header, and the page below must not jump up when the list is empty.
+ */
 export function HideWhenEmpty({ children }: { children: ReactNode }) {
-  return (useContext(PageEmpty)?.count ?? 0) > 0 ? null : children;
+  const empty = (useContext(PageEmpty)?.count ?? 0) > 0;
+  return (
+    <div className="contents" style={empty ? { visibility: "hidden" } : undefined}>
+      {children}
+    </div>
+  );
 }
 
 export interface Crumb {
@@ -101,7 +119,9 @@ export function PageHeader({
   meta,
   children,
   className,
+  loading = title === undefined,
 }: {
+  /** undefined: the object is still loading */
   title: ReactNode;
   /** an entity's icon left of the title block (`EntityIconButton`, 40 square) */
   icon?: ReactNode;
@@ -109,8 +129,9 @@ export function PageHeader({
   description?: ReactNode;
   /** at most one primary action (DESIGN.md checklist 1); the rest secondary or ghost; 32 high */
   actions?: ReactNode;
-  /** `MenuItem`s of the trailing `⋯` menu: destructive and rare actions go here, never as loose red text */
-  overflow?: ReactNode;
+  /** the page's actions beyond the buttons: the trailing "…" and the header's context menu, "Copy link" at the end;
+   * destructive and rare actions go here, never as loose red text */
+  overflow?: ActionList;
   tabs?: PageTab[];
   /** the parents of this page below the env (e.g. Flags › checkout-v2); shown in the top bar inside the shell */
   breadcrumb?: Crumb[];
@@ -118,6 +139,8 @@ export function PageHeader({
   meta?: ReactNode;
   children?: ReactNode;
   className?: string;
+  /** the facts of the header are still loading: it keeps their place (and its height of the last visit) */
+  loading?: boolean;
 }) {
   const setCrumbs = useContext(PageCrumbs);
   const latest = useRef(breadcrumb);
@@ -133,10 +156,27 @@ export function PageHeader({
     setCrumbs(latest.current ?? null);
     return () => setCrumbs(null);
   }, [setCrumbs, crumbKey]);
+  const menu: ActionList =
+    actionGroups(overflow ?? []).length === 0
+      ? []
+      : [
+          ...(overflow ?? []),
+          "separator",
+          {
+            ...copyAction("copy-link", t("menu.copy_link"), () => window.location.href),
+            icon: <Link2 aria-hidden />,
+          },
+        ];
   return (
-    <header className={cn("flex min-w-0 flex-col gap-4", className)}>
+    <header
+      aria-busy={loading || undefined}
+      className={cn("flex min-w-0 flex-col gap-4", className)}
+    >
       {!setCrumbs && breadcrumb && breadcrumb.length > 0 && <Breadcrumb items={breadcrumb} />}
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-3">
+      <ContextMenu
+        actions={menu}
+        className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-3"
+      >
         {/* basis: below ~20rem beside the actions the title block wraps the actions under it instead of squeezing */}
         <div className="flex min-w-0 flex-[1_1_20rem] items-start gap-3">
           {icon}
@@ -147,52 +187,35 @@ export function PageHeader({
                 icon && !meta && !description && "py-1.5",
               )}
             >
-              {title}
+              {title ?? <Skeleton className="h-7 w-48 max-w-full" />}
             </h1>
             {description && (
               <p className="max-w-prose text-body text-muted-foreground">{description}</p>
             )}
-            {meta && (
+            {meta ? (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
                 {meta}
               </div>
+            ) : (
+              loading && !description && <Skeleton className="my-0.5 h-4 w-56 max-w-full" />
             )}
             {children}
           </div>
         </div>
-        {(actions || overflow) && (
+        {(actions || menu.length > 0) && (
           // centered on the title's 28px line box
           <div
             data-slot="page-actions"
             className="-my-0.5 flex min-h-8 shrink-0 flex-wrap items-center gap-2"
           >
             {actions}
-            {overflow && <OverflowMenu>{overflow}</OverflowMenu>}
+            <ActionMenu actions={menu} variant="outline" />
           </div>
         )}
-      </div>
-      {tabs && <PageTabs tabs={tabs} />}
+      </ContextMenu>
+      {/* at the bottom, also while the header is held taller than what it shows yet */}
+      {tabs && <PageTabs tabs={tabs} className="mt-auto" />}
     </header>
-  );
-}
-
-/** The trailing `⋯` menu of a header or row (destructive items last, after a separator). */
-export function OverflowMenu({
-  children,
-  label = t("page.more_actions"),
-  size = "icon",
-}: {
-  children: ReactNode;
-  label?: string;
-  size?: "icon" | "icon-sm" | "icon-xs";
-}) {
-  return (
-    <Menu>
-      <MenuTrigger render={<Button variant="outline" size={size} aria-label={label} />}>
-        <Ellipsis aria-hidden />
-      </MenuTrigger>
-      <MenuPopup align="end">{children}</MenuPopup>
-    </Menu>
   );
 }
 
@@ -201,32 +224,45 @@ export function OverflowMenu({
  * (36 row, 13/500, gap 20, neutral 2px indicator), one row that scrolls sideways, never wraps.
  */
 export function PageTabs({ tabs, className }: { tabs: PageTab[]; className?: string }) {
+  const row = useRef<HTMLElement>(null);
+  const path = useLocation({ select: (l) => l.pathname });
+  // the open tab is in view, also where the row does not fit
+  const width = tabs.map((tab) => `${tab.label}${tab.count ?? ""}`).join();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another path is another open tab, a late count moves it
+  useLayoutEffect(() => {
+    const at = row.current?.querySelector<HTMLElement>("[data-status=active]");
+    if (!row.current || !at) return;
+    const { offsetLeft: x, offsetWidth: w } = at;
+    const { scrollLeft, clientWidth } = row.current;
+    if (x < scrollLeft || x + w > scrollLeft + clientWidth)
+      row.current.scrollLeft = x - (clientWidth - w) / 2;
+  }, [path, width]);
   return (
-    <nav
+    <ContextMenu
+      actions={linkUnder}
       className={cn(
-        "flex min-w-0 gap-5 overflow-x-auto border-b [scrollbar-width:none]",
+        "fade-edges relative z-0 flex min-w-0 shrink-0 gap-5 overflow-x-auto border-b [scrollbar-width:none]",
         className,
       )}
+      render={<nav ref={row} />}
     >
       {tabs.map((tab) => (
         <Link
           key={tab.href}
           to={tab.href as "/"}
           activeOptions={{ exact: !!tab.exact, includeSearch: false }}
-          className={cn(
-            "-mb-px flex h-9 shrink-0 items-center gap-1.5 border-transparent border-b-2 font-medium text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-            "data-[status=active]:border-foreground data-[status=active]:text-foreground",
-          )}
+          className="flex h-9 shrink-0 items-center gap-1.5 font-medium text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-[status=active]:text-foreground"
         >
           {tab.label}
           {tab.count !== undefined && (
             <span className="rounded-sm bg-muted px-1 text-micro text-muted-foreground tabular-nums">
-              {tab.count}
+              <NumberRoll>{String(tab.count)}</NumberRoll>
             </span>
           )}
         </Link>
       ))}
-    </nav>
+      <SlidingIndicator className="top-auto bottom-0 z-10 h-0.5 translate-y-0 bg-foreground" />
+    </ContextMenu>
   );
 }
 
@@ -353,9 +389,14 @@ export function DetailLayout({
   className?: string;
 }) {
   return (
-    <div className={cn("grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]", className)}>
-      <div className="flex min-w-0 flex-col gap-8">{children}</div>
-      <aside className="flex min-w-0 flex-col gap-6">{aside}</aside>
+    <div
+      className={cn(
+        "stacks-in-order grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]",
+        className,
+      )}
+    >
+      <div className="shows-in-order flex min-w-0 flex-col gap-8">{children}</div>
+      <aside className="shows-in-order flex min-w-0 flex-col gap-6">{aside}</aside>
     </div>
   );
 }
@@ -521,6 +562,7 @@ export function ListRow({
   secondary,
   icon,
   meta,
+  actions,
   className,
   ...props
 }: Omit<ComponentProps<"div">, "title"> & {
@@ -528,11 +570,14 @@ export function ListRow({
   secondary?: ReactNode;
   icon?: ReactNode;
   meta?: ReactNode;
+  /** the row's actions: its context menu and a "…" that shows on hover and focus */
+  actions?: ActionList;
 }) {
   return (
-    <div
+    <ContextMenu
+      actions={actions ?? linkUnder}
       className={cn(
-        "flex min-h-12 min-w-0 items-center gap-3 rounded-xl px-3 py-2 hover:bg-muted [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground",
+        "group/list flex min-h-12 min-w-0 items-center gap-3 rounded-xl px-3 py-2 hover:bg-muted [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground",
         className,
       )}
       {...props}
@@ -549,6 +594,13 @@ export function ListRow({
           {meta}
         </div>
       )}
-    </div>
+      {actions && (
+        <ActionMenu
+          actions={actions}
+          size="icon-xs"
+          className="opacity-0 focus-visible:opacity-100 group-hover/list:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100"
+        />
+      )}
+    </ContextMenu>
   );
 }

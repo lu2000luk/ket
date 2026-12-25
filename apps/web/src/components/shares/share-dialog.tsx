@@ -48,6 +48,7 @@ import {
   signingSnippet,
 } from "@/lib/shares";
 import { toast } from "@/lib/toast";
+import { cn, popIn } from "@/lib/utils";
 
 export interface ShareTarget {
   type: "dashboard" | "insight";
@@ -436,7 +437,7 @@ function Created({
       <DialogPanel className="flex flex-col gap-4">
         <Field>
           <FieldLabel>{t("share.url")}</FieldLabel>
-          <div className="flex gap-2">
+          <div className="flex w-full gap-2">
             <Input readOnly value={created.url} className="font-mono" aria-label={t("share.url")} />
             <CopyButton text={created.url} label={t("share.copy_link")} />
           </div>
@@ -447,7 +448,11 @@ function Created({
               <span className="font-medium text-sm">{t("share.iframe")}</span>
               <CopyButton text={iframeSnippet(created.url, name)} label={t("share.copy_iframe")} />
             </div>
-            <CodeBlock label={t("share.iframe")} text={iframeSnippet(created.url, name)} />
+            <CodeBlock
+              label={t("share.iframe")}
+              text={iframeSnippet(created.url, name)}
+              copyButton={false}
+            />
           </div>
         )}
         {created.embed_secret && (
@@ -488,8 +493,12 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
           .catch(() => toast.error(new Error(t("keys.copy_failed"))));
       }}
     >
-      {done ? <Check aria-hidden /> : <Copy aria-hidden />}
-      {done ? t("share.copied") : t("share.copy")}
+      {done ? <Check aria-hidden className={popIn} /> : <Copy aria-hidden />}
+      {/* both labels share a cell: the button is as wide as the longer one, so it does not resize */}
+      <span className="grid *:[grid-area:1/1]">
+        <span className={cn(done && "invisible")}>{t("share.copy")}</span>
+        <span className={cn(!done && "invisible")}>{t("share.copied")}</span>
+      </span>
     </Button>
   );
 }

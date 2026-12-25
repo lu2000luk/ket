@@ -154,6 +154,7 @@ defmodule Ket.Telemetry do
     "ofrep" => "flags",
     "c" => "computed",
     "otlp" => "otlp",
+    "logpush" => "logpush",
     "ai" => "ai",
     "api" => "api",
     "mcp" => "mcp",
@@ -374,6 +375,28 @@ defmodule Ket.Telemetry do
         event_name: [:ket, :otlp, :export, :dropped],
         measurement: :items,
         tags: [:signal, :reason]
+      ),
+      # collector forwarding (21 §5.2): items sent and dropped per signal, and how far a destination is behind
+      sum("ket.otel.forward.sent.total",
+        event_name: [:ket, :otel, :forward, :sent],
+        measurement: :items,
+        tags: [:signal]
+      ),
+      sum("ket.otel.forward.dropped.total",
+        event_name: [:ket, :otel, :forward, :dropped],
+        measurement: :items,
+        tags: [:signal, :reason]
+      ),
+      # not sent on because it already went through this environment (21 §5.2)
+      sum("ket.otel.forward.looped.total",
+        event_name: [:ket, :otel, :forward, :looped],
+        measurement: :items,
+        tags: [:signal]
+      ),
+      last_value("ket.otel.forward.lag.seconds",
+        event_name: [:ket, :otel, :forward, :lag],
+        measurement: :seconds,
+        tags: [:destination]
       ),
       # scripts (03)
       # durable hooks (03 §10.1): ket_scripts_hook_dropped_total{env}, spills and the hook WAL consumer's lag

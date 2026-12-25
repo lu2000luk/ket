@@ -76,7 +76,7 @@
       "title": "Memory",
       "config": {
         "signal": "krm",
-        "name": "process.memory.usage",
+        "name": "krm.runtime.memory.usage",
         "aggregation": "avg",
         "by": ["monitor", "target"],
         "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]

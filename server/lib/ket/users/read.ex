@@ -191,7 +191,7 @@ defmodule Ket.Users.Read do
       props = Map.get(props, canon, %{})
 
       if List.last(row) == 0 and props == %{} and merged == [] do
-        {:error, Error.new(:not_found, "user not found")}
+        {:error, Error.new(:not_found, "user not found", %{field: "user"})}
       else
         {:ok,
          row

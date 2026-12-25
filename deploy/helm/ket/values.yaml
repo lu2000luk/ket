@@ -111,7 +111,7 @@ ingress:
   annotations: {}
   tls: []
   # paths routed to the edge pods (OD-86); everything else, /ai/ included, goes to the api pods
-  edgePaths: ["/i", "/f", "/c", "/ofrep", "/otlp", "/r", "/l", "/u"]
+  edgePaths: ["/i", "/f", "/c", "/ofrep", "/otlp", "/logpush", "/r", "/l", "/u"]
 
 # the docs site (30 §12.3): the ket-docs image as its own Deployment and Service; the Ingress sends /docs to it and
 # Ket's KET_DOCS_UPSTREAM points at the Service (the agent's docs MCP, raw .md fallback)
@@ -136,6 +136,27 @@ docs:
   nodeSelector: {}
   tolerations: []
   affinity: {}
+
+# KRM, the node agent, on every node (26 §11.3): off by default; needs a Secret with an enrollment key
+krm:
+  daemonset:
+    enabled: false
+    enrollmentKeySecret: ""
+    enrollmentKeySecretKey: key
+    # empty: publicUrl
+    endpoint: ""
+    image:
+      # empty: image.repository + "-krm" (ghcr.io/<org>/ket-krm)
+      repository: ""
+      # empty: the chart's appVersion (KRM versions follow Ket's)
+      tag: ""
+    # empty: every taint, so control plane nodes report too
+    tolerations: []
+    nodeSelector: {}
+    podAnnotations: {}
+    priorityClassName: ""
+    # extra KRM_ variables
+    env: {}
 
 service:
   type: ClusterIP

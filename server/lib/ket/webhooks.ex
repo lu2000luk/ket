@@ -52,7 +52,8 @@ defmodule Ket.Webhooks do
       Ket.Repo,
       Ket.Tenancy,
       Ket.Trace,
-      Ket.Types.JSON
+      Ket.Types.JSON,
+      Ket.Config
     ],
     exports: [Delivery, Endpoint, Incoming, IncomingDelivery, Maintenance, Verify]
 
@@ -84,7 +85,8 @@ defmodule Ket.Webhooks do
                   flag.rollout_halted flag.scheduled_change_failed approval.requested approval.decided flag.stale
                   flag.code_refs_removed flag.archive_ended flag.stale_digest flags.rules_changed policy.halted
                   ai.budget.threshold feedback.created dsr.logically_complete dsr.completed dsr.failed
-                  dsr.export_ready message.sent crm_sync.failing crm_sync.recovered broadcast.run_planned
+                  dsr.export_ready dsr.overdue dsr.form_flood dsr_submission.received
+                  dsr_submission.verified dsr_submission.needs_review message.sent crm_sync.failing crm_sync.recovered broadcast.run_planned
                   broadcast.run_started broadcast.winner_selected broadcast.run_completed broadcast.run_failed
                   ad_spend.sync_failed ad_spend.source_degraded ad_spend.api_version_sunsetting
                   release.deployed flag.changed script.deployed incident.firing incident.resolved
@@ -122,7 +124,55 @@ defmodule Ket.Webhooks do
                       integration.recovered backup.succeeded backup.failed backup.verify_failed
                       restore.started restore.finished restore.failed ad_spend.token_refresh_failed
                       release.created annotation.created annotation.updated annotation.deleted
-                      release.imported)
+                      release.imported legal_document.expiring legal_document.published
+                      legal_document.facts_changed legal_document.signed legal_document.declined
+                      legal_document.signature_expired legal_request.received
+                      legal_request.needs_review subprocessors.changed
+                      forge_pr.opened forge_pr.merged
+                      forge_pr.closed git_source.failing git_source.recovered git_source.write_failed
+                      git_source.migrated git_source.migration_failed)
+
+  @legal_document_example %{
+    id: "lgd_01h455vb4pex5vsknk084sn02q",
+    project_id: "prj_01h455vb4pex5vsknk084sn02q",
+    number: "DPA-2026-0001",
+    type: "dpa",
+    title: "Data Processing Agreement",
+    status: "ready",
+    party_id: "lgp_01h455vb4pex5vsknk084sn02q",
+    effective_at: "2026-12-10",
+    expires_at: nil,
+    renewal_days: nil,
+    slug: nil,
+    envelope_id: "lge_01h455vb4pex5vsknk084sn02q",
+    completed_at: nil,
+    sha256: nil
+  }
+  @git_source_example %{
+    project_id: "prj_01h455vb4pex5vsknk084sn02q",
+    integration_id: "int_01h455vb4pex5vsknk084sn02q",
+    repository: "acme/app"
+  }
+
+  @git_migration_example %{
+    project_id: "prj_01h455vb4pex5vsknk084sn02q",
+    migration_id: "gmg_01h455vb4pex5vsknk084sn02q",
+    direction: "to_forge",
+    repository: "acme/app",
+    error: nil
+  }
+
+  @forge_pr_example %{
+    pull_request_id: "fpr_01h455vb4pex5vsknk084sn02q",
+    number: 42,
+    url: "https://github.com/acme/app/pull/42",
+    title: "add welcome-mail",
+    source_branch: "ket/ada/3b18e512db",
+    target_branch: "main",
+    author: nil,
+    merged_by: nil,
+    deploy_request_id: nil
+  }
 
   @member_example %{
     member_id: "mem_01h455vb4pex5vsknk084sn02q",
@@ -189,6 +239,22 @@ defmodule Ket.Webhooks do
     status: "running",
     pre_restore_backup_id: "bkp_01jf3s9q0rr4c7t3w1b5n8x6yd",
     error: nil
+  }
+
+  @legal_example %{
+    id: "lgd_01h455vb4pex5vsknk084sn02q",
+    project_id: "prj_01h455vb4pex5vsknk084sn02q",
+    number: "SUB-2026-0001",
+    type: "subprocessors",
+    title: "Sub-processors",
+    status: "published",
+    party_id: nil,
+    effective_at: nil,
+    expires_at: nil,
+    renewal_days: nil,
+    slug: "subprocessors",
+    version: 2,
+    url: "https://ket.example.com/p/v1/legal/acme/app/subprocessors"
   }
 
   @annotation_example %{
@@ -273,6 +339,120 @@ defmodule Ket.Webhooks do
         "A manual or API annotation was deleted; the object is the row before deletion.",
       example: @annotation_example
     },
+    "legal_document.expiring" => %{
+      description:
+        "A legal document's renewal reminder is due (22 §12): `expires_at` is at most `renewal_days` away. Sent " <>
+          "once per document (again after `expires_at` or `renewal_days` changed).",
+      example: %{
+        id: "lgd_01h455vb4pex5vsknk084sn02q",
+        project_id: "prj_01h455vb4pex5vsknk084sn02q",
+        number: "DPA-2026-0001",
+        type: "dpa",
+        title: "Data Processing Agreement",
+        status: "ready",
+        party_id: "lgp_01h455vb4pex5vsknk084sn02q",
+        effective_at: "2026-01-01",
+        expires_at: "2027-01-01",
+        renewal_days: 60,
+        slug: nil
+      }
+    },
+    "legal_document.published" => %{
+      description:
+        "A version of a policy or record went public at `url` (22 §13.4). An earlier version stays readable there " <>
+          "under `/v/<n>`.",
+      example: @legal_example
+    },
+    "legal_document.facts_changed" => %{
+      description:
+        "The install does something else than the published document says (22 §13.4), found by the daily check: " <>
+          "`changes` lists the entries, `draft_version` the version rendered for a sub-processor document (null: none). " <>
+          "Sent once per change.",
+      example:
+        @legal_example
+        |> Map.drop([:version, :url])
+        |> Map.merge(%{
+          published_version: 2,
+          draft_version: 3,
+          changes: [
+            %{
+              section: "subprocessors",
+              item: "ai_provider: OpenAI (api.openai.com)",
+              change: "added"
+            }
+          ]
+        })
+    },
+    "legal_request.received" => %{
+      description:
+        "Somebody objected to an announced sub-processor change (22 §13.2, type `objection`), or asked for a document " <>
+          "on a request page and confirmed the email address (22 §16, type `document`, with `page_id` and `template`). " <>
+          "Who it is and what they wrote is read with `legal_requests.get`.",
+      example: %{
+        id: "lrq_01h455vb4pex5vsknk084sn02q",
+        project_id: "prj_01h455vb4pex5vsknk084sn02q",
+        type: "objection",
+        status: "needs_review",
+        document_id: "lgd_01h455vb4pex5vsknk084sn02q",
+        document_version: 3,
+        party_id: "lgp_01h455vb4pex5vsknk084sn02q",
+        reason: nil,
+        page_id: nil,
+        template: nil
+      }
+    },
+    "legal_request.needs_review" => %{
+      description:
+        "A document asked for on a request page waits for `legal_requests.approve` or `.reject` (22 §16.3). `reason`: " <>
+          "`approval` (the page wants it), `domain`, `party`, `failed` (`legal_requests.get` has the error) or `voided`.",
+      example: %{
+        id: "lrq_01h455vb4pex5vsknk084sn02q",
+        project_id: "prj_01h455vb4pex5vsknk084sn02q",
+        type: "document",
+        status: "needs_review",
+        reason: "approval",
+        document_id: nil,
+        document_version: nil,
+        party_id: nil,
+        page_id: "lrp_01h455vb4pex5vsknk084sn02q",
+        template: "ket-dpa"
+      }
+    },
+    "subprocessors.changed" => %{
+      description:
+        "A change of the sub-processors was published and announced (22 §13.2, Op `subprocessors.publish_notice`); it " <>
+          "takes effect on `effective_at`.",
+      example: %{
+        project_id: "prj_01h455vb4pex5vsknk084sn02q",
+        document_id: "lgd_01h455vb4pex5vsknk084sn02q",
+        number: "SUB-2026-0001",
+        version: 3,
+        url: "https://ket.example.com/p/v1/legal/acme/app/subprocessors",
+        effective_at: "2027-01-22",
+        changes: [%{change: "added", name: "OpenAI"}]
+      }
+    },
+    "legal_document.signed" => %{
+      description:
+        "Everybody has signed a legal document (22 §14.1): the signed PDF is stored (legal_envelopes.download) and " <>
+          "`sha256` is its hash. Names of signers are not in the event.",
+      example:
+        Map.merge(@legal_document_example, %{
+          status: "signed",
+          completed_at: "2026-12-11T10:00:00.000000Z",
+          sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+        })
+    },
+    "legal_document.declined" => %{
+      description:
+        "A signer declined, which ends the envelope (22 §14.1). The reason is in legal_envelopes.get.",
+      example: Map.put(@legal_document_example, :status, "declined")
+    },
+    "legal_document.signature_expired" => %{
+      description:
+        "Not everybody signed in time (22 §14.1): the envelope is closed and the document `ready` again.",
+      example: @legal_document_example
+    },
     "restore.started" => %{
       description:
         "A restore began writing (13 §8): validation and the pre_restore backup are done and its scope is " <>
@@ -322,6 +502,66 @@ defmodule Ket.Webhooks do
           verify_status: "failed",
           error: "verification (deep): rawHash does not match the payload"
       }
+    },
+    "forge_pr.opened" => %{
+      description:
+        "A pull or merge request into a branch Ket follows on the project's forge repository (14 §7.5): somebody opened " <>
+          "it there, or a change made in Ket became one because `target_branch` is protected or moved. `url`, " <>
+          "`number`, `title`, both branches, `author` (null when Ket opened it) and, once it was read, the " <>
+          "`deploy_request_id` it has when `target_branch` is an environment's.",
+      example: Map.merge(@git_source_example, @forge_pr_example)
+    },
+    "forge_pr.merged" => %{
+      description:
+        "A pull or merge request Ket knew as open was merged, on the forge or from Ket: `merged_by`, else as " <>
+          "`forge_pr.opened`. Into an environment's branch it deploys, or its deploy waits for an approval.",
+      example:
+        Map.merge(
+          @git_source_example,
+          Map.merge(@forge_pr_example, %{author: "ada", merged_by: "grace"})
+        )
+    },
+    "forge_pr.closed" => %{
+      description:
+        "A pull or merge request Ket knew as open was closed without merging; its deploy request, if any, is " <>
+          "rejected. Data as `forge_pr.opened`.",
+      example: Map.merge(@git_source_example, Map.merge(@forge_pr_example, %{author: "ada"}))
+    },
+    "git_source.failing" => %{
+      description:
+        "Following a project's primary forge repository failed `alert_after` times in a row (14 §7.2); `error` is the last " <>
+          "failure. What is deployed stays as it is.",
+      example:
+        Map.merge(@git_source_example, %{failures: 3, error: "acme/app: refused the credentials"})
+    },
+    "git_source.recovered" => %{
+      description: "A failing forge git source synced cleanly again.",
+      example: Map.merge(@git_source_example, %{failures: 0, error: nil})
+    },
+    "git_source.migrated" => %{
+      description:
+        "A project's repository moved with its history: `direction` `to_forge` (it is `repository` now) or `to_ket` " <>
+          "(it is Ket's own again) (14 §7.6).",
+      example: @git_migration_example
+    },
+    "git_source.migration_failed" => %{
+      description:
+        "A move of a project's repository ended with `error`. The project works as before; starting it again goes on " <>
+          "where it stopped.",
+      example: %{@git_migration_example | error: "acme/app refused the push: GH013"}
+    },
+    "git_source.write_failed" => %{
+      description:
+        "A change that is live in Ket already (a rollback, a canary's end, a deleted script) could not be committed " <>
+          "to the primary forge repository and is given up: commit it there by hand, or the next push to `branch` " <>
+          "undoes it.",
+      example:
+        Map.merge(@git_source_example, %{
+          write_id: "gfw_01h455vb4pex5vsknk084sn02q",
+          branch: "env/production",
+          message: "rollback scripts/welcome-mail (stable)",
+          error: "env/production is protected on acme/app: GH006"
+        })
     },
     "integration.failing" => %{
       description:
@@ -591,6 +831,88 @@ defmodule Ket.Webhooks do
         logically_done_at: "2026-11-21T10:20:00.000000Z",
         completed_at: nil,
         error: nil
+      }
+    },
+    "dsr.overdue" => %{
+      description:
+        "A data subject request (or a form submission nobody accepted yet) is still open 7 days before its " <>
+          "deadline (`stage` due_soon) or at it (`stage` overdue). `id` is the `dsr_` or `dss_` id.",
+      example: %{
+        id: "dsr_01h455vb4pex5vsknk084sn02q",
+        stage: "due_soon",
+        type: "erase",
+        status: "processing",
+        submission_id: "dss_01h455vb4pex5vsknk084sn02q",
+        jurisdiction: "gdpr",
+        requested_at: "2026-11-21T10:00:00.000000Z",
+        deadline_at: "2026-12-21T10:00:00.000000Z"
+      }
+    },
+    "dsr.form_flood" => %{
+      description:
+        "A data request form got more submissions in an hour than its `protection.rate.form_per_hour`: it answers " <>
+          "429 until the hour's count falls. At most one event per form and hour.",
+      example: %{
+        form_id: "dsf_01h455vb4pex5vsknk084sn02q",
+        slug: "privacy",
+        limit: 500,
+        window: "2026-11-21T10"
+      }
+    },
+    "dsr_submission.received" => %{
+      description:
+        "Someone submitted a data request form. The identity they gave is not in the event: read it with " <>
+          "dsr_submissions.get (pii:read).",
+      example: %{
+        id: "dss_01h455vb4pex5vsknk084sn02q",
+        form_id: "dsf_01h455vb4pex5vsknk084sn02q",
+        status: "unverified",
+        request_type: "access",
+        jurisdiction: "gdpr",
+        verified_via: [],
+        dsr_id: nil,
+        source: "page",
+        reason: nil,
+        deadline_at: "2026-12-21T10:00:00.000000Z",
+        inserted_at: "2026-11-21T10:00:00.000000Z",
+        verified_at: nil
+      }
+    },
+    "dsr_submission.verified" => %{
+      description:
+        "The requester of a submission proved who they are (email link or code, user token, or your app said so).",
+      example: %{
+        id: "dss_01h455vb4pex5vsknk084sn02q",
+        form_id: "dsf_01h455vb4pex5vsknk084sn02q",
+        status: "verified",
+        request_type: "access",
+        jurisdiction: "gdpr",
+        verified_via: ["email"],
+        dsr_id: nil,
+        source: "page",
+        reason: nil,
+        deadline_at: "2026-12-21T10:00:00.000000Z",
+        inserted_at: "2026-11-21T10:00:00.000000Z",
+        verified_at: "2026-11-21T10:05:00.000000Z"
+      }
+    },
+    "dsr_submission.needs_review" => %{
+      description:
+        "A submission waits for a member: `reason` says why (identifiers of different people, an uploaded file, manual " <>
+          "review asked by the form, nothing verified). Accept or reject it with dsr_submissions.accept / reject.",
+      example: %{
+        id: "dss_01h455vb4pex5vsknk084sn02q",
+        form_id: "dsf_01h455vb4pex5vsknk084sn02q",
+        status: "needs_review",
+        request_type: "access",
+        jurisdiction: "gdpr",
+        verified_via: ["email"],
+        dsr_id: nil,
+        source: "page",
+        reason: "the form asks for manual review",
+        deadline_at: "2026-12-21T10:00:00.000000Z",
+        inserted_at: "2026-11-21T10:00:00.000000Z",
+        verified_at: "2026-11-21T10:05:00.000000Z"
       }
     },
     "crm_sync.failing" => %{

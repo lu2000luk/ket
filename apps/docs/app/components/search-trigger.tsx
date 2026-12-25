@@ -19,9 +19,6 @@ export function SearchTrigger(props: {
   pageHref: string | null;
 }) {
   const [request, setRequest] = useState<SearchRequest | null>(null);
-  const [mac, setMac] = useState<boolean | null>(null);
-
-  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)), []);
 
   // `⌘K` / `Ctrl K` anywhere toggles, `/` opens when not typing
   useEffect(() => {
@@ -59,11 +56,14 @@ export function SearchTrigger(props: {
     <>
       <Search size={16} aria-hidden className="shrink-0" />
       <span className="hidden flex-1 text-left lg:inline">Search</span>
-      {mac !== null && (
-        <kbd className="hidden h-5 items-center rounded-sm border border-gray-400 px-1.5 font-sans text-[11px] lg:inline-flex">
-          {mac ? "⌘K" : "Ctrl K"}
-        </kbd>
-      )}
+      {/* `_config.js` sets `mac` before first paint */}
+      <kbd
+        data-js=""
+        className="hidden h-5 items-center rounded-sm border border-gray-400 px-1.5 font-sans text-[11px] lg:inline-flex"
+      >
+        <span className="[html:not(.mac)_&]:hidden">⌘K</span>
+        <span className="[html.mac_&]:hidden">Ctrl K</span>
+      </kbd>
     </>
   );
   // the static target has no search page: without JavaScript there is nothing to open

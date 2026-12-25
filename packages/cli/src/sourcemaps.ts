@@ -7,6 +7,7 @@ import { join, posix, relative, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { crc32, deflateRawSync } from "node:zlib";
 import type { Api } from "./api.ts";
+import { CliError } from "./errors.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -150,7 +151,11 @@ export function zip(entries: { name: string; data: Buffer }[]): Buffer {
 /** The artifact bundle of `dir`: every JS file with a map, the maps, and manifest.json. */
 export function bundle(dir: string, urlPrefix: string, release?: string, dist?: string): Buffer {
   const ps = pairs(dir);
-  if (!ps.length) throw new Error(`no JS files with source maps under ${dir}`);
+  if (!ps.length)
+    throw new CliError(
+      `no JS files with source maps under ${dir}`,
+      "build with source maps on (build.sourcemap in Vite, devtool in webpack) and pass the output folder",
+    );
   const entries = [
     {
       name: "manifest.json",
@@ -177,7 +182,10 @@ export function debugFileType(path: string): string {
   const head = readFileSync(path, "utf8").slice(0, 4096);
   if (head.startsWith("MODULE ")) return "breakpad";
   if (/ -> [\w$.]+:\s*$/m.test(head)) return "proguard";
-  throw new Error(`cannot tell the type of ${path}: pass --type`);
+  throw new CliError(
+    `cannot tell the type of ${path}`,
+    "pass --type: elf, macho, pe, pdb, wasm, breakpad or proguard",
+  );
 }
 
 interface Upload {
@@ -187,13 +195,13 @@ interface Upload {
   artifact_count: number;
 }
 
-/** create_upload → PUT → finalize, then (with `wait`) poll until processed. */
+/** create_upload → PUT → finalize, then poll until processed, `wait` seconds at most (0: do not wait). */
 export async function uploadArtifact(
   c: Api,
   f: typeof fetch,
   input: Obj,
   data: Buffer,
-  wait: boolean,
+  wait: number,
   log: (s: string) => void,
 ): Promise<Upload> {
   const r = await c.call<{ upload: Upload; upload_url: string }>("artifacts.create_upload", {
@@ -205,13 +213,19 @@ export async function uploadArtifact(
     headers: { "content-type": "application/octet-stream" },
     body: new Uint8Array(data),
   });
-  if (!put.ok) throw new Error(`upload failed: ${put.status} ${(await put.text()).slice(0, 200)}`);
+  if (!put.ok)
+    throw new CliError(
+      `upload failed: ${put.status} ${(await put.text()).slice(0, 200)}`,
+      put.status === 413
+        ? "raise the body limit of the proxy in front of Ket (docs/hosting/reverse-proxy.md)"
+        : "run it again; when it repeats, check the free disk space of the server",
+    );
   let u = await c.call<Upload>("artifacts.finalize", {
     project_id: input.project_id,
     upload_id: r.upload.id,
   });
   log(`uploaded ${r.upload.id} (${data.length} bytes), ${u.status}\n`);
-  const stop = Date.now() + 10 * 60_000;
+  const stop = Date.now() + wait * 1000;
   while (wait && (u.status === "queued" || u.status === "processing") && Date.now() < stop) {
     await sleep(1_000);
     u = await c.call<Upload>("artifacts.get_upload", {
@@ -219,9 +233,16 @@ export async function uploadArtifact(
       upload_id: r.upload.id,
     });
   }
-  if (u.status === "failed") throw new Error(`processing failed: ${u.error ?? "unknown error"}`);
+  if (u.status === "failed")
+    throw new CliError(
+      `processing failed: ${u.error ?? "unknown error"}`,
+      "check that the files belong to this build and --type fits, then upload again",
+    );
   if (wait && u.status !== "done")
-    throw new Error(`processing did not finish in time: ${u.status}`);
+    throw new CliError(
+      `processing did not finish in ${wait} s: ${u.status}`,
+      "it goes on without the CLI: Crashes > Debug artifacts shows when it is done; --wait-timeout waits longer",
+    );
   if (wait) log(`${u.status}: ${u.artifact_count} artifact(s)\n`);
   return u;
 }

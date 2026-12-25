@@ -137,7 +137,8 @@ describe("Grafana dashboards", () => {
       }),
     );
 
-    await r.user.click(within(s).getByRole("button", { name: "Changes" }));
+    await r.user.click(within(s).getByRole("button", { name: "Actions for Ket · node" }));
+    await r.user.click(await r.findByRole("menuitem", { name: "Changes" }));
     const sheet = await r.findByRole("dialog");
     expect(within(sheet).getByText("refresh")).toBeTruthy();
     expect(within(sheet).getByText("1m")).toBeTruthy();

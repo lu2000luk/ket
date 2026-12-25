@@ -314,7 +314,7 @@ defmodule Ket.MCP do
   @doc """
   Whether `tools/list` shows `tool` for `ctx`: the docs profile shows docs tools and `ops_describe` only; `toolsets`
   `:all` everything, else the named toolsets (`core` = the Ops marked `core`); `read_only` only `risk: :read` (and
-  not `ops_call`); a token sees only tools its scopes and grants reach (`Ket.Ops.Catalog.visible?/2`), no token
+  not `ops_call` or `ket_peers_op`); a token sees only tools its scopes and grants reach (`Ket.Ops.Catalog.visible?/2`), no token
   (public docs) only the docs profile.
   """
   @spec listed?(map(), ctx()) :: boolean()
@@ -330,7 +330,7 @@ defmodule Ket.MCP do
 
   defp allowed?(op, ctx) do
     docs_ok = ctx[:profile] != :docs or op.name in @docs_profile
-    ro_ok = ctx[:read_only] != true or (op.risk == :read and op.name != "ops.call")
+    ro_ok = ctx[:read_only] != true or Catalog.reads?(op)
     docs_ok and ro_ok and (ctx[:actor] != nil or op.name in @public_docs)
   end
 
@@ -392,8 +392,15 @@ defmodule Ket.MCP do
   end
 
   def tool_result({:error, %Error{} = e}) do
+    %{cause: cause, fix: fix} = Error.explain(e)
+
     data =
-      Map.merge(Catalog.json(e.details), %{"code" => to_string(e.code), "message" => e.message})
+      Map.merge(Catalog.json(e.details), %{
+        "code" => to_string(e.code),
+        "message" => e.message,
+        "cause" => cause,
+        "fix" => Catalog.json(fix)
+      })
 
     %{
       "content" => [

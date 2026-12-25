@@ -8,7 +8,6 @@ import {
   ArchiveRestore,
   CalendarClock,
   Download,
-  Ellipsis,
   HardDriveDownload,
   History,
   Pencil,
@@ -34,7 +33,7 @@ import { CopyValue } from "@/components/ui/copy-value";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { JsonInspector } from "@/components/ui/json-inspector";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -239,26 +238,21 @@ export function BackupsPage({ place, title }: { place: BackupPlace; title: strin
             )}
           </>
         }
-        overflow={
-          (write || admin) && (
-            <>
-              {write && (
-                <MenuItem
-                  onClick={() => adhoc.mutate({ ...scopeInput, destination: { kind: "download" } })}
-                >
-                  <HardDriveDownload aria-hidden />
-                  {t("bk.backup_to_file")}
-                </MenuItem>
-              )}
-              {admin && uploader && (
-                <MenuItem onClick={() => setRestoring({ upload: true })}>
-                  <Upload aria-hidden />
-                  {t("bk.upload_backup")}
-                </MenuItem>
-              )}
-            </>
-          )
-        }
+        overflow={[
+          write && {
+            id: "to-file",
+            label: t("bk.backup_to_file"),
+            icon: <HardDriveDownload aria-hidden />,
+            onSelect: () => adhoc.mutate({ ...scopeInput, destination: { kind: "download" } }),
+          },
+          admin &&
+            !!uploader && {
+              id: "upload",
+              label: t("bk.upload_backup"),
+              icon: <Upload aria-hidden />,
+              onSelect: () => setRestoring({ upload: true }),
+            },
+        ]}
       />
       {hasMaintenance && <MaintenanceBanner place={place} />}
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
@@ -430,62 +424,6 @@ function PlansGrid({
           <span className="text-muted-foreground">—</span>
         ),
     },
-    {
-      id: "actions",
-      header: <span className="sr-only">{t("bk.row_actions")}</span>,
-      label: t("bk.row_actions"),
-      hideable: false,
-      sticky: true,
-      cell: (p) =>
-        write && (
-          <span className="flex justify-end">
-            <Menu>
-              <MenuTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("bk.plan_actions", { name: p.name })}
-                  />
-                }
-              >
-                <Ellipsis aria-hidden />
-              </MenuTrigger>
-              <MenuPopup align="end">
-                <MenuItem onClick={() => run.mutate({ org_id: org, plan_id: p.id })}>
-                  <Play aria-hidden />
-                  {t("bk.run_now")}
-                </MenuItem>
-                <MenuItem onClick={() => onEdit(p)}>
-                  <Pencil aria-hidden />
-                  {t("bk.edit")}
-                </MenuItem>
-                <MenuItem
-                  onClick={() => toggle.mutate({ org_id: org, plan_id: p.id, enabled: !p.enabled })}
-                >
-                  <Power aria-hidden />
-                  {p.enabled ? t("bk.disable") : t("bk.enable")}
-                </MenuItem>
-                {p.destination?.kind === "integration" && (
-                  <MenuItem onClick={() => rescan.mutate({ org_id: org, plan_id: p.id })}>
-                    <RefreshCw aria-hidden />
-                    {t("bk.rescan")}
-                  </MenuItem>
-                )}
-                {del && (
-                  <>
-                    <MenuSeparator />
-                    <MenuItem variant="destructive" onClick={() => setDeleting(p)}>
-                      <Trash2 aria-hidden />
-                      {t("bk.delete_plan")}
-                    </MenuItem>
-                  </>
-                )}
-              </MenuPopup>
-            </Menu>
-          </span>
-        ),
-    },
   ];
   if (q.isError && !q.data)
     return <QueryError error={q.error} retry={() => q.refetch()} className="" />;
@@ -499,6 +437,46 @@ function PlansGrid({
         lines={2}
         loading={q.isPending}
         rowKey={(p) => p.id}
+        rowActions={
+          write
+            ? (p) => [
+                {
+                  id: "run",
+                  label: t("bk.run_now"),
+                  icon: <Play aria-hidden />,
+                  onSelect: () => run.mutate({ org_id: org, plan_id: p.id }),
+                },
+                {
+                  id: "open",
+                  label: t("bk.edit"),
+                  icon: <Pencil aria-hidden />,
+                  onSelect: () => onEdit(p),
+                },
+                {
+                  id: "toggle",
+                  label: p.enabled ? t("bk.disable") : t("bk.enable"),
+                  icon: <Power aria-hidden />,
+                  onSelect: () =>
+                    toggle.mutate({ org_id: org, plan_id: p.id, enabled: !p.enabled }),
+                },
+                p.destination?.kind === "integration" && {
+                  id: "rescan",
+                  label: t("bk.rescan"),
+                  icon: <RefreshCw aria-hidden />,
+                  onSelect: () => rescan.mutate({ org_id: org, plan_id: p.id }),
+                },
+                del && {
+                  id: "delete",
+                  label: t("bk.delete_plan"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDeleting(p),
+                },
+              ]
+            : undefined
+        }
+        rowActionsLabel={(p) => t("bk.plan_actions", { name: p.name })}
         onOpen={write ? onEdit : undefined}
         empty={
           <EmptyState
@@ -918,9 +896,10 @@ function RunDrawer({
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}
-        title={t("bk.delete_backup")}
+        title={t("bk.delete_backup_title", { at: when(b.started_at) })}
         description={t("bk.delete_backup_body")}
         confirmLabel={t("bk.delete_backup")}
+        typed={b.id}
         onConfirm={() => remove.mutate(input)}
       />
     </SheetPopup>
@@ -1127,7 +1106,10 @@ function MaintenanceBanner({ place }: { place: BackupPlace }) {
     { refetchInterval: 15_000 },
   );
   const set = useSave("maintenance.set", undefined, t("bk.maintenance_ended"));
+  const [ending, setEnding] = useState<{ label: string; env?: string } | null>(null);
   const m = q.data;
+  // rarely on: no room on a first visit, the height of the last one after that
+  if (q.isPending) return <div aria-busy="true" />;
   if (!m) return null;
   const lk = lookup(place);
   const envIds = Object.keys(m.envs ?? {}).filter((id) =>
@@ -1164,13 +1146,7 @@ function MaintenanceBanner({ place }: { place: BackupPlace }) {
                 size="sm"
                 variant="outline"
                 loading={set.isPending}
-                onClick={() =>
-                  set.mutate(
-                    x.env
-                      ? { org_id: place.org.id, scope: "env", env_id: x.env, on: false }
-                      : { org_id: place.org.id, scope: "instance", on: false },
-                  )
-                }
+                onClick={() => setEnding(x)}
               >
                 {t("bk.end_maintenance")}
               </Button>
@@ -1178,6 +1154,19 @@ function MaintenanceBanner({ place }: { place: BackupPlace }) {
           )}
         </Alert>
       ))}
+      <MaintenanceConfirm
+        open={!!ending}
+        onOpenChange={(o) => !o && setEnding(null)}
+        on={false}
+        target={ending?.label ?? ""}
+        onConfirm={() =>
+          set.mutate(
+            ending?.env
+              ? { org_id: place.org.id, scope: "env", env_id: ending.env, on: false }
+              : { org_id: place.org.id, scope: "instance", on: false },
+          )
+        }
+      />
     </div>
   );
 }
@@ -1277,16 +1266,16 @@ function MaintenanceConfirm({
   onOpenChange,
   on,
   target,
-  reason,
-  setReason,
+  reason = "",
+  setReason = () => {},
   onConfirm,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   on: boolean;
   target: string;
-  reason: string;
-  setReason: (s: string) => void;
+  reason?: string;
+  setReason?: (s: string) => void;
   onConfirm: () => void;
 }) {
   return (

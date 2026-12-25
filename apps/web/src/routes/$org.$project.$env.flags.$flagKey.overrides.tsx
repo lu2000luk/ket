@@ -2,25 +2,19 @@
 // until when, whether evaluation honours it; set one for a user, remove one, or remove them all. Audited.
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { Choice } from "@/components/flags/choice";
+import { undoOverride } from "@/components/flags/undo-override";
 import { useFlag } from "@/components/flags/use-flag";
 import { HideWhenEmpty, Section } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogClose,
@@ -37,7 +31,7 @@ import { useApi, useOpMutation } from "@/lib/api";
 import type { EnvFlag } from "@/lib/flags";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/flags/$flagKey/overrides")({
   component: Overrides,
@@ -87,10 +81,8 @@ function Overrides() {
     initialPageParam: null as string | null,
     getNextPageParam: (p) => p.next,
   });
-  const clear = useOpMutation("flags.clear_user_override", {
-    onSuccess: (_d, i) => toast.success(t("flags.override_cleared", { user: String(i.user_id) })),
-    onError: (e) => toast.error(e),
-  });
+  const clear = useOpMutation("flags.clear_user_override", { onError: (e) => toast.error(e) });
+  const set = useOpMutation("flags.set_user_override", { onError: (e) => toast.error(e) });
   const clearAllOp = useOpMutation("flags.clear_flag_overrides", {
     onSuccess: () => {
       setClearAll(false);
@@ -155,28 +147,6 @@ function Overrides() {
       header: t("flags.override_expires"),
       cell: (o) => <When ms={o.expires_at} fallback={t("flags.never")} />,
     },
-    ...(canWrite
-      ? [
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("flags.actions")}</span>,
-            hideable: false,
-            cell: (o: Override) => (
-              <div className="flex justify-end">
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  aria-label={t("flags.override_remove_of", { user: o.user_id })}
-                  loading={clear.isPending && clear.variables?.user_id === o.user_id}
-                  onClick={() => clear.mutate({ env_id: env.id, key: flagKey, user_id: o.user_id })}
-                >
-                  {t("flags.override_clear")}
-                </Button>
-              </div>
-            ),
-          },
-        ]
-      : []),
   ];
 
   return (
@@ -217,6 +187,26 @@ function Overrides() {
             columns={columns}
             rows={list.isPending ? undefined : rows}
             rowKey={(o) => o.user_id}
+            rowActions={
+              canWrite
+                ? (o) => [
+                    {
+                      id: "clear",
+                      label: t("flags.override_clear"),
+                      icon: <X aria-hidden />,
+                      onSelect: () => {
+                        const ids = { env_id: env.id, key: flagKey, user_id: o.user_id };
+                        const done = t("flags.override_cleared", { user: o.user_id });
+                        clear.mutate(ids, {
+                          onSuccess: () =>
+                            undoOverride(o, done, (v) => set.mutate({ ...ids, ...v })),
+                        });
+                      },
+                    },
+                  ]
+                : undefined
+            }
+            rowId={(o) => o.user_id}
             loading={list.isPending}
             empty={
               <EmptyState
@@ -237,33 +227,17 @@ function Overrides() {
         )}
       </Section>
       {add && <AddOverride flag={f} onOpenChange={setAdd} />}
-      <AlertDialog open={clearAll} onOpenChange={setClearAll}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("flags.overrides_clear_title")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("flags.overrides_clear_body", { env: env.name })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {clearAllOp.isError && (
-            <p role="alert" className="px-6 text-destructive-foreground text-sm">
-              {errorMessage(clearAllOp.error)}
-            </p>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button
-              variant="destructive"
-              loading={clearAllOp.isPending}
-              onClick={() => clearAllOp.mutate({ env_id: env.id, key: flagKey })}
-            >
-              {t("flags.overrides_clear_all")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={clearAll}
+        onOpenChange={setClearAll}
+        title={t("flags.overrides_clear_title")}
+        description={t("flags.overrides_clear_body", { env: env.name })}
+        confirmLabel={t("flags.overrides_clear_all")}
+        onConfirm={() => clearAllOp.mutate({ env_id: env.id, key: flagKey })}
+        keepOpen
+        pending={clearAllOp.isPending}
+        error={clearAllOp.error}
+      />
     </div>
   );
 }
@@ -342,11 +316,7 @@ function AddOverride({
               />
               <FieldDescription>{t("flags.override_days_help")}</FieldDescription>
             </Field>
-            {set.isError && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {errorMessage(set.error)}
-              </p>
-            )}
+            {set.isError && <ErrorFix error={set.error} className="text-sm" />}
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="ghost" />}>{t("common.cancel")}</DialogClose>

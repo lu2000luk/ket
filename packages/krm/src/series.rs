@@ -1,5 +1,6 @@
 //! Series identity, points and the per-monitor cardinality guard (26 §4.1).
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::hash::Hasher;
 use std::sync::Arc;
@@ -35,16 +36,16 @@ pub fn series_hash(name: &str, labels: &[(String, String)]) -> u64 {
 pub struct SeriesDef {
     pub name: String,
     pub kind: Kind,
-    pub unit: &'static str,
+    pub unit: Cow<'static, str>,
     pub labels: Labels,
     pub hash: u64,
 }
 
 impl SeriesDef {
-    pub fn new(name: &str, kind: Kind, unit: &'static str, mut labels: Labels) -> Self {
+    pub fn new(name: &str, kind: Kind, unit: impl Into<Cow<'static, str>>, mut labels: Labels) -> Self {
         labels.sort();
         let hash = series_hash(name, &labels);
-        Self { name: name.to_string(), kind, unit, labels, hash }
+        Self { name: name.to_string(), kind, unit: unit.into(), labels, hash }
     }
 }
 

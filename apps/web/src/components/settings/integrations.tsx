@@ -4,20 +4,57 @@
 // test, health checks, import runs, the inbound endpoint, env overrides and the per-project switch of org installs.
 
 import type { Schemas } from "@ket/api";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Blocks, Cable, Plus, Search } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import {
+  ArrowLeft,
+  Blocks,
+  Cable,
+  Check,
+  History,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings2,
+  Trash2,
+  X,
+} from "lucide-react";
+import { type ComponentProps, type ReactNode, useMemo, useState } from "react";
 import { kindIcon } from "@/components/brand-icons";
+import { ConnectCloudflare } from "@/components/cloudflare/launcher";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { useUrlFilter } from "@/components/filter-bar";
 import { KindLabel } from "@/components/kind-label";
+import { ForwardRules } from "@/components/otel/forward-rules";
 import { HideWhenEmpty, Panel } from "@/components/page";
+import { ConnectKet, PendingPairings } from "@/components/peering/connect";
+import {
+  PeerOps,
+  PeerOverview,
+  PeerPush,
+  PeerQueries,
+  type PeerScope,
+  PeerSync,
+  usePeer,
+} from "@/components/peering/peer";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge as Status } from "@/components/status-badge";
+import { ToggleChips } from "@/components/toggle-chips";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
+import {
+  Dialog,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import {
   Select,
   SelectItem,
@@ -27,11 +64,15 @@ import {
 } from "@/components/ui/select";
 import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
-import { type OpInput, useOpQuery } from "@/lib/api";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { invalidateOp, type OpInput, useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
-import type { MeEnv } from "@/lib/session";
+import { can, type MeEnv, type MeOrg } from "@/lib/session";
+import { GitHubAppForm, GitHubAppSteps } from "./github-app";
+import { GrafanaAnnotations } from "./grafana-annotations";
 import { GrafanaDashboards } from "./grafana-dashboards";
+import { type KindSchema, label, schemaFields, splitChanges, switchDefaults } from "./kind-schema";
 import {
   Ago,
   ConfirmButton,
@@ -41,11 +82,23 @@ import {
   JsonView,
   Section,
   SettingsForm,
+  SettingsGrid,
   SettingsPage,
   ShownOnce,
   StatusBadge,
   useSave,
 } from "./kit";
+import {
+  FEDERATED_FIELDS,
+  FederationTest,
+  type Matrix,
+  MatrixGrid,
+  matrixSignals,
+  PULL_FIELDS,
+  PullForm,
+  PushGuide,
+  signalOptions,
+} from "./obs-install";
 
 type Kind = Schemas["IntegrationKind"];
 type Install = Schemas["Integration"];
@@ -57,7 +110,9 @@ export interface Place {
   orgId: string;
   /** the org settings link (the project page links org installs there) */
   orgBase: string;
-  project?: { id: string; environments: MeEnv[] };
+  /** what the Cloudflare dialog picks its environments from */
+  org?: MeOrg;
+  project?: { id: string; slug?: string; environments: MeEnv[]; permissions?: string[] };
   env?: MeEnv;
 }
 
@@ -71,6 +126,7 @@ const CATEGORIES = [
   "backups",
   "forges",
   "forms",
+  "esign",
   "ai",
   "testing",
 ];
@@ -80,6 +136,12 @@ const scopeOf = (p: Place): OpInput =>
     ? { org_id: p.orgId, project_id: p.project.id, env_id: p.env.id }
     : { org_id: p.orgId };
 
+/** The integrations page of a place: its env's settings, or the org's. */
+const pageOf = (p: Place) =>
+  p.project?.slug && p.env
+    ? `/${p.orgBase.split("/")[1]}/${p.project.slug}/${p.env.slug}/settings/integrations`
+    : p.orgBase;
+
 /** The target a write of install `i` goes to: its own level (org, project or env). */
 const ownTarget = (p: Place, i: Install): OpInput =>
   i.scope === "org"
@@ -88,28 +150,32 @@ const ownTarget = (p: Place, i: Install): OpInput =>
       ? { org_id: p.orgId, project_id: p.project?.id }
       : { org_id: p.orgId, project_id: p.project?.id, env_id: i.env_id };
 
-const label = (key: string, fallback: string) => {
-  const s = t(key as MessageKey);
-  return s === undefined ? fallback : s;
-};
 const categoryLabel = (c: string | undefined) => (c ? label(`integrations.category.${c}`, c) : "");
 const capLabel = (c: string) => label(`integrations.cap.${c}`, c);
 /** a run stat as words: a known flag reads "Sent", a count "Rows 12"; unknown keys stay `key=value` */
 export const statText = (k: string, v: unknown) => {
   const name = t(`integrations.stat.${k}` as MessageKey);
-  const value = typeof v === "number" ? formatNumber(v) : String(v);
+  const value =
+    typeof v === "number"
+      ? formatNumber(v)
+      : Array.isArray(v)
+        ? v.map((x) => label(`fwd.signal.${x}`, String(x))).join(", ")
+        : String(v);
   if (name === undefined) return `${k}=${value}`;
   return v === true ? name : `${name} ${value}`;
 };
 const runLabel = (k: string | undefined) => (k ? label(`integrations.run.${k}`, k) : "—");
 
-function useKinds(orgId: string) {
+const NO_KINDS: Kind[] = [];
+
+/** undefined while they load */
+function useKinds(orgId: string): Kind[] | undefined {
   const q = useOpQuery<Schemas["IntegrationsKindsOutput"]>(
     "integrations.kinds",
     { org_id: orgId },
     { staleTime: Number.POSITIVE_INFINITY },
   );
-  return q.data?.kinds ?? [];
+  return q.isPending ? undefined : (q.data?.kinds ?? NO_KINDS);
 }
 
 /** A kind's logo (a neutral block for kinds without one) and its title. */
@@ -129,105 +195,6 @@ function HealthBadge({ i }: { i: Pick<Install, "status" | "enabled" | "last_erro
   return <StatusBadge status={i.status} />;
 }
 
-// --- JSON Schema forms ----------------------------------------------------------------------------------------
-
-interface Prop {
-  type?: string;
-  title?: string;
-  description?: string;
-  enum?: string[];
-  format?: string;
-  writeOnly?: boolean;
-  minimum?: number;
-  maximum?: number;
-  examples?: unknown[];
-}
-interface KindSchema {
-  properties?: Record<string, Prop>;
-  required?: string[];
-}
-
-export const secretKeys = (schema: KindSchema | undefined) =>
-  Object.entries(schema?.properties ?? {})
-    .filter(([, p]) => p.writeOnly)
-    .map(([k]) => k);
-
-/**
- * The form fields of a kind's settings: credentials (`writeOnly`) as secret inputs (empty keeps the stored value),
- * enums as selects, arrays as one value per line, objects as JSON. `partial` (an env override) requires nothing.
- * Exported for tests.
- */
-export function schemaFields(
-  schema: KindSchema | undefined,
-  opts: { set?: string[]; partial?: boolean } = {},
-): FieldSpec[] {
-  const required = new Set(opts.partial ? [] : (schema?.required ?? []));
-  return Object.entries(schema?.properties ?? {}).map(([name, p]) => {
-    const base = {
-      name,
-      label: p.title ?? name,
-      help: p.description,
-      required: required.has(name) && !(p.writeOnly && opts.set?.includes(name)),
-    };
-    const optional = !required.has(name) && p.type !== "boolean";
-    if (p.writeOnly)
-      return {
-        ...base,
-        kind: "secret" as const,
-        // an optional credential not stored yet waits behind its chip
-        optional: !required.has(name) && !opts.set?.includes(name),
-        // a stored credential keeps the kit's "leave empty to keep" placeholder
-        placeholder: opts.set?.includes(name) ? undefined : "",
-        help: p.description ?? t("integrations.secret_ref_help"),
-      };
-    if (p.enum)
-      return {
-        ...base,
-        optional,
-        kind: "select" as const,
-        options: p.enum.map((v) => ({ value: v, label: v })),
-      };
-    if (p.type === "boolean") return { ...base, kind: "bool" as const };
-    if (p.type === "integer" || p.type === "number")
-      return {
-        ...base,
-        optional,
-        kind: "number" as const,
-        min: p.minimum,
-        max: p.maximum,
-        step: p.type === "integer" ? 1 : ("any" as const),
-      };
-    if (p.type === "array") return { ...base, optional, kind: "lines" as const };
-    if (p.type === "object") return { ...base, optional, kind: "json" as const };
-    return {
-      ...base,
-      optional,
-      kind: "text" as const,
-      wide: p.format === "uri",
-      placeholder: typeof p.examples?.[0] === "string" ? p.examples[0] : undefined,
-    };
-  });
-}
-
-/** A form's changes as the Op input: credentials apart from config. Exported for tests. */
-export function splitChanges(schema: KindSchema | undefined, changes: Record<string, unknown>) {
-  const secrets = new Set(secretKeys(schema));
-  const props = schema?.properties ?? {};
-  const config: Record<string, unknown> = {};
-  const credentials: Record<string, unknown> = {};
-  const rest: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(changes)) {
-    if (secrets.has(k)) credentials[k] = v;
-    else if (k in props) config[k] = v;
-    else rest[k] = v;
-  }
-  return {
-    ...rest,
-    ...(Object.keys(config).length ? { config } : {}),
-    ...(Object.keys(credentials).length ? { credentials } : {}),
-  };
-}
-
 // --- list -----------------------------------------------------------------------------------------------------
 
 export function IntegrationList({
@@ -244,12 +211,14 @@ export function IntegrationList({
 }) {
   const scope = scopeOf(place);
   const navigate = useNavigate();
-  const kinds = useKinds(place.orgId);
+  const known = useKinds(place.orgId);
+  const kinds = known ?? NO_KINDS;
   const q = useOpPages<Schemas["IntegrationsListOutput"]>("integrations.list", {
     ...scope,
     limit: 200,
   });
   const [open, setOpen] = useState(false);
+  const [cloudflare, setCloudflare] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);
   const rows = useMemo(() => {
     const all = q.data?.pages.flatMap((p) => p.integrations ?? []) ?? [];
@@ -262,6 +231,13 @@ export function IntegrationList({
   }, [q.data, kinds]);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const catOf = (i: Install) => kinds.find((k) => k.kind === i.kind)?.category;
+  const check = useSave<Install>("integrations.check_now", undefined, t("integrations.check_done"));
+  const remove = useSave("integrations.delete");
+  // a Cloudflare connection has pages of its own in an environment
+  const hrefOf = (i: Install) =>
+    i.kind === "cloudflare" && place.env
+      ? `${base}/cloudflare?connection=${i.id}`
+      : `${base}/${i.id}`;
   const columns: Column<Install>[] = [
     {
       id: "name",
@@ -271,7 +247,9 @@ export function IntegrationList({
       cell: (i) => (
         <Link
           className="truncate rounded-sm font-medium font-mono text-mono outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-          to={`${base}/${i.id}` as "/"}
+          {...(i.kind === "cloudflare" && place.env
+            ? { to: `${base}/cloudflare` as "/", search: { connection: i.id } as never }
+            : { to: `${base}/${i.id}` as "/" })}
         >
           {i.name}
         </Link>
@@ -312,8 +290,8 @@ export function IntegrationList({
       id: "provides",
       header: t("integrations.provides"),
       hideable: true,
-      // below lg the kind already implies it and Last check needs the room
-      className: "max-w-72 max-lg:hidden",
+      // below xl the kind already implies it and Last check needs the room
+      className: "max-w-72 max-xl:hidden",
       title: (i) => (i.provides ?? []).map(capLabel).join(", "),
       cell: (i) => (
         <span className="truncate text-muted-foreground">
@@ -359,16 +337,44 @@ export function IntegrationList({
           id="integrations"
           label={t("integrations.title")}
           columns={columns}
-          rows={q.isPending ? undefined : rows}
+          rows={q.isPending || !known ? undefined : rows}
           paging={q}
-          loading={q.isPending}
+          // grouped by the category of its kind
+          loading={q.isPending || !known}
           rowKey={(i) => i.id ?? ""}
           group={
             new Set(rows.map(catOf)).size > 1
               ? (i) => categoryLabel(catOf(i)) || t("integrations.title")
               : undefined
           }
-          onOpen={(i) => void navigate({ href: `${base}/${i.id}` })}
+          onOpen={(i) => void navigate({ href: hrefOf(i) })}
+          rowActions={(i) => [
+            i.kind === "cloudflare" &&
+              !!place.env && {
+                id: "settings",
+                label: t("integrations.settings"),
+                icon: <Settings2 aria-hidden />,
+                href: `${base}/${i.id}`,
+              },
+            canWrite && {
+              id: "check",
+              label: t("integrations.check_now"),
+              icon: <RefreshCw aria-hidden />,
+              onSelect: () => check.mutate({ ...scope, id: i.id }),
+            },
+            canWrite &&
+              (!place.project || i.scope !== "org") && {
+                id: "delete",
+                label: t("settings.delete"),
+                icon: <Trash2 aria-hidden />,
+                destructive: true,
+                confirm: {
+                  title: t("integrations.delete_title"),
+                  description: t("integrations.delete_body", { name: i.name ?? "" }),
+                },
+                onSelect: () => remove.mutateAsync({ ...ownTarget(place, i), id: i.id }),
+              },
+          ]}
           empty={
             <EmptyState
               icon={<Cable aria-hidden />}
@@ -387,19 +393,69 @@ export function IntegrationList({
           }
         />
       )}
-      {place.project && connectors && <Databases projectId={place.project.id} href={connectors} />}
+      <PendingPairings envId={canWrite ? place.env?.id : undefined}>
+        {place.project && connectors && (
+          <Databases projectId={place.project.id} href={connectors} />
+        )}
+      </PendingPairings>
+      {place.env && q.data && !rows.some((i) => i.kind === "cloudflare") && (
+        <PastedCloudflare envId={place.env.id} href={`${base}/cloudflare`} />
+      )}
       <AddSheet
         open={open}
         onOpenChange={setOpen}
         place={place}
         kinds={kinds}
+        onCloudflare={
+          place.org &&
+          (() => {
+            setOpen(false);
+            setCloudflare(true);
+          })
+        }
         onCreated={(i) => {
           setOpen(false);
           if (i.inbound_secret) setSecret(i.inbound_secret);
           else void navigate({ href: `${base}/${i.id}` });
         }}
       />
+      {place.org && (
+        <ConnectCloudflare
+          org={place.org}
+          envId={place.env?.id}
+          open={cloudflare}
+          onOpenChange={setCloudflare}
+        />
+      )}
     </SettingsPage>
+  );
+}
+
+/** Destinations pasted at Cloudflare have no connection, so no row above: the way to their page. */
+function PastedCloudflare({ envId, href }: { envId: string; href: string }) {
+  const q = useOpQuery<{ destinations?: unknown[] }>("cloudflare_destinations.list", {
+    env_id: envId,
+    limit: 1,
+  });
+  if (!q.data?.destinations?.length) return null;
+  return <CloudflarePanel to={href} />;
+}
+
+function CloudflarePanel({ to, connection }: { to: string; connection?: string }) {
+  return (
+    <Panel className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <span className="flex items-center gap-2 text-body">
+        {kindIcon("cloudflare")}
+        {t("integrations.cloudflare_pages")}
+      </span>
+      <Button
+        size="sm"
+        variant="outline"
+        render={<Link to={to as "/"} search={(connection ? { connection } : {}) as never} />}
+      >
+        {t("cf.open_page")}
+      </Button>
+    </Panel>
   );
 }
 
@@ -410,7 +466,8 @@ function Databases({ projectId, href }: { projectId: string; href: string }) {
     limit: 200,
   });
   const rows = q.data?.pages.flatMap((p) => p.connectors ?? []) ?? [];
-  if (q.isPending || q.isError || rows.length === 0) return null;
+  if (q.isPending) return <div aria-busy="true" className="col-span-full" />;
+  if (q.isError || rows.length === 0) return null;
   const columns: Column<Schemas["Connector"]>[] = [
     {
       id: "name",
@@ -480,20 +537,37 @@ export function filterKinds(kinds: Kind[], q: string, capability: string | null)
     );
 }
 
+/** The add flow for the kinds with one capability, opened in place by a form that needs such an install. */
+export function AddIntegration({
+  capability,
+  ...props
+}: Omit<Parameters<typeof AddSheet>[0], "kinds"> & { capability: string }) {
+  const kinds = useKinds(props.place.orgId) ?? NO_KINDS;
+  return <AddSheet {...props} kinds={kinds.filter((k) => k.capabilities?.includes(capability))} />;
+}
+
 function AddSheet({
   open,
   onOpenChange,
   place,
   kinds,
+  onCloudflare,
   onCreated,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   place: Place;
   kinds: Kind[];
+  /** Cloudflare has a dialog of its own (destinations, Workers, Logpush) in place of the kind's form */
+  onCloudflare?: () => void;
   onCreated: (i: Install) => void;
 }) {
   const [kind, setKind] = useState<Kind | null>(null);
+  const done = (i: Install) => {
+    setKind(null);
+    onCreated(i);
+  };
+  const create = (k: Kind) => <CreateForm kind={k} place={place} onCreated={done} />;
   return (
     <Sheet
       open={open}
@@ -510,17 +584,35 @@ function AddSheet({
         </SheetHeader>
         <SheetBody className="flex flex-col gap-6">
           {kind ? (
-            <CreateForm
-              kind={kind}
-              place={place}
-              onBack={() => setKind(null)}
-              onCreated={(i) => {
-                setKind(null);
-                onCreated(i);
-              }}
-            />
+            <>
+              <div className="flex flex-col items-start gap-2">
+                <Button variant="ghost" size="sm" className="-ms-2.5" onClick={() => setKind(null)}>
+                  <ArrowLeft aria-hidden />
+                  {t("integrations.back_to_catalog")}
+                </Button>
+                {kind.description && (
+                  <p className="text-body text-muted-foreground">{kind.description}</p>
+                )}
+              </div>
+              {kind.matrix && <MatrixGrid matrix={kind.matrix as Matrix} />}
+              {kind.kind === "ket" && place.env ? (
+                <ConnectKet
+                  envId={place.env.id}
+                  keyForm={create(kind)}
+                  // the pairing made the install: its id is all the next page needs
+                  onConnected={(id) => done({ id })}
+                />
+              ) : (
+                create(kind)
+              )}
+            </>
           ) : (
-            <Catalog kinds={kinds} onPick={setKind} />
+            <Catalog
+              kinds={kinds}
+              onPick={(k) =>
+                k.kind === "cloudflare" && onCloudflare ? onCloudflare() : setKind(k)
+              }
+            />
           )}
         </SheetBody>
       </SheetPopup>
@@ -616,16 +708,27 @@ function Catalog({ kinds, onPick }: { kinds: Kind[]; onPick: (k: Kind) => void }
 function CreateForm({
   kind,
   place,
-  onBack,
   onCreated,
 }: {
   kind: Kind;
   place: Place;
-  onBack: () => void;
   onCreated: (i: Install) => void;
 }) {
   const schema = kind.config_schema as KindSchema | undefined;
   const create = useSave<Install>("integrations.create", onCreated);
+  // GitHub: an App made in two clicks, or what one already has
+  const [wizard, setWizard] = useState(kind.kind === "github");
+  // an analytics import writes into one environment: this page's, or the one an org install names
+  const landing = (kind.capabilities ?? []).includes("event_source");
+  const here = landing ? place.env : undefined;
+  const settings = schemaFields(
+    landing && !here ? { ...schema, required: [...(schema?.required ?? []), "env_id"] } : schema,
+  ).filter(
+    (f) =>
+      (!here || f.name !== "env_id") &&
+      // set in the peer's Sync tab, which knows the other side's environments
+      !(kind.kind === "ket" && f.name === "sync"),
+  );
   const fields: FieldSpec[] = [
     {
       name: "name",
@@ -634,7 +737,17 @@ function CreateForm({
       required: true,
       help: t("integrations.name_help"),
     },
-    ...(place.project && place.env
+    ...(here
+      ? [
+          {
+            name: "where",
+            label: t("integrations.lands_in"),
+            kind: "text" as const,
+            readOnly: true,
+          },
+        ]
+      : []),
+    ...(place.project && place.env && !here
       ? [
           {
             name: "where",
@@ -647,41 +760,75 @@ function CreateForm({
           },
         ]
       : []),
-    ...schemaFields(schema),
+    ...settings,
   ];
   return (
     <>
-      <div className="flex flex-col items-start gap-2">
-        <Button variant="ghost" size="sm" className="-ms-2.5" onClick={onBack}>
-          <ArrowLeft aria-hidden />
-          {t("integrations.back_to_catalog")}
-        </Button>
-        {kind.description && <p className="text-body text-muted-foreground">{kind.description}</p>}
-      </div>
-      <SettingsForm
-        layout="plain"
-        value={{ name: kind.kind, where: "project" }}
-        fields={fields}
-        saveLabel={t("integrations.create")}
-        pending={create.isPending}
-        onSave={(c) => {
-          const { where, name, ...rest } = c;
-          const target =
+      {kind.kind === "github" && (
+        <SegmentedControl role="group" aria-label={t("gha.how")} className="self-start">
+          {[true, false].map((app) => (
+            <SegmentedControlItem
+              key={String(app)}
+              aria-pressed={wizard === app}
+              data-pressed={wizard === app ? "" : undefined}
+              onClick={() => setWizard(app)}
+            >
+              {t(app ? "gha.create" : "gha.token")}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+      )}
+      {wizard ? (
+        <GitHubAppForm
+          page={pageOf(place)}
+          scopes={
             place.project && place.env
-              ? {
-                  org_id: place.orgId,
-                  project_id: place.project.id,
-                  ...(where === "env" ? { env_id: place.env.id } : {}),
-                }
-              : { org_id: place.orgId };
-          create.mutate({
-            ...target,
-            kind: kind.kind,
-            name: (name as string | undefined) ?? kind.kind,
-            ...splitChanges(schema, rest),
-          });
-        }}
-      />
+              ? [
+                  {
+                    value: "project",
+                    label: t("integrations.scope_project"),
+                    scope: { org_id: place.orgId, project_id: place.project.id },
+                  },
+                  {
+                    value: "env",
+                    label: t("integrations.scope_env", { env: place.env.name }),
+                    scope: scopeOf(place),
+                  },
+                ]
+              : [{ value: "org", label: "", scope: { org_id: place.orgId } }]
+          }
+        />
+      ) : (
+        <SettingsForm
+          layout="plain"
+          value={{
+            ...switchDefaults(schema),
+            ...(kind.kind === "github" ? { auth: "token" } : {}),
+            name: kind.kind,
+            where: here?.name ?? "project",
+          }}
+          fields={fields}
+          saveLabel={t("integrations.create")}
+          pending={create.isPending}
+          onSave={(c) => {
+            const { where, name, ...rest } = c;
+            const target =
+              place.project && place.env
+                ? {
+                    org_id: place.orgId,
+                    project_id: place.project.id,
+                    ...(here || where === "env" ? { env_id: place.env.id } : {}),
+                  }
+                : { org_id: place.orgId };
+            create.mutate({
+              ...target,
+              kind: kind.kind,
+              name: (name as string | undefined) ?? kind.kind,
+              ...splitChanges(schema, rest),
+            });
+          }}
+        />
+      )}
     </>
   );
 }
@@ -702,16 +849,16 @@ export function IntegrationDetail({
   const scope = scopeOf(place);
   const input = { ...scope, id };
   const navigate = useNavigate();
-  const kinds = useKinds(place.orgId);
+  const kinds = useKinds(place.orgId) ?? NO_KINDS;
   const q = useOpQuery<Install>("integrations.get", input);
-  const runs = useOpPages<Schemas["IntegrationRunsListOutput"]>("integration_runs.list", {
-    ...input,
-    limit: 50,
-  });
-  const after = () => void runs.refetch();
+  const qc = useQueryClient();
+  const [backfilling, setBackfilling] = useState(false);
+  const [tab, setTab] = useUrlFilter("tab");
+  const after = () => void invalidateOp(qc, "integration_runs.list", input);
   const test = useSave<Schemas["IntegrationsTestOutput"]>("integrations.test", after, null);
   const check = useSave<Install>("integrations.check_now", after, t("integrations.check_done"));
   const sync = useSave<Run>("integrations.sync_now", after, t("integrations.sync_started"));
+  const configure = useSave("integrations.update");
   const remove = useSave("integrations.delete", () => void navigate({ href: back }));
   if (q.isPending) return <PageSkeleton />;
   if (q.isError && !q.data) return <QueryError error={q.error} retry={() => q.refetch()} />;
@@ -719,10 +866,165 @@ export function IntegrationDetail({
   const kind = kinds.find((k) => k.kind === i.kind);
   // an org install seen from a project is managed in the org settings; the project only turns it off
   const own = place.project ? i.scope !== "org" : true;
-  const target = { ...ownTarget(place, i), id };
+  const level = ownTarget(place, i);
+  const target = { ...level, id };
   const testLabel = (i.provides ?? []).includes("notification_channel")
     ? t("integrations.send_test")
     : t("integrations.test");
+  const env = place.env;
+  const peer = i.kind === "ket" && env ? { env_id: env.id, integration: i.id ?? id } : null;
+  const matrix = kind?.matrix as Matrix | null | undefined;
+  const schema = kind?.config_schema as KindSchema | undefined;
+  const pulls = matrixSignals(matrix, "pull");
+  const backfills = matrixSignals(matrix, "backfill");
+  const federated = matrixSignals(matrix, "federated");
+  const canPreview = can(
+    place.project && { permissions: place.project.permissions ?? [] },
+    "analytics:read",
+  );
+  const mayConfigure = canWrite && own;
+  const history = (kinds: string[]) => <Runs input={input} kinds={kinds} canWrite={canWrite} />;
+  const backfillButton = canWrite && (
+    <Button size="sm" variant="outline" onClick={() => setBackfilling(true)}>
+      <History aria-hidden />
+      {t("integrations.backfill")}
+    </Button>
+  );
+  const tabs: { value: string; label: string; body: ReactNode }[] = [
+    ...(peer && place.org
+      ? [
+          { value: "ops", label: t("kp.ops"), body: <PeerOps scope={peer} /> },
+          {
+            value: "sync",
+            label: t("kp.tab_sync"),
+            body: (
+              <>
+                <PeerSync
+                  key={JSON.stringify(i.config?.sync ?? null)}
+                  scope={peer}
+                  org={place.org}
+                  config={i.config ?? {}}
+                  target={target}
+                  canWrite={mayConfigure}
+                  backfill={backfillButton}
+                />
+                {history(["sync", "backfill"])}
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...(pulls.length > 0
+      ? [
+          {
+            value: "pull",
+            label: t("obsi.tab.pull"),
+            body: (
+              <>
+                <Section variant="flush" wide>
+                  <PullTab
+                    input={input}
+                    key={JSON.stringify([i.updated_at, i.config])}
+                    schema={schema}
+                    config={i.config ?? {}}
+                    canWrite={mayConfigure}
+                    pending={configure.isPending}
+                    error={configure.error}
+                    onSave={(config) => configure.mutate({ ...target, config })}
+                  />
+                </Section>
+                {history(["sync"])}
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...(federated.length > 0
+      ? [
+          {
+            value: "federation",
+            label: t("obsi.tab.federation"),
+            body: (
+              <>
+                <Section title={t("obsi.live")} wide>
+                  <ToggleChips
+                    label={t("fwd.signals")}
+                    options={signalOptions(federated)}
+                    value={(i.config?.federated_signals as string[] | undefined) ?? federated}
+                    disabled={!mayConfigure || configure.isPending}
+                    onChange={(federated_signals) =>
+                      configure.mutate({ ...target, config: { federated_signals } })
+                    }
+                  />
+                </Section>
+                {env && canPreview && (
+                  <FederationTest
+                    envId={env.id}
+                    source={i.name ?? id}
+                    signals={(i.config?.federated_signals as string[] | undefined) ?? federated}
+                  />
+                )}
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...(backfills.length > 0
+      ? [
+          {
+            value: "backfill",
+            label: t("integrations.backfill"),
+            body: (
+              <Runs
+                input={input}
+                kinds={["backfill"]}
+                canWrite={canWrite}
+                actions={backfillButton}
+              />
+            ),
+          },
+        ]
+      : []),
+    ...(env && (i.provides ?? []).includes("telemetry_sink")
+      ? [
+          {
+            value: "forwarding",
+            label: peer ? t("kp.push") : t("obsi.tab.forwarding"),
+            body: peer ? (
+              <PeerPush scope={peer} canWrite={canWrite} canPreview={canPreview} />
+            ) : (
+              <ForwardRules
+                envId={env.id}
+                destination={i.id ?? id}
+                canWrite={canWrite}
+                canPreview={canPreview}
+              />
+            ),
+          },
+        ]
+      : []),
+    ...(peer
+      ? [
+          {
+            value: "queries",
+            label: t("kp.tab_queries"),
+            body: (
+              <PeerQueries
+                scope={peer}
+                insightsHref={back.replace(/settings\/integrations$/, "insights/new")}
+              />
+            ),
+          },
+        ]
+      : []),
+  ];
+  const current = tabs.some((x) => x.value === tab) ? (tab as string) : "overview";
+  // what a tab of its own holds; without that tab (the org page of a peer) the form shows it
+  const elsewhere = [
+    ...(pulls.length > 0 ? PULL_FIELDS : []),
+    ...(federated.length > 0 ? FEDERATED_FIELDS : []),
+    ...(peer && place.org ? ["sync"] : []),
+  ];
   return (
     <SettingsPage
       title={<span className="break-all font-mono">{i.name}</span>}
@@ -757,6 +1059,11 @@ export function IntegrationDetail({
                 {t("integrations.sync_now")}
               </Button>
             )}
+            {kind?.syncs && kind.category === "analytics" && (
+              <Button variant="outline" onClick={() => setBackfilling(true)}>
+                {t("integrations.backfill")}
+              </Button>
+            )}
             {own && (
               <DangerMenu
                 label={t("settings.delete")}
@@ -770,43 +1077,279 @@ export function IntegrationDetail({
         )
       }
     >
+      {i.kind === "cloudflare" && <CloudflareLink place={place} i={i} />}
+      {i.kind === "github" && (i.config?.auth ?? "app") === "app" && own && canWrite && (
+        <GitHubAppSteps install={i} scope={scope} target={level} page={pageOf(place)} />
+      )}
       {test.data && <TestResult r={test.data} />}
-      <Section title={t("integrations.health")}>
-        <Facts
-          items={[
-            [
-              t("integrations.last_check"),
-              i.last_check_at ? <Ago key="c" at={i.last_check_at} /> : "—",
-            ],
-            [t("integrations.failures"), formatNumber(i.failures ?? 0)],
-            ...(i.last_error
-              ? [
-                  [
-                    t("integrations.last_error"),
-                    <span key="e" className="text-destructive-foreground">
-                      {i.last_error}
-                    </span>,
-                  ] as [ReactNode, ReactNode],
-                ]
-              : []),
-            [t("integrations.provides"), (i.provides ?? []).map(capLabel).join(", ") || "—"],
-          ]}
-        />
-      </Section>
-      {own ? (
-        <InstallSettings i={i} kind={kind} target={target} canWrite={canWrite} />
-      ) : (
-        <OrgInstallHere i={i} place={place} canWrite={canWrite} />
-      )}
-      {own && place.env && i.scope === "project" && (
-        <EnvOverride i={i} kind={kind} place={place} env={place.env} canWrite={canWrite} />
-      )}
-      {i.inbound && <Inbound i={i} target={target} canWrite={canWrite && own} />}
-      {place.env && i.kind === "grafana" && (i.provides ?? []).includes("dashboard_sink") && (
-        <GrafanaDashboards envId={place.env.id} install={i.name ?? id} canWrite={canWrite} />
-      )}
-      <Runs q={runs} scope={scope} canWrite={canWrite} />
+      <InstallTabs tabs={tabs} value={current} onChange={setTab}>
+        {peer && <PeerOverview scope={peer} canWrite={canWrite} />}
+        <Section title={t("integrations.health")}>
+          <Facts
+            items={[
+              [
+                t("integrations.last_check"),
+                i.last_check_at ? <Ago key="c" at={i.last_check_at} /> : "—",
+              ],
+              [t("integrations.failures"), formatNumber(i.failures ?? 0)],
+              ...(i.last_error
+                ? [
+                    [
+                      t("integrations.last_error"),
+                      <span key="e" className="text-destructive-foreground">
+                        {i.last_error}
+                      </span>,
+                    ] as [ReactNode, ReactNode],
+                  ]
+                : []),
+              [t("integrations.provides"), (i.provides ?? []).map(capLabel).join(", ") || "—"],
+            ]}
+          />
+        </Section>
+        {own ? (
+          <InstallSettings
+            i={i}
+            kind={kind}
+            target={target}
+            canWrite={canWrite}
+            elsewhere={elsewhere}
+          />
+        ) : (
+          <OrgInstallHere i={i} place={place} canWrite={canWrite} />
+        )}
+        {own && place.env && i.scope === "project" && (
+          <EnvOverride i={i} kind={kind} place={place} env={place.env} canWrite={canWrite} />
+        )}
+        {i.inbound && <Inbound i={i} target={target} canWrite={canWrite && own} />}
+        {i.kind === "grafana" && (i.provides ?? []).includes("annotation_sink") && (
+          <GrafanaAnnotations config={i.config ?? {}} input={input} />
+        )}
+        {place.env && i.kind === "grafana" && (i.provides ?? []).includes("dashboard_sink") && (
+          <GrafanaDashboards envId={place.env.id} install={i.name ?? id} canWrite={canWrite} />
+        )}
+        {matrix && (
+          <Section title={t("obsi.matrix")} variant="bare">
+            <MatrixGrid matrix={matrix} />
+          </Section>
+        )}
+        {env && matrixSignals(matrix, "push").length > 0 && (
+          <PushGuide
+            envId={env.id}
+            integration={i.id ?? id}
+            signals={matrixSignals(matrix, "push")}
+            canMint={can(place.org, "keys:write")}
+          />
+        )}
+        <Runs input={input} canWrite={canWrite} />
+      </InstallTabs>
+      <Dialog open={backfilling} onOpenChange={setBackfilling}>
+        <DialogPopup size="sm">
+          <BackfillForm
+            input={input}
+            signals={peer ? SYNCED : backfills}
+            peer={peer}
+            onDone={(started) => {
+              setBackfilling(false);
+              if (started) after();
+            }}
+          />
+        </DialogPopup>
+      </Dialog>
     </SettingsPage>
+  );
+}
+
+/** The pull settings beside what the last run made of their filter. */
+function PullTab({
+  input,
+  ...form
+}: { input: OpInput } & Omit<ComponentProps<typeof PullForm>, "filteredOut">) {
+  // the page the run list under the form reads too
+  const runs = useOpPages<Schemas["IntegrationRunsListOutput"]>("integration_runs.list", {
+    ...input,
+    kind: "sync",
+    limit: 50,
+  });
+  const last = runs.data?.pages[0]?.runs?.find((r) => r.kind === "sync" && r.status !== "running");
+  return <PullForm {...form} filteredOut={last?.stats?.filtered_out as string[] | undefined} />;
+}
+
+/** the kinds of data a backfill from a Ket peer can copy */
+const SYNCED = ["events", "users", "traces", "logs", "metrics"];
+
+/** The install's tabs; an install with nothing but settings has none. */
+function InstallTabs({
+  tabs,
+  value,
+  onChange,
+  children,
+}: {
+  tabs: { value: string; label: string; body: ReactNode }[];
+  value: string;
+  onChange: (v: string | undefined) => void;
+  /** the Overview tab */
+  children: ReactNode;
+}) {
+  if (tabs.length === 0) return children;
+  return (
+    <Tabs
+      className="col-span-full gap-6"
+      value={value}
+      onValueChange={(v: string) => onChange(v === "overview" ? undefined : v)}
+    >
+      <TabsList>
+        <TabsTab value="overview">{t("integrations.overview")}</TabsTab>
+        {tabs.map((x) => (
+          <TabsTab key={x.value} value={x.value}>
+            {x.label}
+          </TabsTab>
+        ))}
+      </TabsList>
+      <TabsPanel value="overview">
+        <SettingsGrid>{children}</SettingsGrid>
+      </TabsPanel>
+      {tabs.map((x) => (
+        <TabsPanel key={x.value} value={x.value}>
+          <SettingsGrid>{x.body}</SettingsGrid>
+        </TabsPanel>
+      ))}
+    </Tabs>
+  );
+}
+
+/** The Cloudflare pages of this connection: here in an environment, else in the one its metrics go to, or the first. */
+function CloudflareLink({ place, i }: { place: Place; i: Install }) {
+  const org = place.org;
+  if (!org) return null;
+  const wanted = place.env?.id ?? (i.config as { env_id?: string } | undefined)?.env_id;
+  const envs = org.projects.flatMap((p) => p.environments.map((e) => ({ p, e })));
+  const at = envs.find((x) => x.e.id === wanted) ?? envs[0];
+  if (!at) return null;
+  return (
+    <CloudflarePanel
+      to={`/${org.slug}/${at.p.slug}/${at.e.slug}/settings/integrations/cloudflare`}
+      connection={i.id}
+    />
+  );
+}
+
+const PERIODS = [30, 90, 365] as const;
+const isoDay = (daysAgo: number) =>
+  new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
+
+/** The history to import (`integrations.backfill`): a preset fills the dates, the dates stay editable. */
+function BackfillForm({
+  input,
+  signals,
+  peer,
+  onDone,
+}: {
+  input: OpInput;
+  peer: PeerScope | null;
+  /** what the kind can backfill apart; empty: everything it has */
+  signals: string[];
+  onDone: (started: boolean) => void;
+}) {
+  const [chosen, setPicked] = useState(signals);
+  // what a peer's share does not give would fail the run
+  const shared = usePeer(peer).data?.peer.share?.data_kinds;
+  const picked = shared ? chosen.filter((s) => shared.includes(s)) : chosen;
+  const [from, setFrom] = useState(isoDay(90));
+  const [to, setTo] = useState(isoDay(0));
+  const start = useSave<Run>(
+    "integrations.backfill",
+    () => onDone(true),
+    t("integrations.backfill_started"),
+  );
+  return (
+    <form
+      className="contents"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start.mutate({
+          ...input,
+          ...(picked.length < signals.length ? { signals: picked } : {}),
+          from: `${from}T00:00:00Z`,
+          // today: up to now (the server's default); another day counts whole, and the end is exclusive
+          ...(to < isoDay(0)
+            ? { to: new Date(Date.parse(to) + 86_400_000).toISOString().replace(".000", "") }
+            : {}),
+        });
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>{t("integrations.backfill_title")}</DialogTitle>
+        <DialogDescription>{t("integrations.backfill_body")}</DialogDescription>
+      </DialogHeader>
+      <DialogPanel className="flex flex-col gap-4">
+        {signals.length > 1 && (
+          <ToggleChips
+            label={t("fwd.signals")}
+            options={signalOptions(signals).map((o) => ({
+              ...o,
+              disabled: shared && !shared.includes(o.value) ? t("kp.sync_unshared") : undefined,
+            }))}
+            value={picked}
+            onChange={(v) => v.length > 0 && setPicked(v)}
+          />
+        )}
+        <SegmentedControl role="group" aria-label={t("integrations.backfill_period")}>
+          {PERIODS.map((n) => {
+            const on = to === isoDay(0) && from === isoDay(n);
+            return (
+              <SegmentedControlItem
+                key={n}
+                aria-pressed={on}
+                data-pressed={on ? "" : undefined}
+                onClick={() => {
+                  setFrom(isoDay(n));
+                  setTo(isoDay(0));
+                }}
+              >
+                {n === 365
+                  ? t("integrations.backfill_year")
+                  : t("integrations.backfill_days", { n })}
+              </SegmentedControlItem>
+            );
+          })}
+        </SegmentedControl>
+        <div className="grid grid-cols-2 gap-3">
+          <Label className="flex flex-col items-start gap-1.5">
+            {t("integrations.backfill_from")}
+            <Input
+              type="date"
+              required
+              value={from}
+              max={to}
+              onChange={(e) => setFrom(e.target.value)}
+            />
+          </Label>
+          <Label className="flex flex-col items-start gap-1.5">
+            {t("integrations.backfill_to")}
+            <Input
+              type="date"
+              required
+              value={to}
+              min={from}
+              max={isoDay(0)}
+              onChange={(e) => setTo(e.target.value)}
+            />
+          </Label>
+        </div>
+      </DialogPanel>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={() => onDone(false)}>
+          {t("common.cancel")}
+        </Button>
+        <Button
+          type="submit"
+          loading={start.isPending}
+          disabled={signals.length > 0 && picked.length === 0}
+        >
+          {t("integrations.backfill_start")}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 
@@ -825,10 +1368,62 @@ function TestResult({ r }: { r: Schemas["IntegrationsTestOutput"] }) {
         )}
         {r.error && <span className="text-destructive-foreground">{r.error}</span>}
       </span>
-      {r.details && Object.keys(r.details).length > 0 && (
-        <JsonView value={r.details} label={t("integrations.stats")} />
+      {Array.isArray(r.details?.can) ? (
+        <ForgeAbilities details={r.details} />
+      ) : (
+        r.details &&
+        Object.keys(r.details).length > 0 && (
+          <JsonView value={r.details} label={t("integrations.stats")} />
+        )
       )}
     </Panel>
+  );
+}
+
+/** What a forge's credentials can and cannot do (`integrations.test` of a forge). */
+function ForgeAbilities({ details }: { details: Record<string, unknown> }) {
+  const list = (k: string) =>
+    Array.isArray(details[k]) ? (details[k] as unknown[]).map(String) : [];
+  const word = (k: string) => label(`forge.can_${k}`, k);
+  // GitHub says how it signs in; only GitLab lists its token's scopes
+  const fix = (k: string) =>
+    details.auth === "app"
+      ? t("forge.fix_app", { permission: label(`forge.fix_app_${k}`, k) })
+      : details.auth === "token"
+        ? t("forge.fix_token", { scope: "repo" })
+        : t("forge.fix_token", { scope: k === "push" ? "write_repository" : "api" });
+  const expires = typeof details.expires_at === "string" ? details.expires_at : null;
+  return (
+    <ul className="flex flex-col gap-1.5" aria-label={t("integrations.stats")}>
+      {list("can").map((k) => (
+        <li key={k} className="flex items-center gap-2">
+          <Check aria-hidden className="size-4 text-success-foreground" />
+          <span className="sr-only">{t("forge.can")}:</span>
+          {word(k)}
+        </li>
+      ))}
+      {list("cannot").map((k) => (
+        <li key={k} className="flex items-start gap-2">
+          <X aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive-foreground" />
+          <span className="min-w-0">
+            <span className="sr-only">{t("forge.cannot")}:</span>
+            {word(k)}
+            <span className="block text-meta text-muted-foreground">{fix(k)}</span>
+          </span>
+        </li>
+      ))}
+      {list("sample").length > 0 && (
+        <li className="pt-1 text-meta text-muted-foreground">
+          {t("forge.reaches")}:{" "}
+          <span className="font-mono text-mono">{list("sample").join(", ")}</span>
+        </li>
+      )}
+      {expires && (
+        <li className="text-meta text-muted-foreground">
+          {t("forge.expires")}: {expires}
+        </li>
+      )}
+    </ul>
   );
 }
 
@@ -837,24 +1432,27 @@ function InstallSettings({
   kind,
   target,
   canWrite,
+  elsewhere,
 }: {
   i: Install;
   kind: Kind | undefined;
   target: OpInput;
   canWrite: boolean;
+  /** settings another tab holds */
+  elsewhere: string[];
 }) {
   const schema = kind?.config_schema as KindSchema | undefined;
   const update = useSave("integrations.update");
   const fields: FieldSpec[] = [
     { name: "name", label: t("integrations.name"), kind: "text", required: true },
     { name: "enabled", label: t("integrations.enabled"), kind: "bool" },
-    ...schemaFields(schema, { set: i.credential_keys }),
+    ...schemaFields(schema, { set: i.credential_keys }).filter((f) => !elsewhere.includes(f.name)),
   ];
   return (
     <Section title={t("integrations.settings")} variant="flush">
       <SettingsForm
         key={JSON.stringify([i.updated_at, i.config])}
-        value={{ ...i.config, name: i.name, enabled: i.enabled }}
+        value={{ ...switchDefaults(schema), ...i.config, name: i.name, enabled: i.enabled }}
         fields={fields}
         disabled={!canWrite}
         pending={update.isPending}
@@ -1083,18 +1681,44 @@ function duration(r: Run): string {
   return ms < 1000 ? `${formatNumber(ms)} ms` : `${formatNumber(Math.round(ms / 100) / 10)} s`;
 }
 
+const runResult = (r: Run) =>
+  r.error ||
+  Object.entries(r.stats ?? {})
+    .map(([k, v]) => statText(k, v))
+    .join(" · ") ||
+  undefined;
+
 function Runs({
-  q,
-  scope,
+  input,
+  kinds,
   canWrite,
+  actions,
 }: {
-  q: ReturnType<typeof useOpPages<Schemas["IntegrationRunsListOutput"]>>;
-  scope: OpInput;
+  /** the install and where it is seen from */
+  input: OpInput;
+  /** only the runs of these kinds */
+  kinds?: string[];
+  actions?: ReactNode;
   canWrite: boolean;
 }) {
+  const { id: _, ...scope } = input;
+  const q = useOpPages<Schemas["IntegrationRunsListOutput"]>(
+    "integration_runs.list",
+    { ...input, ...(kinds?.length === 1 ? { kind: kinds[0] } : {}), limit: 50 },
+    {
+      // counts of a running import move as it works
+      refetchInterval: (r) =>
+        r.state.data?.pages[0]?.runs?.some((x) => x.status === "running") ? 5000 : false,
+    },
+  );
   const cancel = useSave<Run>("integrations.cancel_run", () => void q.refetch());
   const columns: Column<Run>[] = [
-    { id: "kind", header: t("integrations.run_kind"), cell: (r) => runLabel(r.kind) },
+    {
+      id: "kind",
+      header: t("integrations.run_kind"),
+      className: "w-auto min-w-24 max-w-none",
+      cell: (r) => runLabel(r.kind),
+    },
     {
       id: "status",
       header: t("integrations.status"),
@@ -1110,18 +1734,20 @@ function Runs({
     {
       id: "result",
       header: t("integrations.stats"),
-      className: "max-w-96",
-      title: (r) => r.error ?? undefined,
-      cell: (r) =>
-        r.error ? (
-          <span className="truncate text-destructive-foreground">{r.error}</span>
-        ) : (
-          <span className="truncate text-muted-foreground tabular-nums">
-            {Object.entries(r.stats ?? {})
-              .map(([k, v]) => statText(k, v))
-              .join(" ") || "—"}
-          </span>
-        ),
+      // takes the free width: the counts and the error are what a run is opened for
+      className: "w-full min-w-48 max-w-0",
+      title: runResult,
+      cell: (r) => (
+        <span
+          className={
+            r.error
+              ? "truncate text-destructive-foreground"
+              : "truncate text-muted-foreground tabular-nums"
+          }
+        >
+          {runResult(r) ?? "—"}
+        </span>
+      ),
     },
     ...(canWrite
       ? [
@@ -1147,7 +1773,7 @@ function Runs({
       : []),
   ];
   return (
-    <Section title={t("integrations.runs")} variant="bare">
+    <Section title={t("integrations.runs")} variant="bare" actions={actions}>
       {q.isError && !q.data ? (
         <QueryError error={q.error} retry={() => q.refetch()} className="" />
       ) : (
@@ -1155,7 +1781,9 @@ function Runs({
           id="integration-runs"
           label={t("integrations.runs")}
           columns={columns}
-          rows={q.data?.pages.flatMap((p) => p.runs ?? [])}
+          rows={q.data?.pages
+            .flatMap((p) => p.runs ?? [])
+            .filter((r) => !kinds || kinds.includes(r.kind ?? ""))}
           paging={q}
           loading={q.isPending}
           rowKey={(r) => r.id ?? ""}

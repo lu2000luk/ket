@@ -41,6 +41,7 @@ time (clock skew), protocol and the latest agent version. With an enrollment key
 | `protocol_max` | body | integer |  |  |
 | `protocol_min` | body | integer |  |  |
 | `runtimes` | body | object[] |  |  |
+| `runtimes_total` | body | integer |  | how many runtimes were found; runtimes may be cut |
 | `sent_at_ms` | body | integer |  | the agent clock (Unix ms) when it sent the hello |
 
 ## Example

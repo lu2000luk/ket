@@ -13,7 +13,7 @@ function OrgIntegration() {
   const base = `/${org.slug}/settings/integrations`;
   return (
     <IntegrationDetail
-      place={{ orgId: org.id, orgBase: base }}
+      place={{ orgId: org.id, orgBase: base, org }}
       id={integrationId}
       back={base}
       canWrite={can(org, "integrations:write")}

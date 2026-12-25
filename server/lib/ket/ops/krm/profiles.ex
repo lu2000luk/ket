@@ -106,7 +106,7 @@ end
 
 defmodule Ket.Ops.Krm.ProfilesCreate do
   @moduledoc "Op `krm_profiles.create` (26 §5.2)."
-  alias Ket.Ops.Krm.{ProfilesList, ProfileView, Schemas}
+  alias Ket.Ops.Krm.{ProfilesList, ProfileView, Schemas, VaultRefs}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -139,7 +139,8 @@ defmodule Ket.Ops.Krm.ProfilesCreate do
     description: """
     Creates a KRM config profile, last in the list: name (unique per env), description and config, a partial
     monitor config validated against krm_config.schema (e.g. {"collectors": {"disk": {"interval": "60s"}},
-    "labels": {"role": "web"}}). Assign it with krm_monitors.update profile_ids.
+    "labels": {"role": "web"}}). Assign it with krm_monitors.update profile_ids. A vault:<secret name> reference in it
+    needs secrets:reveal (never a model).
     """,
     permission: "monitors:write",
     scope: :environment,
@@ -168,14 +169,17 @@ defmodule Ket.Ops.Krm.ProfilesCreate do
   def run(actor, input, opts) do
     attrs = Map.take(Ket.Op.params(input), [:name, :description, :config])
 
+    seen = VaultRefs.seen(opts[:target], [])
+
     with {:ok, p} <- Ket.Krm.create_profile(opts[:target], attrs, actor.id),
-         do: {:ok, hd(ProfilesList.views(p.env_id, [p]))}
+         :ok <- VaultRefs.allowed(actor, opts[:target], [], seen),
+         do: {:ok, hd(ProfilesList.views(p.env_id, [p])), Ket.Krm.opt_ins_changed(nil, p.config)}
   end
 end
 
 defmodule Ket.Ops.Krm.ProfilesUpdate do
   @moduledoc "Op `krm_profiles.update` (26 §5.2)."
-  alias Ket.Ops.Krm.{ProfilesList, ProfileView, Schemas}
+  alias Ket.Ops.Krm.{ProfilesList, ProfileView, Schemas, VaultRefs}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -203,7 +207,8 @@ defmodule Ket.Ops.Krm.ProfilesUpdate do
     description: """
     Changes a KRM config profile (`krp_` id or name): name, description (null clears), config (replaces it whole).
     Every monitor using it whose resolved config changes gets a new config version, pushed live; refused when a
-    monitor's config would turn invalid.
+    monitor's config would turn invalid. Adding a vault:<secret name> reference, or changing where a target with one
+    connects, needs secrets:reveal (never a model).
     """,
     permission: "monitors:write",
     scope: :environment,
@@ -242,15 +247,20 @@ defmodule Ket.Ops.Krm.ProfilesUpdate do
       |> Map.merge(Ket.Op.nulls(opts, [:description]))
       |> Map.take([:name, :description, :config])
 
-    with {:ok, p} <- Ket.Krm.get_profile(opts[:target], input.profile),
-         {:ok, p} <- Ket.Krm.update_profile(p, attrs, actor.id),
-         do: {:ok, hd(ProfilesList.views(p.env_id, [p]))}
+    with {:ok, old} <- Ket.Krm.get_profile(opts[:target], input.profile),
+         users = Ket.Krm.profile_users(old.env_id, [old.id])[old.id],
+         seen = VaultRefs.seen(opts[:target], users),
+         {:ok, p} <- Ket.Krm.update_profile(old, attrs, actor.id),
+         :ok <- VaultRefs.allowed(actor, opts[:target], users, seen),
+         do:
+           {:ok, hd(ProfilesList.views(p.env_id, [p])),
+            Ket.Krm.opt_ins_changed(old.config, p.config)}
   end
 end
 
 defmodule Ket.Ops.Krm.ProfilesDelete do
   @moduledoc "Op `krm_profiles.delete` (26 §5.2)."
-  alias Ket.Ops.Krm.{ProfileView, Schemas}
+  alias Ket.Ops.Krm.{ProfileView, Schemas, VaultRefs}
 
   defmodule Input do
     @moduledoc false
@@ -287,14 +297,17 @@ defmodule Ket.Ops.Krm.ProfilesDelete do
   @impl true
   def run(actor, input, opts) do
     with {:ok, p} <- Ket.Krm.get_profile(opts[:target], input.profile),
+         users = Ket.Krm.profile_users(p.env_id, [p.id])[p.id],
+         seen = VaultRefs.seen(opts[:target], users),
          {:ok, p} <- Ket.Krm.delete_profile(p, actor.id),
+         :ok <- VaultRefs.allowed(actor, opts[:target], users, seen),
          do: {:ok, Schemas.profile(p, []), %{name: [p.name, nil]}}
   end
 end
 
 defmodule Ket.Ops.Krm.ProfilesReorder do
   @moduledoc "Op `krm_profiles.reorder` (26 §5.2)."
-  alias Ket.Ops.Krm.Schemas
+  alias Ket.Ops.Krm.{Schemas, VaultRefs}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -378,7 +391,10 @@ defmodule Ket.Ops.Krm.ProfilesReorder do
     target = opts[:target]
 
     with {:ok, m} <- monitor(target, input.monitor),
-         {:ok, res} <- Ket.Krm.reorder_profiles(target, input.profile_ids, m, actor.id) do
+         ids = if(m, do: [m.id], else: []),
+         seen = VaultRefs.seen(target, ids),
+         {:ok, res} <- Ket.Krm.reorder_profiles(target, input.profile_ids, m, actor.id),
+         :ok <- VaultRefs.allowed(actor, target, ids, seen) do
       case res do
         %Ket.Krm.Monitor{} = m ->
           {:ok, %{profile_ids: m.profile_ids, monitor_id: m.id, config_version: m.config_version}}

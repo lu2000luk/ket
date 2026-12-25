@@ -13,11 +13,16 @@ import { Choice } from "@/components/flags/choice";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { PolicyStatusBadge } from "@/components/policies/status";
-import { EmptyState, ListSkeleton, QueryError } from "@/components/states";
+import {
+  EmptyState,
+  KpiStripSkeleton,
+  ListSkeleton,
+  QueryError,
+  TableSkeleton,
+} from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import type { Metric } from "@/lib/experiments";
 import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
@@ -104,7 +109,7 @@ function PolicyPage() {
           { label: t("pol.title"), href: `${base}/policies` },
           { label: p?.name ?? policyId },
         ]}
-        title={p ? p.name : <Skeleton className="h-7 w-64" />}
+        title={p?.name}
         meta={
           p && (
             <>
@@ -163,7 +168,7 @@ function Body({ policy: p, canWrite }: { policy: Policy; canWrite: boolean }) {
   const h = p.halt_reason;
 
   return (
-    <div className="flex min-w-0 flex-col gap-8">
+    <div className="shows-in-order flex min-w-0 flex-col gap-8">
       {p.status === "halted" && h && (
         <Alert variant="error">
           <OctagonX aria-hidden />
@@ -182,7 +187,11 @@ function Body({ policy: p, canWrite }: { policy: Policy; canWrite: boolean }) {
       ) : results.isError ? (
         <QueryError error={results.error} retry={() => results.refetch()} className="" />
       ) : !r ? (
-        <ListSkeleton rows={4} />
+        // arms, verdict and evaluation: tall enough that what follows starts below them
+        <>
+          <KpiStripSkeleton count={3} />
+          <TableSkeleton rows={10} />
+        </>
       ) : (
         <>
           <KpiStrip label={t("pol.arms")}>
@@ -388,7 +397,7 @@ function Models({ policy: p }: { policy: Policy }) {
     },
   ];
   return (
-    <div className="flex min-w-0 flex-col gap-8">
+    <div className="shows-in-order flex min-w-0 flex-col gap-8">
       <Section title={t("pol.models")}>
         {models.isError ? (
           <QueryError error={models.error} retry={() => models.refetch()} className="" />

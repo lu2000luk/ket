@@ -21,6 +21,9 @@ use crate::collect::Host;
 use crate::collect::selfmon::Stats;
 use crate::config::server::TransportMode;
 use crate::config::{Bootstrap, Endpoint, ServerConfig, overrides};
+use crate::custom::check_report;
+use crate::logs::{self, positions::Positions};
+use crate::otlp_local;
 use crate::scheduler::{self, Sink, StdoutSink, now_ms};
 use crate::series::Point;
 use crate::transport::client::{self, Api, ApiError, ConfigVersion};
@@ -183,7 +186,21 @@ pub async fn run(b: Bootstrap, opts: Options, mut shutdown: watch::Receiver<bool
     let (cfg_tx, cfg_rx) = watch::channel(local.clone());
     let (pt_tx, pt_rx) = mpsc::channel::<Vec<Point>>(64);
 
-    let shipper = Shipper::new(buffer, make, shared.clone(), local.clone());
+    // logs and local OTLP data take their own way to the shipper: another collection config does not restart them
+    let (extra_tx, extra_rx) = mpsc::channel(16);
+    let (extra_stop, extra_stopped) = watch::channel(false);
+    let node =
+        logs::Node { monitor: monitor.clone(), host_name: opts.host_name.clone(), host_root: b.host_root.clone() };
+    let tail = tokio::spawn(logs::run(
+        cfg_rx.clone(),
+        node.clone(),
+        stats.clone(),
+        Positions::open(&opts.buffer_dir),
+        extra_tx.clone(),
+        extra_stopped.clone(),
+    ));
+    let receiver = tokio::spawn(otlp_local::run(cfg_rx.clone(), node, stats.clone(), extra_tx, extra_stopped));
+    let shipper = Shipper::new(buffer, make, shared.clone(), local.clone()).with_extras(extra_rx);
     let ship = tokio::spawn(shipper.run(pt_rx, cfg_rx.clone()));
     let (collect_stop, collect_stop_rx) = watch::channel(false);
     let collect = tokio::spawn(collect_loop(
@@ -221,6 +238,8 @@ pub async fn run(b: Bootstrap, opts: Options, mut shutdown: watch::Receiver<bool
     }
     let _ = shutdown.changed().await;
     side.abort_all();
+    let _ = extra_stop.send(true);
+    let _ = tokio::join!(tail, receiver);
     let _ = collect_stop.send(true);
     let _ = collect.await;
     // the points channel closes with the last scheduler; the shipper buffers what is left and returns
@@ -236,6 +255,11 @@ async fn run_stdout(
     mut shutdown: watch::Receiver<bool>,
 ) -> Result<(), String> {
     eprintln!("krm {}: monitor {monitor}, points as JSON lines on stdout", crate::VERSION);
+    for name in ["logs", "otlp_local"] {
+        if cfg.resolve().iter().any(|c| c.name == name && c.enabled) {
+            eprintln!("krm: {name} needs somewhere to send: set endpoint, or transport.otlp.endpoint in [standalone]");
+        }
+    }
     let (tx, mut rx) = mpsc::channel(64);
     let (stop, stop_rx) = watch::channel(false);
     let sched = tokio::spawn(scheduler::run(cfg, monitor, opts.host_name, opts.host, stats, tx, stop_rx));
@@ -359,6 +383,9 @@ impl Control {
     fn hello_body(&self) -> Value {
         let (os, arch) = crate::platform();
         let available: Vec<&str> = crate::semconv::COLLECTORS.iter().map(|c| c.name).collect();
+        // secrets in krm.toml stay on this machine
+        let mut overrides = json!(self.b.overrides);
+        crate::config::runtimes::mask_secrets(&mut overrides);
         json!({
             "name": self.monitor,
             "agent_version": crate::VERSION,
@@ -370,8 +397,9 @@ impl Control {
             "machine_id_hash": machine_id_hash(self.b.host_root.as_deref(), &self.host_name),
             "boot_id": boot_id(self.b.host_root.as_deref()),
             "available": available,
-            "overrides": self.b.overrides,
-            "runtimes": [],
+            "overrides": overrides,
+            "runtimes": crate::runtime::inventory(&self.shared.stats),
+            "runtimes_total": self.shared.stats.runtimes_total.load(Ordering::Relaxed),
             "sent_at_ms": now_ms(),
         })
     }
@@ -431,7 +459,7 @@ impl Control {
                     break h;
                 }
                 Err(e) => {
-                    eprintln!("krm: hello: {e}");
+                    eprintln!("krm: hello: {}", crate::hint::with_fix(&e.to_string()));
                     tokio::time::sleep(Self::pause(&e, &mut backoff)).await;
                 }
             }
@@ -471,7 +499,7 @@ impl Control {
                 }
                 Ok(None) => backoff = Duration::from_secs(1),
                 Err(e) => {
-                    eprintln!("krm: config poll: {e}");
+                    eprintln!("krm: config poll: {}", crate::hint::with_fix(&e.to_string()));
                     tokio::time::sleep(Self::pause(&e, &mut backoff)).await;
                     self.refresh_token(&mut api);
                 }
@@ -488,7 +516,8 @@ fn status_body(shared: &Shared) -> Value {
         .map(|(n, s)| (n, json!({"state": s.state, "reason": s.reason, "interval_ms": s.interval_ms, "deadline_misses": s.deadline_misses})))
         .collect();
     let buf = shared.buffer.lock().unwrap_or_else(|p| p.into_inner()).clone();
-    let inventory = shared.inventory.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    let mut inventory = json!(shared.inventory.lock().unwrap_or_else(|p| p.into_inner()).clone());
+    inventory["checks"] = check_report(&scheduler::lock(&shared.stats.checks)).into();
     let transport = shared.transport.lock().unwrap_or_else(|p| p.into_inner()).clone();
     json!({
         "collectors": collectors,
@@ -500,19 +529,25 @@ fn status_body(shared: &Shared) -> Value {
             "dropped_points": buf.dropped_points,
         },
         "inventory": inventory,
-        "runtimes": [],
+        "runtimes": crate::runtime::inventory(&shared.stats),
+        "runtimes_total": shared.stats.runtimes_total.load(Ordering::Relaxed),
         "clock_skew_ms": shared.clock_offset_ms.load(Ordering::Relaxed),
         "last_seq": shared.last_seq.load(Ordering::Relaxed),
         "transport": transport,
     })
 }
 
-/// What a status report is sent again for: collector states, the transport state, and new drops.
+/// What a status report is sent again for: collector states, checks that turned, the transport state, new drops, and the
+/// runtimes found.
 fn status_key(shared: &Shared) -> String {
     let states: Vec<(&str, &str)> = shared.stats.statuses().into_iter().map(|(n, s)| (n, s.state)).collect();
     let t = shared.transport.lock().unwrap_or_else(|p| p.into_inner()).state;
     let drops = shared.stats.dropped_batches.load(Ordering::Relaxed);
-    format!("{states:?}|{t}|{drops}")
+    let checks = scheduler::lock(&shared.stats.checks);
+    let up: Vec<(&String, Option<bool>)> = checks.iter().map(|(n, c)| (n, c.up)).collect();
+    // a runtime that starts or stops shows on the node page at once
+    let runtimes = crate::runtime::inventory(&shared.stats);
+    format!("{states:?}|{t}|{drops}|{up:?}|{runtimes:?}")
 }
 
 async fn status_loop(

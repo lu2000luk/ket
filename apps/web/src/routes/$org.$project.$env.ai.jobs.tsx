@@ -6,11 +6,12 @@
 // - videos: video generation jobs filtered by status, with progress, reserved estimate, cost, outputs, error and a
 //   cancel that can drop stored outputs (ai_jobs.list / get / cancel).
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Upload } from "lucide-react";
+import { Trash2, Upload } from "lucide-react";
 import { useState } from "react";
 import { Ago, Cost, Facts, Meter, Mono } from "@/components/ai-obs/parts";
 import { Choice, Confirm } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
@@ -377,22 +378,6 @@ function Files({ upload, setUpload }: { upload: boolean; setUpload: (o: boolean)
         ),
       className: "w-32",
     },
-    ...(canWrite
-      ? [
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("aio.actions")}</span>,
-            label: t("aio.actions"),
-            hideable: false,
-            cell: (f: AiFile) => (
-              <Button size="xs" variant="ghost" onClick={() => setRemove(f)}>
-                {t("aio.delete")}
-              </Button>
-            ),
-            className: "w-20",
-          },
-        ]
-      : []),
   ];
   return (
     <>
@@ -405,6 +390,20 @@ function Files({ upload, setUpload }: { upload: boolean; setUpload: (o: boolean)
           columns={columns}
           rows={rows}
           rowKey={(f) => f.id}
+          rowActions={
+            canWrite
+              ? (f) => [
+                  {
+                    id: "delete",
+                    label: t("aio.delete"),
+                    icon: <Trash2 aria-hidden />,
+                    destructive: true,
+                    confirm: "dialog",
+                    onSelect: () => setRemove(f),
+                  },
+                ]
+              : undefined
+          }
           loading={q.isPending}
           toolbar={
             <FilterBar
@@ -655,7 +654,9 @@ function Videos() {
                 {open.error && Object.keys(open.error).length > 0 && (
                   <Alert variant="error">
                     <AlertTitle>{open.error.code ?? t("aio.error")}</AlertTitle>
-                    <AlertDescription>{open.error.message}</AlertDescription>
+                    <AlertDescription>
+                      <ErrorFix error={open.error} className="text-sm" />
+                    </AlertDescription>
                   </Alert>
                 )}
                 {open.progress != null && (

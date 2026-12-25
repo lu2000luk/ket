@@ -20,12 +20,13 @@ POST /api/v1/projects/{project_id}/git/commits
 
 Writes files (`content` utf-8 or base64, optional `mode`), removes them (`delete: true`) or renames them
 (`from_path`) on `branch` as one commit; the REST alternative to a push. The parent is the branch head; pass
-`parent` to fail (409, details `head` and `conflicts`) if it moved, plus `rebase` to commit on the new head when
-the changed paths are untouched there. A missing branch is created from `from` (a revision; omitted = a root
-commit); `create` refuses an existing one. Author defaults to the caller.
+`parent` to fail (409 `stale_base`, details `head`, `conflicts`) if it moved, plus `rebase` to commit on the new
+head when the changed paths are untouched there. A missing branch is created from `from` (a revision; omitted = a
+root commit); `create` refuses an existing one. Author defaults to the caller.
 Changed `scripts/<slug>/` dirs are built first (a failed build refuses the commit). On `env/<env>` the commit is
 a deploy (`canary` for a canary), or a pending deploy request when the env needs approval or the caller lacks
-scripts:deploy or scripts:grant; env branches are never created here.
+scripts:deploy or scripts:grant; env branches are never created here. With a forge as primary repository the
+commit goes there first; on a protected branch it becomes a pull request (`forge.pull_request`) instead.
 
 ## Parameters
 
@@ -39,8 +40,9 @@ scripts:deploy or scripts:grant; env branches are never created here.
 | `files` | body | object[] | yes |  |
 | `from` | body | string |  | a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`) |
 | `message` | body | string | yes |  |
+| `on_conflict` | body | "fail" \| "rebase" \| "branch" |  | with `parent`, when the branch moved: fail (default), rebase (see `rebase`), or, with a forge as primary repository, branch: push the commit on `parent` as a new branch and open a pull request |
 | `parent` | body | string |  | expected head of the branch (40-hex); the commit fails with 409 when it moved |
-| `rebase` | body | boolean |  | with `parent`: when the branch moved but none of the changed paths differ between `parent` and the head, commit on the head instead of failing |
+| `rebase` | body | boolean |  | with `parent`: when the branch moved but none of the changed paths differ between `parent` and the head, commit on the head instead of failing (same as on_conflict rebase) |
 
 ## Example
 

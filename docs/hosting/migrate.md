@@ -1,7 +1,7 @@
 <!-- ket: aliases=guides/self-hosting/migrate.md -->
 # Moving data with `ket migrate`
 
-`ket migrate <from> <to>` copies an install's data to another database of the same family (plan 11 §10):
+`ket migrate <from> <to>` copies an install's data to another database of the same family:
 
 | Family | Kinds |
 |---|---|
@@ -124,7 +124,8 @@ The same is the `analytics.freeze`, `analytics.unfreeze` and `analytics.freeze_s
 
 The freeze is stored in the app DB, so it holds across restarts until `unfreeze`.
 
-## Not built yet
+## Check by hand
 
-- Listing raw SQL insights written in the old backend's dialect after an analytics migration.
-- Comparing rollup values (only key counts are verified).
+- Saved SQL insights: after an analytics migration they may still use the old backend's dialect. Ket does not list them, so
+  open them once.
+- Rollup values: `ket migrate` compares how many keys they have, not the numbers.

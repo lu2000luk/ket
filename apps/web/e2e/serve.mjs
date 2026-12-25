@@ -30,7 +30,8 @@ export const CSP = [
   "img-src 'self' data: blob:",
   "connect-src 'self'",
   "worker-src 'self'",
-  "frame-src 'self'",
+  // blob: a PDF the server sent inline (legal documents), shown in the browser's own viewer
+  "frame-src 'self' blob:",
   "manifest-src 'self'",
   "base-uri 'none'",
   "form-action 'self'",

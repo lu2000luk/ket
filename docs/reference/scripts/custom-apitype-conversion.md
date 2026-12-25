@@ -19,7 +19,7 @@ type AiPayload = JsonValue | { readonly base64: string; readonly contentType: st
 
 ### `AiUsageReport`
 
-Units for accounting. Omit what the provider does not report; Ket estimates the rest and marks the row usage_estimated (04 §24.1).
+Units for accounting. Omit what the provider does not report; Ket estimates the rest and marks the row usage_estimated.
 
 ```ts
 interface AiUsageReport {
@@ -100,7 +100,7 @@ interface AiProviderResponseContext extends AiProviderContext { readonly upstrea
 
 ```ts
 interface AiProviderStreamContext extends AiProviderContext {
-  readonly events: ReadonlyArray<AiStreamEvent>;     // coalesced batch of upstream events (04 §4.4)
+  readonly events: ReadonlyArray<AiStreamEvent>;     // coalesced batch of upstream events
   readonly state: JsonValue;                         // what the previous call returned; null on the first call; <= 4 KB
   readonly final: boolean;                           // true on the last call, after upstream ended
 }
@@ -137,7 +137,7 @@ interface AiPromptResult {
 
 ```ts
 interface AiApi {
-  /** Conversion hooks of the custom provider with this slug (04 §4.4). Ids: ai.provider.convertRequest:<slug>, … */
+  /** Conversion hooks of the custom provider with this slug. Ids: ai.provider.convertRequest:<slug>, … */
   provider(slug: string): AiProviderHooks;
   onRequest: {
     get initialPickModel(): HookPoint<AiRequestContext>; set initialPickModel(h: HookSlot<AiRequestContext, ModelPick>);
@@ -154,19 +154,19 @@ interface AiApi {
   };
   get satisfactionEstimated(): HookPoint<SatisfactionContext>; set satisfactionEstimated(h: HookSlot<SatisfactionContext>);
   get budgetExceeded(): HookPoint<BudgetContext>; set budgetExceeded(h: HookSlot<BudgetContext>);
-  eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext, EvalScore | undefined>) }; // 04 §15.3
+  eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext, EvalScore | undefined>) }; // ai.eval.score: scores for evaluators of kind script
   /** Return the batch transformed: map, filter (fewer entries) or split (more); undefined keeps it. Errors stop the preprocess. */
-  dataset: { get preprocess(): HookPoint<DatasetPreprocessContext>; set preprocess(h: HookSlot<DatasetPreprocessContext, DatasetEntry[] | undefined>) }; // 04 §15.3
-  /** The env's models with benchmark data, outside AI request hooks; needs ai: ["decide"] (R-35, 16 §13.6; planned, #318). */
+  dataset: { get preprocess(): HookPoint<DatasetPreprocessContext>; set preprocess(h: HookSlot<DatasetPreprocessContext, DatasetEntry[] | undefined>) }; // ai.dataset.preprocess: rewrites or drops entries of an eval dataset
+  /** The env's models with benchmark data, outside AI request hooks; needs ai: ["decide"] (planned). */
   models(): ModelRegistry;
-  /** AI prompts of the project (04 §15.1); needs ai: ["prompts"]. Works whatever the AI request templating setting. */
+  /** AI prompts of the project; needs ai: ["prompts"]. Works whatever the AI request templating setting. */
   prompts: {
     /** The version a label points at in this env (default "production"), or version `version`. A basic prompt gives its
      *  text in `content` (insert it into a system prompt yourself); a managed one its rendered `messages` (with `variables`) and `model`.
      *  Throws KetError("not_found") for an unknown prompt or label. */
     get(slug: string, opts?: { label?: string; version?: number; variables?: JsonObject }): Promise<AiPromptResult>;
   };
-  /** Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped per 04 §5.3. */
+  /** Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped. */
   complete(req: { model: ModelRef | ModelAlias; messages: ReadonlyArray<AiMessage>; maxTokens?: number; temperature?: number; reasoningEffort?: ReasoningEffort; timeoutMs?: number }): Promise<{ text: string; usage: Usage }>;
 }
 ```

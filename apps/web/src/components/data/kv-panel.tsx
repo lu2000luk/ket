@@ -3,6 +3,7 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { EmptyState, QueryError } from "@/components/states";
 import { Ago } from "@/components/time";
@@ -24,7 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation } from "@/lib/api";
 import { type KvEntry, showValue, useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { Confirm } from "./parts";
 
 export function KvPanel({
@@ -79,41 +80,6 @@ export function KvPanel({
       header: t("kv.expires"),
       cell: (e) => (e.expires_at ? <Ago iso={e.expires_at} /> : t("user.never")),
     },
-    ...(canWrite
-      ? [
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("data.actions")}</span>,
-            label: t("data.actions"),
-            hideable: false,
-            className: "w-px text-end",
-            // `$` keys are reserved: users.kv_set and kv_delete reject them
-            cell: (e: KvEntry) =>
-              e.key.startsWith("$") ? null : (
-                <span className="flex justify-end gap-0.5">
-                  <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    aria-label={t("kv.edit_label", { key: e.key })}
-                    title={t("kv.edit_label", { key: e.key })}
-                    onClick={() => setEditing(e)}
-                  >
-                    <Pencil aria-hidden />
-                  </Button>
-                  <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    aria-label={t("kv.delete_label", { key: e.key })}
-                    title={t("kv.delete_label", { key: e.key })}
-                    onClick={() => setDeleting(e)}
-                  >
-                    <Trash2 aria-hidden />
-                  </Button>
-                </span>
-              ),
-          },
-        ]
-      : []),
   ];
 
   return (
@@ -127,8 +93,33 @@ export function KvPanel({
           columns={columns}
           rows={q.isPending ? undefined : entries}
           rowKey={(e) => e.key}
+          rowActions={
+            canWrite
+              ? (e) =>
+                  e.key.startsWith("$")
+                    ? []
+                    : [
+                        {
+                          id: "open",
+                          label: t("settings.edit"),
+                          icon: <Pencil aria-hidden />,
+                          onSelect: () => setEditing(e),
+                        },
+                        {
+                          id: "delete",
+                          label: t("kv.delete"),
+                          icon: <Trash2 aria-hidden />,
+                          destructive: true,
+                          confirm: "dialog",
+                          onSelect: () => setDeleting(e),
+                        },
+                      ]
+              : undefined
+          }
+          rowId={(e) => e.key}
           loading={q.isPending}
-          onOpen={canWrite ? (e) => !e.key.startsWith("$") && setEditing(e) : undefined}
+          onOpen={canWrite ? setEditing : undefined}
+          canOpen={(e) => !e.key.startsWith("$")}
           toolbar={
             <>
               <Input
@@ -191,13 +182,13 @@ function KvDialog({
   entry: KvEntry | "new" | null;
   onClose: () => void;
 }) {
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const set = useOpMutation("users.kv_set", {
     onSuccess: () => {
       toast.success(t("kv.saved"));
       onClose();
     },
-    onError: (e) => setError(errorMessage(e)),
+    onError: (e) => setError(e),
   });
   const existing = entry && entry !== "new" ? entry : null;
 
@@ -268,11 +259,7 @@ function KvDialog({
                 </Field>
               </OptionalField>
             </OptionalFields>
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

@@ -1,7 +1,8 @@
 // Model aliases (08 §2.5 `/ai/models`, 04 §6.2, §18.2): the project's aliases with their kind and this
 // environment's targets; a row opens the alias page (targets editor per env). Hub tabs: aliases, catalog, presets.
+
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AliasSheet, kindFilter } from "@/components/ai/alias-sheet";
 import { Mono, useAiBase, useHubTabs, useProviders } from "@/components/ai/parts";
@@ -9,13 +10,16 @@ import { type Column, DataGrid, TwoLine } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
+import { copyAction } from "@/components/ui/action-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Alias } from "@/lib/ai";
+import { useOpMutation } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { formatAgo, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
+import { toast } from "@/lib/toast";
 import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/$project/$env/ai/models/")({ component: AliasesPage });
@@ -41,6 +45,7 @@ function AliasesPage() {
   const providers = useProviders();
   const slugOf = new Map((providers.data?.providers ?? []).map((p) => [p.id, p.slug]));
   const canWrite = can(project, "ai:write");
+  const remove = useOpMutation("ai_aliases.delete", { onError: (e) => toast.error(e) });
   const rows = q.data?.pages.flatMap((p) => p.aliases) ?? [];
   const href = (a: Alias) => `${base}/models/${encodeURIComponent(a.slug)}`;
   const here = (a: Alias) => a.mappings.find((m) => m.env_id === env.id);
@@ -169,6 +174,24 @@ function AliasesPage() {
           rowKey={(a) => a.slug}
           loading={q.isPending}
           onOpen={(a) => void navigate({ href: href(a) })}
+          rowActions={(a) => [
+            copyAction("copy-name", t("menu.copy_name"), a.slug),
+            canWrite &&
+              !a.reserved && {
+                id: "delete",
+                label: t("ai.alias_delete"),
+                icon: <Trash2 aria-hidden />,
+                destructive: true,
+                confirm: {
+                  title: t("ai.alias_delete_title", { slug: a.slug }),
+                  description: t("ai.alias_delete_body"),
+                },
+                onSelect: () =>
+                  remove
+                    .mutateAsync({ project_id: project.id, alias: a.slug })
+                    .then(() => void toast.success(t("ai.alias_deleted", { slug: a.slug }))),
+              },
+          ]}
           toolbar={
             <FilterBar filters={[kindFilter]} className="flex-1">
               <Input

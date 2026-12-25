@@ -420,11 +420,21 @@ defmodule Ket.Forges.Releases do
          sha when is_binary(sha) <- d.sha,
          %Release{} = r <- by_commit(s.project_id, sha),
          false <- deployed?(r.id, env_id, d.at),
-         {:ok, _} <-
+         {:ok, {marker, _}} <-
            CrashReleases.deploy(s.project_id, env_id, r.version, %{
              deployed_at: d.at,
              url: http_url(d.url)
            }) do
+      # as releases.deploy: the event writes the chart annotation (22 §19), which also reaches Grafana
+      :ok =
+        Ket.Webhooks.enqueue(
+          "release.deployed",
+          env_id,
+          %Ket.Actor{kind: :system, id: "forge"},
+          Map.take(marker, [:id, :release_id, :env_id, :deployed_at, :url])
+          |> Map.put(:version, r.version)
+        )
+
       1
     else
       _ -> 0

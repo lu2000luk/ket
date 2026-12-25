@@ -73,6 +73,55 @@ test("misuse is reported: the checks are not vacuous", () => {
   }
 });
 
+test("the peer types the server generates (Ket.Ops.TsSchemaTest's golden) type-check a sample script", () => {
+  const dir = mkdtempSync(join(tmpdir(), "script-types-"));
+  try {
+    const use = join(dir, "use.ts").replaceAll("\\", "/");
+    writeFileSync(
+      use,
+      `capabilities({ ketPeers: { partner: "write" }, obs: "read" });
+schedules.cron("sync", "0 * * * *").run = async () => {
+  const partner = utils.ket.connect("partner");
+  const { flags } = await partner.op("flags.list");
+  const on = (flags ?? []).filter((f) => f.key?.startsWith("beta-"));
+  await partner.op("computed.set", { key: "beta_flags", value: on.length });
+  const u = await partner.op("users.get", { user_id: "usr_1" });
+  const seen: string | null | undefined = u.last_seen;
+  void seen;
+};
+export {};
+`,
+    );
+    const bad = join(dir, "bad.ts").replaceAll("\\", "/");
+    writeFileSync(
+      bad,
+      `const p = utils.ket.connect("partner");
+void p.op("computed.set", { value: 1 });
+void p.op("users.get");
+void p.op("flags.list").then((r) => { const n: number = r.flags; void n; });
+export {};
+`,
+    );
+    const golden = here("env/ket-peers.d.ts");
+    const check = (file: string) =>
+      ts
+        .getPreEmitDiagnostics(
+          ts.createProgram([join(root, "packages/script-types/index.d.ts"), golden, file], {
+            strict: true,
+            noEmit: true,
+            target: ts.ScriptTarget.ES2023,
+            lib: ["lib.es2023.d.ts", "lib.webworker.d.ts"],
+            types: [],
+          }),
+        )
+        .map((d) => ts.flattenDiagnosticMessageText(d.messageText, " "));
+    assert.deepEqual(check(use), []);
+    assert.equal(check(bad).length, 3, check(bad).join("\n"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a `ket types` output in the server's format (Op script_types.generate) type-checks", () => {
   const dir = mkdtempSync(join(tmpdir(), "script-types-"));
   try {

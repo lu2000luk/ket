@@ -38,6 +38,19 @@ defmodule Ket.Ops.Scripts.HooksCatalog do
           nullable: true,
           description: "the .background (async) variant, null for sync-only families"
         },
+        external_id: %Schema{
+          type: :string,
+          nullable: true,
+          description:
+            "the id a script with runtime external (n8n, Windmill, ...) registers, null when none can"
+        },
+        external_mode: %Schema{
+          type: :string,
+          nullable: true,
+          enum: ["async", "reply"],
+          description:
+            "external.mode of that script: reply = the workflow's JSON answer is the result"
+        },
         keyed: %Schema{
           type: :boolean,
           description: "the id takes :<key> (an event name, a job name)"
@@ -158,6 +171,8 @@ defmodule Ket.Ops.Scripts.HooksCatalog do
             %{
               id: "events.trigger",
               background_id: "events.trigger.background",
+              external_id: "events.trigger.background",
+              external_mode: "async",
               keyed: true,
               api: "events.event(name).trigger",
               fires: "an ingested event",
@@ -241,12 +256,25 @@ defmodule Ket.Ops.Scripts.HooksCatalog do
           })
   end
 
+  # the id and mode of an external script for `f` (12 §5.2)
+  defp external(f) do
+    case {HookCatalog.external(f, :sync), HookCatalog.external(f, :background)} do
+      {nil, nil} -> {nil, nil}
+      {nil, mode} -> {f.id <> ".background", to_string(mode)}
+      {mode, _} -> {f.id, to_string(mode)}
+    end
+  end
+
   defp family(f) do
     bg = HookCatalog.variant(f, :background)
+
+    {external_id, external_mode} = external(f)
 
     %{
       id: f.id,
       background_id: if(f.no_background, do: nil, else: f.id <> ".background"),
+      external_id: external_id,
+      external_mode: external_mode,
       keyed: f.keyed?,
       api: to_string(f.api),
       fires: to_string(f.fires),

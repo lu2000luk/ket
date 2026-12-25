@@ -3,22 +3,35 @@
 // same surfaces, borders, accent and semantic colors as the rest of the dashboard. One theme name, redefined on
 // every switch. Imported by the lazy Monaco chunks only.
 import type * as Monaco from "monaco-editor";
+import { toRgb } from "@/lib/utils";
 
 export const KET_THEME = "ket";
 
 const isDark = () => document.documentElement.classList.contains("dark");
 
-/** A `#rrggbb` token value, or the fallback when the token is missing or not plain hex (color-mix, rgb). */
-function token(name: string, fallback: string): string {
+/**
+ * A token as the plain `#rrggbb` Monaco needs: the tokens are oklch and color-mix, some translucent (those are laid
+ * over `under`). The fallback when the browser cannot resolve it.
+ */
+function token(name: string, fallback: string, under: string): string {
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return /^#[0-9a-f]{6}$/i.test(v) ? v : fallback;
+  if (/^#[0-9a-f]{6}$/i.test(v)) return v;
+  const rgb = toRgb(v);
+  if (!rgb.startsWith("rgb")) return fallback;
+  const [r, g, b, a = 1] = (rgb.match(/[\d.]+/g) ?? []).map(Number);
+  const mix = [r, g, b].map((c, i) => {
+    const below = Number.parseInt(under.slice(1 + i * 2, 3 + i * 2), 16);
+    return Math.round(c * a + below * (1 - a));
+  });
+  return `#${mix.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
 }
 
 /** The theme data for the current mode (exported for the unit test). */
 export function ketTheme(dark: boolean): Monaco.editor.IStandaloneThemeData {
+  const plain = dark ? "#111113" : "#fcfcfd";
+  const bg = token("--card", plain, plain);
   const c = (name: string, light: string, darkFallback: string) =>
-    token(name, dark ? darkFallback : light);
-  const bg = c("--card", "#fcfcfd", "#111113");
+    token(name, dark ? darkFallback : light, bg);
   const fg = c("--foreground", "#18181b", "#ededef");
   const muted = c("--gray-900", "#62626b", "#a0a0a9");
   const faint = c("--gray-600", "#85858e", "#6b6b75");

@@ -15,13 +15,19 @@ defmodule Ket.Krm.Config do
   keys) plus the agent's semantic rules that need no metric catalog: flush 1 s..10 m, intervals 100 ms..1 h, a
   sub-second interval only with an aggregation window of at least 1 s, window between the interval and the flush,
   deadline at most the interval, batch and series limits, ≤ 32 static labels with values ≤ 256 bytes, retention
-  minimums, buffer, transport, worker threads, lock paths and filter regexes. Metric names are the agent's to check
-  (a rejected push comes back as the ack's `config_error`).
+  minimums, buffer, transport, worker threads, lock paths, filter regexes, process watches, container sockets, the
+  custom collectors (`Ket.Krm.Config.Custom`) and the runtime targets (`Ket.Krm.Config.Runtimes`). Metric names are the
+  agent's to check (a rejected push comes back as the ack's `config_error`).
+
+  **Secrets** are written as `vault:<secret name>` and resolved into what the agent receives, never into what is
+  stored (`resolve_secrets/2`).
 
   Paths are dotted (`collectors.disk.interval`); a key that holds dots (a metric name under `metrics`, a label key)
   is one step, as in the agent.
   """
   alias Ket.Flags.Schema, as: JsonSchema
+  alias Ket.Krm.Config.{Custom, Runtimes}
+  alias Ket.Krm.Metrics
 
   @file_path Path.expand("../../../priv/krm/config.schema.json", __DIR__)
   @external_resource @file_path
@@ -32,7 +38,7 @@ defmodule Ket.Krm.Config do
   @second 1000
 
   # keys whose children are names (metric names, label keys), not schema properties
-  @name_maps ~w(metrics labels rename_labels headers filters)
+  @name_maps ~w(metrics labels rename_labels headers filters json_paths env)
   @metric_leaves ~w(aggregate drop_labels enabled interval stats window raw 1m 1h 1d)
 
   @doc "The bundled JSON Schema, as the crate generated it."
@@ -95,7 +101,13 @@ defmodule Ket.Krm.Config do
 
   @doc "Checks a partial config (a profile, overrides, env defaults) against the schema: `[]` when valid."
   @spec check_partial(term()) :: [problem()]
-  def check_partial(partial) when is_map(partial), do: schema_problems(partial)
+  def check_partial(partial) when is_map(partial) do
+    case schema_problems(partial) do
+      [] -> partial |> Runtimes.literal_secrets() |> problems()
+      problems -> problems
+    end
+  end
+
   def check_partial(_), do: [%{path: "", message: "must be an object"}]
 
   @doc "Checks an effective (full) config: the schema plus the semantic rules. `[]` when valid."
@@ -175,7 +187,9 @@ defmodule Ket.Krm.Config do
         "must be between 1 and 8"
       ),
       lock_problems(c["lock"]),
-      for({name, cc} <- c["collectors"] || %{}, is_map(cc), do: collector(name, cc, flush))
+      collectors(c["collectors"] || %{}, flush),
+      Custom.problems(c),
+      problems(Runtimes.problems(c))
     ])
   end
 
@@ -188,6 +202,7 @@ defmodule Ket.Krm.Config do
   defp range(_v, _lo, _hi, path, _msg), do: [problem(path, "is not a valid value")]
 
   defp problem(path, msg), do: %{path: path, message: msg}
+  defp problems(list), do: Enum.map(list, fn {path, msg} -> problem(path, msg) end)
 
   @reserved ["monitor", "host.name"]
 
@@ -298,7 +313,8 @@ defmodule Ket.Krm.Config do
         interval_problem(interval, "#{base}.interval"),
         if(deadline != nil and interval != nil and (deadline == 0 or deadline > interval),
           do: problem("#{base}.deadline", "must be above 0 and at most the interval")
-        )
+        ),
+        max_items_problem(name, cc["max_items"], base)
       ] ++ filters(base, cc["filters"] || %{})
 
     metrics =
@@ -307,6 +323,80 @@ defmodule Ket.Krm.Config do
       end
 
     Enum.reject(own ++ List.flatten(metrics), &is_nil/1)
+  end
+
+  # the catalog says which collectors have the limit (0: none); the schema checks its bounds
+  defp max_items_problem(_name, nil, _base), do: nil
+
+  defp max_items_problem(name, _n, base) do
+    if Enum.any?(Metrics.catalog()["collectors"], &(&1["name"] == name and &1["max_items"] == 0)) do
+      instead = if name == "processes", do: ": use top_n", else: ""
+      problem("#{base}.max_items", "the #{name} collector has no such limit#{instead}")
+    end
+  end
+
+  defp collectors(cs, flush) do
+    [
+      for({name, cc} <- cs, is_map(cc), do: collector(name, cc, flush)),
+      watches(cs),
+      containers(cs["containers"] || %{})
+    ]
+  end
+
+  @matchers ~w(exe name cmdline user systemd_unit container)
+
+  defp watches(collectors) do
+    watches = get_in(collectors, ["process_watch", "watches"]) || []
+    containers_off? = get_in(collectors, ["containers", "enabled"]) == false
+    names = Enum.map(watches, & &1["name"])
+
+    for {w, i} <- Enum.with_index(watches) do
+      path = "collectors.process_watch.watches.#{i}"
+
+      if(w["name"] in Enum.take(names, i),
+        do: [problem("#{path}.name", "another watch is named #{inspect(w["name"])}")],
+        else: []
+      ) ++ watch_match("#{path}.match", w["match"] || %{}, containers_off?)
+    end
+  end
+
+  defp watch_match(path, match, containers_off?) do
+    [
+      {Enum.all?(["pidfile" | @matchers], &is_nil(match[&1])), path,
+       "set at least one of exe, name, cmdline, user, pidfile, systemd_unit or container"},
+      {match["pidfile"] == "", "#{path}.pidfile", "must be a file path"},
+      {match["container"] != nil and containers_off?, "#{path}.container",
+       "needs the containers collector, which is off"}
+      | for(
+          key <- @matchers,
+          p = match[key],
+          msg = pattern_problem(p),
+          do: {true, "#{path}.#{key}", msg}
+        )
+    ]
+    |> Enum.filter(&elem(&1, 0))
+    |> Enum.map(fn {_, path, msg} -> problem(path, msg) end)
+  end
+
+  # the same forms the agent parses (`Endpoint::parse`)
+  @socket ~r{\A(unix:///.*|npipe://(//\./pipe/)?[^/]+|https?://.+)\z}s
+
+  defp containers(cc) do
+    sockets =
+      for {s, i} <- Enum.with_index(cc["sockets"] || []),
+          not Regex.match?(@socket, s),
+          do:
+            problem(
+              "collectors.containers.sockets.#{i}",
+              "#{inspect(s)} must be unix:///path, npipe://name or http://host:port"
+            )
+
+    labels =
+      for {p, i} <- Enum.with_index(cc["labels"] || []),
+          msg = pattern_problem(p),
+          do: problem("collectors.containers.labels.#{i}", msg)
+
+    sockets ++ labels
   end
 
   defp interval_problem(nil, _path), do: nil
@@ -356,20 +446,19 @@ defmodule Ket.Krm.Config do
         do: problem("#{base}.filters.#{dim}", msg)
   end
 
-  # a `/…/` entry is a regex (anchored by the agent); anything else is a glob
+  @doc false
+  # a `/…/` entry is a regex (anchored by the agent); anything else, a path too, is a glob
   # sobelow_skip ["DOS.Regex"]
-  defp pattern_problem("/" <> rest) do
-    with true <- String.ends_with?(rest, "/") and byte_size(rest) > 1,
-         {:ok, _} <- Regex.compile(String.slice(rest, 0..-2//1)) do
-      nil
+  def pattern_problem(p) when is_binary(p) and p != "" do
+    with true <- byte_size(p) > 1 and String.starts_with?(p, "/") and String.ends_with?(p, "/"),
+         {:error, {msg, _}} <- Regex.compile(String.slice(p, 1..-2//1)) do
+      "#{inspect(p)}: #{msg}"
     else
-      false -> "#{inspect("/" <> rest)}: a regex is written /…/"
-      {:error, {msg, _}} -> "#{inspect("/" <> rest)}: #{msg}"
+      _ -> nil
     end
   end
 
-  defp pattern_problem(p) when is_binary(p) and p != "", do: nil
-  defp pattern_problem(p), do: "#{inspect(p)}: empty pattern"
+  def pattern_problem(p), do: "#{inspect(p)}: empty pattern"
 
   # --- resolution -------------------------------------------------------------------------------------------------
 
@@ -600,6 +689,69 @@ defmodule Ket.Krm.Config do
   end
 
   defp known?(_schema, _parts), do: false
+
+  # --- secrets ----------------------------------------------------------------------------------------------------
+
+  # labels are stored with every point, so nothing in them is ever replaced by a secret
+  @no_secrets ~w(labels rename_labels)
+
+  @doc """
+  Replaces the vault references of a config (any string that is only `vault:<name>`, except in labels) by what `fetch`
+  returns for the name; one it returns `nil` for stays, and the agent reports it as not set. Also returns the values
+  used, by name.
+  """
+  @spec resolve_secrets(map(), (String.t() -> String.t() | nil)) ::
+          {map(), %{String.t() => String.t() | nil}}
+  def resolve_secrets(config, fetch), do: secrets(config, %{}, fetch)
+
+  defp secrets(m, acc, fetch) when is_map(m) do
+    {pairs, acc} =
+      Enum.map_reduce(m, acc, fn
+        {k, v}, acc when k in @no_secrets ->
+          {{k, v}, acc}
+
+        {k, v}, acc ->
+          {v, acc} = secrets(v, acc, fetch)
+          {{k, v}, acc}
+      end)
+
+    {Map.new(pairs), acc}
+  end
+
+  defp secrets(l, acc, fetch) when is_list(l),
+    do: Enum.map_reduce(l, acc, &secrets(&1, &2, fetch))
+
+  defp secrets("vault:" <> name = ref, acc, fetch) do
+    acc = Map.put_new_lazy(acc, name, fn -> fetch.(name) end)
+    {acc[name] || ref, acc}
+  end
+
+  defp secrets(v, acc, _fetch), do: {v, acc}
+
+  # settings of a target that do not change where its secrets go
+  @no_destination ~w(name labels interval timeout fail_after max_series honor_labels)
+
+  @doc """
+  Where a config sends secrets: every list entry that holds a vault reference (a scrape target, a command, a check)
+  without the settings that do not matter for it, and `{endpoint, reference}` for the ones outside lists (the OTLP
+  headers). A change that adds one hands a secret to a new place.
+  """
+  @spec secret_uses(map()) :: [term()]
+  def secret_uses(config), do: uses(config, nil)
+
+  defp uses(m, endpoint) when is_map(m) do
+    endpoint = Map.get(m, "endpoint", endpoint)
+    for {k, v} <- m, k not in @no_secrets, use <- uses(v, endpoint), do: use
+  end
+
+  defp uses(l, _endpoint) when is_list(l) do
+    for item <- l, uses(item, nil) != [] do
+      if is_map(item), do: Map.drop(item, @no_destination), else: item
+    end
+  end
+
+  defp uses("vault:" <> _ = ref, endpoint), do: [{endpoint, ref}]
+  defp uses(_v, _endpoint), do: []
 
   # --- versions ---------------------------------------------------------------------------------------------------
 

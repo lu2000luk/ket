@@ -13,7 +13,8 @@ defmodule Ket.Krm.Ingest do
   retention (`Ket.Krm.Retention`); labels drop `monitor`. A rise of the agent's `dropped_batches` writes a
   `krm.buffer.gap` point just before the batch's first point, so charts break there (`Ket.Krm.Read`). Points older
   than 10 minutes queue a re-roll of their range (`Ket.Krm.Rollup.dirty/4`). Logs in the batch (OTLP `ResourceLogs`,
-  token scope `logs`) go to `otel_logs` with `source = 'krm'` through the OTLP receiver (`Ket.Krm.Otlp.logs/4`).
+  token scope `logs`) go to `otel_logs` with `source = 'krm'` through the OTLP receiver (`Ket.Krm.Otlp.logs/4`), and
+  so do the OTLP requests apps sent to the agent's local receiver (26 §7.5, `Ket.Krm.Otlp.forward/4`).
 
   OTLP-mode agents reach `samples/3` through `Ket.Krm.Otlp`, so both transports land in the same rows.
   """
@@ -32,6 +33,8 @@ defmodule Ket.Krm.Ingest do
   @max_float_int trunc(1.0e308)
   # labels per series def (the NIF caps the same, `ket_wire` krm.rs)
   @max_labels 256
+  # forwarded OTLP requests per batch (same)
+  @max_otlp 100
   @gap "krm.buffer.gap"
   @kinds %{0 => "gauge", 1 => "gauge", 2 => "counter", 3 => "histogram"}
   @json_kinds %{
@@ -42,6 +45,18 @@ defmodule Ket.Krm.Ingest do
     "gauge" => 1,
     "counter" => 2,
     "histogram" => 3
+  }
+  # `Signal` of krm.proto
+  @signals %{
+    0 => :metrics,
+    1 => :logs,
+    2 => :traces,
+    "metrics" => :metrics,
+    "logs" => :logs,
+    "traces" => :traces,
+    "SIGNAL_METRICS" => :metrics,
+    "SIGNAL_LOGS" => :logs,
+    "SIGNAL_TRACES" => :traces
   }
   @proto_types ~w(application/x-krm-batch+protobuf application/x-protobuf application/protobuf)
 
@@ -113,7 +128,9 @@ defmodule Ket.Krm.Ingest do
   defp decode_body(:proto, data) do
     case Ket.Wire.krm_decode(data) do
       {:ok, b} ->
-        {:ok, Map.put(b, :logs_format, :proto)}
+        # an unknown signal of a newer agent is skipped
+        otlp = for {s, body} <- b.otlp, signal = @signals[s], do: {signal, body}
+        {:ok, Map.merge(b, %{logs_format: :proto, otlp: otlp})}
 
       {:error, :batch_too_large} ->
         too_large("a batch holds at most 50 000 points, 50 000 defs and 256 labels per def")
@@ -137,7 +154,9 @@ defmodule Ket.Krm.Ingest do
          {:ok, defs} <- json_list(f(m, "defs"), &json_def/1),
          {:ok, points} <- json_list(f(m, "points"), &json_point/1),
          true <- length(points) <= 50_000 || :too_many,
-         logs when is_list(logs) <- f(m, "logs") || [] do
+         logs when is_list(logs) <- f(m, "logs") || [],
+         {:ok, otlp} <- json_list(f(m, "otlp"), &json_otlp/1),
+         true <- length(otlp) <= @max_otlp || :too_many_otlp do
       {:ok,
        %{
          batch_id: id,
@@ -148,16 +167,30 @@ defmodule Ket.Krm.Ingest do
          points: points,
          logs: logs,
          logs_format: :json,
+         otlp: otlp,
          stats: json_stats(f(m, "stats")),
          part: int(f(m, "part")) || 0,
          parts: int(f(m, "parts")) || 0
        }}
     else
       :too_many -> too_large("a batch holds at most 50 000 points")
+      :too_many_otlp -> too_large("a batch holds at most #{@max_otlp} OTLP requests")
       {:error, %Error{}} = e -> e
       _ -> invalid("logs must be a list of ResourceLogs")
     end
   end
+
+  defp json_otlp(%{} = o) do
+    with %{} = o <- Map.put_new(o, "signal", 0),
+         signal when signal != nil <- @signals[o["signal"]],
+         {:ok, body} <- Base.decode64(to_string(o["body"])) do
+      {:ok, {signal, body}}
+    else
+      _ -> invalid("every otlp entry has a signal (metrics, logs or traces) and a base64 body")
+    end
+  end
+
+  defp json_otlp(_), do: invalid("every otlp entry is an object")
 
   defp f(m, camel, snake \\ nil), do: Map.get(m, camel, snake && Map.get(m, snake))
 
@@ -331,6 +364,7 @@ defmodule Ket.Krm.Ingest do
 
     # logs first: a logs failure leaves nothing written, so the agent's resend does not append the samples twice
     with {:ok, logs} <- logs(auth, m, batch),
+         :ok <- otlp(auth, m, batch[:otlp] || []),
          :ok <- append(m.env_id, entries) do
       published(m, items)
       IngestState.accepted(m.id, batch.batch_id, batch.part, batch.seq)
@@ -550,6 +584,23 @@ defmodule Ket.Krm.Ingest do
       do: Otlp.logs(auth, m, logs, format),
       else: {:ok, 0}
   end
+
+  # what apps on the machine sent to the agent (26 §7.5); a request without the scope for its signal is skipped
+  defp otlp(auth, m, requests) do
+    Enum.reduce_while(requests, :ok, fn {signal, body}, :ok ->
+      if signal != :logs or Ket.Krm.scope?(auth, "logs"),
+        do: Otlp.forward(auth, m, signal, body) |> forwarded(),
+        else: {:cont, :ok}
+    end)
+  end
+
+  defp forwarded(:ok), do: {:cont, :ok}
+
+  # the agent checked it before buffering, so only a bug gets here; refusing would make it resend forever
+  defp forwarded({:error, %Error{code: c}}) when c in [:invalid_frame, :payload_too_large],
+    do: {:cont, :ok}
+
+  defp forwarded(e), do: {:halt, e}
 
   @doc false
   # points older than 10 minutes: their range is re-rolled at every level (26 §12.2)

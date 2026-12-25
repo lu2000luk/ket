@@ -2,14 +2,17 @@
 // services, start), the waterfall with its span drawer, the AI proxy requests and crashes that carry the trace id,
 // and the trace's logs (otel_logs.search). The read is federated (21 §4.5): a trace missing here, or missing spans,
 // is merged from the peers and federated integrations; the header lists each source with its status and a span from
-// another source carries that source's chip. A trace an integration holds can be imported into Ket's own tables.
+// another source carries that source's chip, a Cloudflare Worker's span Cloudflare's. A kept request that shares the
+// trace id is one click away. A trace an integration holds can be imported into Ket's own tables.
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Bot, Bug, ChevronDown, Download, ScrollText } from "lucide-react";
 import { Ago, Mono } from "@/components/ai-obs/parts";
 import { LogsGrid } from "@/components/otel/parts";
 import { SourceChip, sourceLabel } from "@/components/otel/sources";
-import { Waterfall } from "@/components/otel/waterfall";
+import { Waterfall, type WaterfallDecor } from "@/components/otel/waterfall";
 import { ListRow, Page, PageHeader, Section } from "@/components/page";
+import { CLOUDFLARE_CHIP } from "@/components/requests/cloudflare";
+import { RequestTraceLink } from "@/components/requests/parts";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -25,6 +28,11 @@ import { toast } from "@/lib/toast";
 export const Route = createFileRoute("/$org/$project/$env/traces/$traceId")({
   component: TracePage,
 });
+
+// spans a Worker exported through a Cloudflare destination (28 §4.3)
+const WORKER_CHIP: WaterfallDecor = {
+  badges: (s) => ("ket.cf.destination" in s.resource ? CLOUDFLARE_CHIP : null),
+};
 
 function TracePage() {
   const { org, project, env } = Route.useRouteContext();
@@ -118,6 +126,10 @@ function TracePage() {
         }
         actions={
           <>
+            <RequestTraceLink
+              requestId={tr.trace_id}
+              around={{ from: tr.start, ms: tr.duration_ms }}
+            />
             {importable.length > 0 && (
               <ImportTrace
                 envId={env.id}
@@ -147,7 +159,7 @@ function TracePage() {
           <AlertDescription>{t("otel.truncated")}</AlertDescription>
         </Alert>
       )}
-      <Waterfall trace={tr} />
+      <Waterfall trace={tr} decor={WORKER_CHIP} />
       {linked && (
         <div className="grid min-w-0 gap-6 lg:grid-cols-2">
           {tr.ai_requests && tr.ai_requests.length > 0 && can(project, "ai:read") && (

@@ -6,8 +6,8 @@ defmodule Ket.Forges.Suspects do
   source's `path_map`, then matched by path suffix), newest first on ties, and the top 3 stored as `commits`.
   Ranked when the release's commits arrive (`refresh/1`) and on read when still missing (`for_issue/1`).
 
-  shortcut: `assign_suspect_author` (assigning the issue to the top suspect's mapped member) waits for the member
-  mapping of the forge-primary git source (#269).
+  shortcut: nobody is assigned: a commit's email is whatever its author typed. `assign_suspect_author` can ask the forge
+  for the commit's account and map that with `Ket.Forges.Identities` when issues get assignment rules (06 §2.7.1).
   """
   import Ecto.Query, only: [from: 2]
 

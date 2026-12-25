@@ -18,7 +18,7 @@ type OsName = Open<"android" | "ios" | "win32" | "macos" | "linux" | "chromeos" 
 
 ### `UserOs`
 
-One platform of a user (02 §9.7): an OS name with its type, last use and the latest client seen on it.
+One platform of a user: an OS name with its type, last use and the latest client seen on it.
 
 ```ts
 interface UserOs { readonly name: OsName; readonly type: "mobile" | "desktop" | "server" | "other"; readonly lastUse: EpochMs;
@@ -42,7 +42,7 @@ interface User {
   readonly id: string;                       // usr_… (derivable, always synchronous)
   readonly appId: string | null;             // customer's user id (always synchronous)
   readonly anonymousId: string | null;
-  /** True when the triggering request carried a valid Ket user token (01 §4.7) or came from an sk key / server path.
+  /** True when the triggering request carried a valid Ket user token or came from an sk key / server path.
    *  False = the identity was only claimed by a public-key client and may be spoofed. */
   readonly verified: boolean;
   readonly createdAt: EpochMs;               // first seen by Ket (not the app's signup date; that is props.creation_date if the app sends it)
@@ -64,14 +64,14 @@ interface User {
 
 ### `HookUser`
 
-The user as seen inside a hook: adds prefetched counts, spending and the flag/offer state helpers (05 §10).
-All per-user data lives here, never on ctx itself (OD-04).
+The user as seen inside a hook: adds prefetched counts, spending and the flag/offer state helpers.
+All per-user data lives here, never on ctx itself.
 
 ```ts
 interface HookUser extends User {
   /** Event counts for the triggering event and every name in prefetch.eventCounts; other names are absent (use eventCount()). */
   readonly counts: Readonly<Record<string, number>>;
-  /** This user's AI spending (04 §10.1), read from the user's shard counters with the snapshot; zeros when the user has none. */
+  /** This user's AI spending, read from the user's shard counters with the snapshot; zeros when the user has none. */
   readonly spending: UsageWindows;
   readonly flags: UserFlags;
   readonly offers: UserOffers;
@@ -86,10 +86,10 @@ type KvVal<K extends string> = K extends keyof UserKvShape ? UserKvShape[K] : Js
 
 ### `UserKV`
 
-User Store (code name UserKV, OD-18): Ket-owned per-user KV. Writes are serialized at the user's shard owner; acked writes may be lost within a ≤50 ms flush window on node crash.
+User Store (code name UserKV): Ket-owned per-user KV. Writes are serialized at the user's shard owner; acked writes may be lost within a ≤50 ms flush window on node crash.
 Keys starting with "$" are reserved for Ket ($flags. $offer. $exp. $iam. $inbox) and throw KetError("invalid_input", {reason:"reserved_key"}).
 Every write carries an idempotency key (invocation.idempotencyKey + call sequence) so a replayed invocation's writes are no-ops:
-KV writes are effectively once per triggering event uuid (§6.3).
+KV writes are effectively once per triggering event uuid.
 
 ```ts
 interface UserKV {

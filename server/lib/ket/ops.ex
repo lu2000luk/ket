@@ -4,7 +4,8 @@ defmodule Ket.Ops do
   `use Ket.Op` and listed in `@ops`; `all/0` and `fetch/1` introspect the registry, `run/4` calls an Op:
 
   1. cast `params` to the Op's `input` schema (`invalid_input` with `details.errors [{path, message}]`)
-  2. resolve the target from the scope's id field (`org_id`, `project_id`, `env_id`; `not_found` if not live); an
+  2. resolve the target from the scope's id field (`org_id`, `project_id`, `env_id`; `not_found` if not live; an
+     `:instance` Op has none, a peer's call then belongs to its share's org); an
      `:org` Op whose input also has `env_id` (or `project_id`) set targets that environment (or project) of the org
      instead; while the instance or that environment is in maintenance mode (`Ket.Maintenance`, 13 §8.6) the call
      answers `maintenance` (503) unless the Op is `maintenance_ok`
@@ -23,6 +24,9 @@ defmodule Ket.Ops do
   it. A second member's `approval_requests.approve` runs the stored call (`opts[:approval_request]`, audited with
   `approval_request` in its changes). Dry runs and `approval_exempt?/1` inputs (the kill switch turning a flag off)
   pass.
+
+  A `:peer` actor (another Ket instance with a share key, 21 §8) passes `Ket.Ops.PeerGate` first, which gives it the
+  scopes of this one call; every call of it, reads and refusals included, writes an audit row.
 
   A `pii_output` Op called by an actor without `pii:read` on the target also gets `opts[:mask_pii]`: the
   project's PII-tagged property keys (a `MapSet`, maybe empty) whose values it must mask (OD-26); `nil` otherwise.
@@ -52,10 +56,12 @@ defmodule Ket.Ops do
       Ket.Authz,
       Ket.Backups,
       Ket.Behavior,
+      Ket.Cloudflare,
       Ket.Cluster,
       Ket.Cohorts,
       Ket.Computed,
       Ket.Compliance,
+      Ket.DataRequests,
       Ket.Config,
       Ket.ConfigVars,
       Ket.Connectors,
@@ -69,6 +75,7 @@ defmodule Ket.Ops do
       Ket.Flags,
       Ket.Forges,
       Ket.Git,
+      Ket.GitSource,
       Ket.Grafana,
       Ket.Groups,
       Ket.Growth,
@@ -80,6 +87,7 @@ defmodule Ket.Ops do
       Ket.Integrations,
       Ket.Keys,
       Ket.Krm,
+      Ket.Legal,
       Ket.Live,
       Ket.Maintenance,
       Ket.Messaging,
@@ -91,6 +99,7 @@ defmodule Ket.Ops do
       Ket.Obs.Tiles,
       Ket.Op,
       Ket.Otel,
+      Ket.Peering,
       Ket.Pipelines,
       Ket.Policies,
       Ket.Proxy,
@@ -118,7 +127,8 @@ defmodule Ket.Ops do
   require Logger
 
   alias Ket.{Actor, Error, Op, Repo, Tenancy}
-  alias Ket.Ops.Approvals
+  alias Ket.Ops.{Approvals, PeerGate}
+  alias Ket.Ops.Peering.PeersOp
 
   @ops [
     Ket.Ops.AdCampaignMaps.Create,
@@ -448,6 +458,44 @@ defmodule Ket.Ops do
     Ket.Ops.CrmSync.SyncsResume,
     Ket.Ops.CrmSync.SyncsRun,
     Ket.Ops.CrmSync.SyncsUpdate,
+    Ket.Ops.Cloudflare.Connect,
+    Ket.Ops.Cloudflare.Remove,
+    Ket.Ops.Cloudflare.Status,
+    Ket.Ops.Cloudflare.TokenCheck,
+    Ket.Ops.CloudflareCrons.List,
+    Ket.Ops.CloudflareDestinations.Adopt,
+    Ket.Ops.CloudflareDestinations.Create,
+    Ket.Ops.CloudflareDestinations.Delete,
+    Ket.Ops.CloudflareDestinations.Get,
+    Ket.Ops.CloudflareDestinations.Guide,
+    Ket.Ops.CloudflareDestinations.List,
+    Ket.Ops.CloudflareDestinations.RotateKey,
+    Ket.Ops.CloudflareDestinations.Update,
+    Ket.Ops.CloudflareEdge.HttpLog,
+    Ket.Ops.CloudflareEdge.HttpLogInstance,
+    Ket.Ops.CloudflareLogpush.Adopt,
+    Ket.Ops.CloudflareLogpush.Create,
+    Ket.Ops.CloudflareLogpush.Delete,
+    Ket.Ops.CloudflareLogpush.Get,
+    Ket.Ops.CloudflareLogpush.Guide,
+    Ket.Ops.CloudflareLogpush.List,
+    Ket.Ops.CloudflareLogpush.RotateKey,
+    Ket.Ops.CloudflareLogpush.Update,
+    Ket.Ops.CloudflareMetrics.Backfill,
+    Ket.Ops.CloudflareMetrics.Streams,
+    Ket.Ops.CloudflareTail.Attach,
+    Ket.Ops.CloudflareTail.Create,
+    Ket.Ops.CloudflareTail.Detach,
+    Ket.Ops.CloudflareTail.Guide,
+    Ket.Ops.CloudflareUsage.Get,
+    Ket.Ops.CloudflareWorkers.Disable,
+    Ket.Ops.CloudflareWorkers.Enable,
+    Ket.Ops.CloudflareWorkers.List,
+    Ket.Ops.CloudflareWorkers.Track,
+    Ket.Ops.CloudflareWorkers.Untrack,
+    Ket.Ops.CloudflareZones.List,
+    Ket.Ops.CloudflareZones.SetTracing,
+    Ket.Ops.CloudflareZones.Tracing,
     Ket.Ops.Cohorts.Create,
     Ket.Ops.Cohorts.CreateFromInsight,
     Ket.Ops.Cohorts.Delete,
@@ -493,6 +541,39 @@ defmodule Ket.Ops do
     Ket.Ops.Obs.ConnectSnippet,
     Ket.Ops.Obs.PromQL,
     Ket.Ops.Obs.TraceQL,
+    Ket.Ops.Peering.SharesList,
+    Ket.Ops.Peering.SharesGet,
+    Ket.Ops.Peering.SharesCreate,
+    Ket.Ops.Peering.SharesUpdate,
+    Ket.Ops.Peering.SharesRevoke,
+    Ket.Ops.Peering.SharesRotateKey,
+    Ket.Ops.Peering.SharesUsage,
+    Ket.Ops.Peering.SharesPreview,
+    Ket.Ops.Peering.RequestsList,
+    Ket.Ops.Peering.RequestsGet,
+    Ket.Ops.Peering.RequestsApprove,
+    Ket.Ops.Peering.RequestsReject,
+    Ket.Ops.Peering.SettingsGet,
+    Ket.Ops.Peering.SettingsUpdate,
+    Ket.Ops.Peering.RequestCreate,
+    Ket.Ops.Peering.RequestStatus,
+    Ket.Ops.Peering.Hello,
+    Ket.Ops.Peering.PeeringOps,
+    Ket.Ops.Peering.Call,
+    Ket.Ops.Peering.Query,
+    Ket.Ops.Peering.ObsQuery,
+    Ket.Ops.Peering.Export,
+    Ket.Ops.Peering.DsrLog,
+    Ket.Ops.Peering.DsrForward,
+    Ket.Ops.Peering.AlertsPush,
+    Ket.Ops.Peering.PeersPair,
+    Ket.Ops.Peering.PeersPairStatus,
+    Ket.Ops.Peering.PeersPairings,
+    Ket.Ops.Peering.PeersHandshake,
+    Ket.Ops.Peering.PeersOps,
+    Ket.Ops.Peering.PeersOp,
+    Ket.Ops.Peering.PeersSQL,
+    Ket.Ops.Peering.PeersQuery,
     Ket.Ops.Krm.MonitorsList,
     Ket.Ops.Krm.MonitorsGet,
     Ket.Ops.Krm.MonitorsStatus,
@@ -529,6 +610,7 @@ defmodule Ket.Ops do
     Ket.Ops.Krm.SelfDisable,
     Ket.Ops.Krm.InstanceSettingsGet,
     Ket.Ops.Krm.InstanceSettingsUpdate,
+    Ket.Ops.Krm.DownloadsList,
     Ket.Ops.Krm.Hello,
     Ket.Ops.Krm.ConfigPoll,
     Ket.Ops.Krm.ConfigAck,
@@ -569,6 +651,14 @@ defmodule Ket.Ops do
     Ket.Ops.GrafanaDashboards.Delete,
     Ket.Ops.GrafanaDashboards.ProvisionDatasources,
     Ket.Ops.Obs.Tile,
+    Ket.Ops.ForwardRules.List,
+    Ket.Ops.ForwardRules.Get,
+    Ket.Ops.ForwardRules.Create,
+    Ket.Ops.ForwardRules.Update,
+    Ket.Ops.ForwardRules.Delete,
+    Ket.Ops.ForwardRules.Reorder,
+    Ket.Ops.ForwardRules.Preview,
+    Ket.Ops.ForwardRules.Stats,
     Ket.Ops.OtelSettings.Get,
     Ket.Ops.OtelSettings.Update,
     Ket.Ops.TracingSettings.Get,
@@ -607,7 +697,10 @@ defmodule Ket.Ops do
     Ket.Ops.Dashboards.CreateFromTemplate,
     Ket.Ops.Dashboards.Delete,
     Ket.Ops.Dashboards.Export,
+    Ket.Ops.Dashboards.ExportGrafana,
     Ket.Ops.Dashboards.Get,
+    Ket.Ops.Dashboards.ImportGrafana,
+    Ket.Ops.Dashboards.ImportGrafanaPreview,
     Ket.Ops.Dashboards.LayoutUpdate,
     Ket.Ops.Dashboards.List,
     Ket.Ops.Dashboards.RemoveTile,
@@ -709,6 +802,84 @@ defmodule Ket.Ops do
     Ket.Ops.Digests.List,
     Ket.Ops.Digests.SettingsGet,
     Ket.Ops.Digests.SettingsUpdate,
+    # 22 §18 (#424): legal documents
+    Ket.Ops.Legal.AssistRun,
+    Ket.Ops.Legal.TemplatesList,
+    Ket.Ops.Legal.TemplatesGet,
+    Ket.Ops.Legal.TemplatesVersions,
+    Ket.Ops.Legal.TemplatesDiff,
+    Ket.Ops.Legal.TemplatesCreate,
+    Ket.Ops.Legal.TemplatesUpdate,
+    Ket.Ops.Legal.TemplatesPublish,
+    Ket.Ops.Legal.TemplatesDuplicate,
+    Ket.Ops.Legal.TemplatesDelete,
+    Ket.Ops.Legal.TemplatesPreview,
+    Ket.Ops.Legal.PartiesList,
+    Ket.Ops.Legal.PartiesGet,
+    Ket.Ops.Legal.PartiesCreate,
+    Ket.Ops.Legal.PartiesUpdate,
+    Ket.Ops.Legal.PartiesDelete,
+    Ket.Ops.Legal.DocumentsList,
+    Ket.Ops.Legal.DocumentsGet,
+    Ket.Ops.Legal.DocumentsVersions,
+    Ket.Ops.Legal.DocumentsDiff,
+    Ket.Ops.Legal.DocumentsDownload,
+    Ket.Ops.Legal.DocumentsCreate,
+    Ket.Ops.Legal.DocumentsUpdate,
+    Ket.Ops.Legal.DocumentsRender,
+    Ket.Ops.Legal.DocumentsCreateFromPdf,
+    Ket.Ops.Legal.DocumentsArchive,
+    Ket.Ops.Legal.FactsGet,
+    Ket.Ops.Legal.FactsDiff,
+    Ket.Ops.Legal.SettingsGet,
+    Ket.Ops.Legal.SettingsUpdate,
+    # 22 §13 (#425): public documents, sub-processors and their notices, the record of processing
+    Ket.Ops.Legal.DocumentsPublish,
+    Ket.Ops.Legal.DocumentsUnpublish,
+    Ket.Ops.Legal.DocumentsVoid,
+    Ket.Ops.Legal.DocumentsPublicUrl,
+    Ket.Ops.Legal.SubprocessorsList,
+    Ket.Ops.Legal.SubprocessorsUpdateEntry,
+    Ket.Ops.Legal.SubprocessorsPublishNotice,
+    Ket.Ops.Legal.SubscribersList,
+    Ket.Ops.Legal.SubscribersRemove,
+    Ket.Ops.Legal.RopaGet,
+    Ket.Ops.Legal.RopaExport,
+    Ket.Ops.Legal.RopaUpdateManual,
+    Ket.Ops.Legal.RequestsList,
+    Ket.Ops.Legal.RequestsGet,
+    Ket.Ops.Legal.RequestsApprove,
+    Ket.Ops.Legal.RequestsReject,
+    Ket.Ops.Legal.RequestsMarkSpam,
+    Ket.Ops.Legal.RequestsResendVerification,
+    Ket.Ops.Legal.RequestPagesList,
+    Ket.Ops.Legal.RequestPagesGet,
+    Ket.Ops.Legal.RequestPagesCreate,
+    Ket.Ops.Legal.RequestPagesUpdate,
+    Ket.Ops.Legal.RequestPagesPublish,
+    Ket.Ops.Legal.RequestPagesClose,
+    Ket.Ops.Legal.RequestPagesDelete,
+    Ket.Ops.Legal.RequestPagesPreview,
+    Ket.Ops.Legal.RequestPagesEmbedCode,
+    # 22 §14 (#426): built-in e-signature
+    Ket.Ops.Legal.EnvelopesList,
+    Ket.Ops.Legal.EnvelopesGet,
+    Ket.Ops.Legal.EnvelopesTrail,
+    Ket.Ops.Legal.EnvelopesVerify,
+    Ket.Ops.Legal.EnvelopesDownload,
+    Ket.Ops.Legal.EnvelopesCreate,
+    Ket.Ops.Legal.EnvelopesUpdate,
+    Ket.Ops.Legal.EnvelopesSend,
+    Ket.Ops.Legal.EnvelopesRemind,
+    Ket.Ops.Legal.EnvelopesVoid,
+    Ket.Ops.Legal.EnvelopesCountersign,
+    Ket.Ops.Legal.EnvelopesRequest,
+    Ket.Ops.Legal.EnvelopesSigningUrl,
+    Ket.Ops.Legal.SettingsSetSignature,
+    Ket.Ops.Legal.SettingsDeleteSignature,
+    Ket.Ops.Legal.SettingsSetSeal,
+    Ket.Ops.Legal.SettingsDeleteSeal,
+    Ket.Ops.Legal.VerifyHash,
     # 22 §19-§20 (#431): chart annotations
     Ket.Ops.Annotations.List,
     Ket.Ops.Annotations.Get,
@@ -833,6 +1004,12 @@ defmodule Ket.Ops do
     Ket.Ops.GitRemotes.List,
     Ket.Ops.GitRemotes.Sync,
     Ket.Ops.GitRemotes.Update,
+    Ket.Ops.GitSource.Get,
+    Ket.Ops.GitSource.MigrateToForge,
+    Ket.Ops.GitSource.MigrateToKet,
+    Ket.Ops.GitSource.MigrationStatus,
+    Ket.Ops.GitSource.Sync,
+    Ket.Ops.GitSource.Update,
     Ket.Ops.Experiments.Analyze,
     Ket.Ops.Experiments.Archive,
     Ket.Ops.Experiments.Compute,
@@ -899,8 +1076,11 @@ defmodule Ket.Ops do
     Ket.Ops.Insights.List,
     Ket.Ops.Insights.Run,
     Ket.Ops.Insights.Update,
+    Ket.Ops.Insights.Sources,
     Ket.Ops.Insights.Web,
     Ket.Ops.Insights.WebLive,
+    Ket.Ops.Cap.Verify,
+    Ket.Ops.ImportedMetrics.Query,
     Ket.Ops.Integrations.Backfill,
     Ket.Ops.Integrations.CancelRun,
     Ket.Ops.Integrations.CheckNow,
@@ -923,6 +1103,10 @@ defmodule Ket.Ops do
     Ket.Ops.Integrations.GithubAppManifest,
     Ket.Ops.Forges.Branches,
     Ket.Ops.Forges.Repos,
+    Ket.Ops.ForgePullRequests.Close,
+    Ket.Ops.ForgePullRequests.Get,
+    Ket.Ops.ForgePullRequests.List,
+    Ket.Ops.ForgePullRequests.Merge,
     Ket.Ops.Keys.Audit,
     Ket.Ops.Keys.Check,
     Ket.Ops.Keys.Create,
@@ -1073,6 +1257,25 @@ defmodule Ket.Ops do
     Ket.Ops.Dsr.Get,
     Ket.Ops.Dsr.List,
     Ket.Ops.Dsr.Cancel,
+    Ket.Ops.Dsr.UpdateStatus,
+    Ket.Ops.DsrForms.List,
+    Ket.Ops.DsrForms.Get,
+    Ket.Ops.DsrForms.Create,
+    Ket.Ops.DsrForms.Update,
+    Ket.Ops.DsrForms.Delete,
+    Ket.Ops.DsrForms.Publish,
+    Ket.Ops.DsrForms.Close,
+    Ket.Ops.DsrForms.Duplicate,
+    Ket.Ops.DsrForms.Preview,
+    Ket.Ops.DsrForms.EmbedCode,
+    Ket.Ops.DsrSubmissions.List,
+    Ket.Ops.DsrSubmissions.Get,
+    Ket.Ops.DsrSubmissions.Create,
+    Ket.Ops.DsrSubmissions.Accept,
+    Ket.Ops.DsrSubmissions.Reject,
+    Ket.Ops.DsrSubmissions.RequestInfo,
+    Ket.Ops.DsrSubmissions.MarkSpam,
+    Ket.Ops.DsrSubmissions.ResendVerification,
     Ket.Ops.Dsr.Download,
     Ket.Ops.Compliance.ReapplyErasures,
     Ket.Ops.Compliance.Controls,
@@ -1100,6 +1303,8 @@ defmodule Ket.Ops do
     Ket.Ops.PluginFiles.Rename,
     Ket.Ops.Plugins.List,
     Ket.Ops.Plugins.Reload,
+    Ket.Ops.Members.ForgeIdentitiesGet,
+    Ket.Ops.Members.ForgeIdentitiesUpdate,
     Ket.Ops.Members.List,
     Ket.Ops.Members.Remove,
     Ket.Ops.Members.Update,
@@ -1314,18 +1519,26 @@ defmodule Ket.Ops do
     :telemetry.span([:ket, :op], %{op: op.name, actor_kind: actor.kind}, fn ->
       result =
         with :ok <- check_exposure(actor, op),
-             {:ok, input} <- cast(op, params),
+             {:ok, actor} <- PeerGate.check(actor, op, opts),
+             {:ok, input} <- op |> cast(params) |> PeerGate.mismatch(actor, op, opts),
              :ok <- check_sensitive(actor, op, input),
-             :ok <- Approvals.gate(op, actor, params, input, opts),
-             do: dispatch(op, actor, input, Keyword.put(opts, :nulls, nulls(params, input)))
+             :ok <- Approvals.gate(op, actor, params, input, opts) do
+          opts = Keyword.put(opts, :nulls, nulls(params, input))
+          in_slot(op, actor, input, opts)
+        end
 
+      PeerGate.note_refusal(result, actor, op, opts)
       ok = match?({:ok, _}, result)
       if ok, do: trace_env(params)
-      # #146 keys.usage: every call over a key, allowed or not
-      Ket.Keys.count_call(actor, op.name, opts[:ip], ok)
+
+      # #146 keys.usage: every call over a key, allowed or not (the Op `peering.call` ran counted itself)
+      if op.name != "peering.call", do: Ket.Keys.count_call(actor, op.name, opts[:ip], ok)
       {result, %{op: op.name, actor_kind: actor.kind, ok: ok}}
     end)
   end
+
+  defp in_slot(op, actor, input, opts),
+    do: PeerGate.slot(actor, op, fn -> dispatch(op, actor, input, opts) end)
 
   # an authorized call names the request's env (a session or an org key has no env of its own)
   defp trace_env(%{"env_id" => env}), do: Ket.Trace.env(env)
@@ -1354,6 +1567,7 @@ defmodule Ket.Ops do
 
   defp run_prepare(op, actor, input, opts) do
     with {:ok, target} <- resolve(op.scope, input),
+         target = peer_org(target, actor),
          actor = in_org(actor, target),
          :ok <- authorize(actor, op, target, input),
          :ok <- confirm(actor, op, target, input, opts),
@@ -1450,6 +1664,7 @@ defmodule Ket.Ops do
 
   defp authz(op, actor, input, opts) do
     with {:ok, target} <- resolve(op.scope, input),
+         target = peer_org(target, actor),
          :ok <- maintenance(op, target),
          actor = in_org(actor, target),
          :ok <- authorize(actor, op, target, input),
@@ -1468,6 +1683,12 @@ defmodule Ket.Ops do
 
   defp in_org(actor, _target), do: actor
 
+  # an `:instance` Op names no target: a peer's call (`peering.hello`) is its share's org's
+  defp peer_org(%{org_id: nil} = target, %Actor{kind: :peer, org_id: org}),
+    do: %{target | org_id: org}
+
+  defp peer_org(target, _actor), do: target
+
   # OD-26: without pii:read, a pii_output Op masks the values of PII-tagged keys (read fresh: a new tag applies now)
   defp pii_mask(%{pii_output: true}, actor, target) do
     # 07 §5.14 control 4: the agent always sees PII masked until org setting `agent.allow_pii_read` exists
@@ -1481,6 +1702,10 @@ defmodule Ket.Ops do
   @doc false
   # the target of an Op's input (step 2); `Ket.Ops.Approvals` uses it
   def resolve(scope, input)
+
+  # the public and share-key Ops of `/api/v1/peering` (21 §8.3-§8.4)
+  def resolve(:instance, _input),
+    do: {:ok, %{org_id: nil, project_id: nil, env_id: nil, env: nil}}
 
   # an org-scoped Op whose input also carries `env_id` targets that environment (`webhooks.*`, OD-84)
   def resolve(:org, %{org_id: org_id, env_id: env_id} = input) when is_binary(env_id) do
@@ -1526,12 +1751,18 @@ defmodule Ket.Ops do
     if Ket.Authz.can?(actor, op.permission, keyed(actor, op.resource_key, target, input)) or
          self_service?(actor, op, target, input),
        do: :ok,
-       else:
-         {:error,
-          Error.new(:forbidden, "missing permission #{op.permission}", %{
-            permission: op.permission
-          })}
+       else: {:error, denied(actor, op)}
   end
+
+  # the gate already allowed the Op, so what is left is the project and environment
+  defp denied(%Actor{kind: :peer}, _op),
+    do:
+      Error.new(:forbidden, "the share does not reach this project or environment", %{
+        reason: "scope"
+      })
+
+  defp denied(_actor, op),
+    do: Error.new(:forbidden, "missing permission #{op.permission}", %{permission: op.permission})
 
   # `Ket.Op` `self_service?/3`: an Op that lets an actor act on its own records without the permission
   defp self_service?(actor, op, target, input) do
@@ -1571,11 +1802,22 @@ defmodule Ket.Ops do
         do: not op.inert,
         else: Ket.Tenancy.env_behaviour?(target.env, "confirm_changes")
 
-    # a scratch run is a read Op, but with allow_writes its script may change anything the member may (08 §13)
-    (op.name == "scripts.scratch_run" and Map.get(input, :allow_writes) == true) or
-      op.confirm == :always or op.risk in [:destructive, :egress, :irreversible] or
+    writing_read?(op, target, input) or op.confirm == :always or
+      op.risk in [:destructive, :egress, :irreversible] or
       (production and (op.risk == :write or op.confirm == :production))
   end
+
+  # a scratch run is a read Op, but with allow_writes its script may change anything the member may (08 §13)
+  defp writing_read?(%{name: "scripts.scratch_run"}, _target, input),
+    do: Map.get(input, :allow_writes) == true
+
+  # the legal helper only reads, unless it saves its draft (22 §17)
+  defp writing_read?(%{name: "legal_assist.run"}, _target, input),
+    do: Map.get(input, :save) == true
+
+  # the peer's Op it calls has a risk of its own (21 §9.3)
+  defp writing_read?(%{name: "ket_peers.op"}, target, input), do: PeersOp.writes?(target, input)
+  defp writing_read?(_op, _target, _input), do: false
 
   defp approved?(%{op: name}, name), do: true
   defp approved?(_proposal, _name), do: false
@@ -1641,6 +1883,16 @@ defmodule Ket.Ops do
        )
        when model?(kind, via),
        do: audit(%{op | audit_read: true}, actor, target, result, changes, opts)
+
+  # the Op it ran has its own entry
+  defp audit(%{name: "peering.call"}, _actor, _target, _result, _changes, _opts), do: :ok
+
+  # 21 §8.1: every call through a Ket share is an audit entry, reads and no-op writes too
+  defp audit(%{risk: :read, audit_read: false} = op, %{kind: :peer} = actor, t, result, ch, opts),
+    do: audit(%{op | audit_read: true}, actor, t, result, ch, opts)
+
+  defp audit(op, %{kind: :peer} = actor, target, result, :unchanged, opts),
+    do: audit(op, actor, target, result, %{}, opts)
 
   defp audit(%{risk: :read, audit_read: false}, _actor, _target, _result, _changes, _opts),
     do: :ok

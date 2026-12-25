@@ -4,7 +4,9 @@
 // dry-run test, delete), and the custom journey nodes scripts register (`?tab=nodes`).
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { Download, FlaskConical, RotateCcw, Trash2, Upload } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { useUrlFilter } from "@/components/filter-bar";
 import { NodeTypes } from "@/components/journeys/node-types";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
@@ -19,6 +21,7 @@ import {
   When,
 } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
+import { ActionRow, copyAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import {
@@ -188,7 +191,10 @@ function Registry() {
                   {g.rows.map((h) => {
                     const s = stats.data?.hooks?.[h.hook];
                     return (
-                      <TableRow key={h.hook}>
+                      <ActionRow
+                        key={h.hook}
+                        menu={[copyAction("copy-name", t("menu.copy_name"), h.hook)]}
+                      >
                         <TableCell className="font-mono text-xs">{h.hook}</TableCell>
                         <TableCell>
                           <ul className="flex flex-col gap-1 text-xs">
@@ -211,7 +217,7 @@ function Registry() {
                             .map(([k, n]) => `${k} ${formatNumber(n)}`)
                             .join(" · ") || "—"}
                         </TableCell>
-                      </TableRow>
+                      </ActionRow>
                     );
                   })}
                 </TableBody>
@@ -258,7 +264,22 @@ function Breakers() {
       </TableHeader>
       <TableBody>
         {rows.map((b) => (
-          <TableRow key={`${b.deployment_id}-${b.hook}`}>
+          <ActionRow
+            key={`${b.deployment_id}-${b.hook}`}
+            actions={[
+              can(project, "scripts:deploy") && {
+                id: "reset",
+                label: t("hooks.reset"),
+                icon: <RotateCcw aria-hidden />,
+                onSelect: () =>
+                  reset.mutate({ env_id: env.id, deployment_id: b.deployment_id, hook: b.hook }),
+              },
+            ]}
+            menu={[
+              copyAction("copy-name", t("menu.copy_name"), b.hook),
+              copyAction("copy-id", t("menu.copy_id"), b.deployment_id),
+            ]}
+          >
             <TableCell className="font-mono text-xs">{b.hook}</TableCell>
             <TableCell className="font-mono text-xs">{b.deployment_id}</TableCell>
             <TableCell>
@@ -271,20 +292,7 @@ function Breakers() {
                 ))}
               </ul>
             </TableCell>
-            <TableCell>
-              {can(project, "scripts:deploy") && (
-                <Button
-                  size="xs"
-                  variant="outline"
-                  onClick={() =>
-                    reset.mutate({ env_id: env.id, deployment_id: b.deployment_id, hook: b.hook })
-                  }
-                >
-                  {t("hooks.reset")}
-                </Button>
-              )}
-            </TableCell>
-          </TableRow>
+          </ActionRow>
         ))}
       </TableBody>
     </Table>
@@ -342,7 +350,48 @@ function ElixirHooks() {
           </TableHeader>
           <TableBody>
             {(q.data.versions ?? []).map((v) => (
-              <TableRow key={v.id}>
+              <ActionRow
+                key={v.id}
+                actions={[
+                  v.status === "ready" && {
+                    id: "test",
+                    label: t("elixir.test"),
+                    icon: <FlaskConical aria-hidden />,
+                    onSelect: () => setTesting(v),
+                  },
+                  admin &&
+                    v.status === "ready" &&
+                    !v.loaded && {
+                      id: "load",
+                      label: t("elixir.load"),
+                      icon: <Upload aria-hidden />,
+                      onSelect: () => load.mutate({ project_id: project.id, id: v.id }),
+                    },
+                  admin &&
+                    !!v.loaded && {
+                      id: "unload",
+                      label: t("elixir.unload"),
+                      icon: <Download aria-hidden />,
+                      onSelect: () => unload.mutate({ project_id: project.id, id: v.id }),
+                    },
+                  admin &&
+                    !v.loaded && {
+                      id: "delete",
+                      label: t("elixir.delete"),
+                      icon: <Trash2 aria-hidden />,
+                      destructive: true,
+                      confirm: {
+                        title: t("elixir.delete_title", { name: `${v.slug} v${v.number}` }),
+                        description: t("elixir.delete_body"),
+                      },
+                      onSelect: () => remove.mutate({ project_id: project.id, id: v.id }),
+                    },
+                ]}
+                menu={[
+                  copyAction("copy-name", t("menu.copy_name"), v.slug ?? ""),
+                  copyAction("copy-id", t("menu.copy_id"), v.id ?? ""),
+                ]}
+              >
                 <TableCell className="font-mono text-xs">{v.slug}</TableCell>
                 <TableCell>v{v.number}</TableCell>
                 <TableCell>
@@ -355,41 +404,7 @@ function ElixirHooks() {
                 <TableCell>
                   <When at={v.created_at} />
                 </TableCell>
-                <TableCell className="flex justify-end gap-2">
-                  {v.status === "ready" && (
-                    <Button size="xs" variant="outline" onClick={() => setTesting(v)}>
-                      {t("elixir.test")}
-                    </Button>
-                  )}
-                  {admin && v.status === "ready" && !v.loaded && (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => load.mutate({ project_id: project.id, id: v.id })}
-                    >
-                      {t("elixir.load")}
-                    </Button>
-                  )}
-                  {admin && v.loaded && (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => unload.mutate({ project_id: project.id, id: v.id })}
-                    >
-                      {t("elixir.unload")}
-                    </Button>
-                  )}
-                  {admin && !v.loaded && (
-                    <Button
-                      size="xs"
-                      variant="destructive-outline"
-                      onClick={() => remove.mutate({ project_id: project.id, id: v.id })}
-                    >
-                      {t("elixir.delete")}
-                    </Button>
-                  )}
-                </TableCell>
-              </TableRow>
+              </ActionRow>
             ))}
           </TableBody>
         </Table>
@@ -517,11 +532,7 @@ function TestElixirHook({
             <Input value={hook} onChange={(e) => setHook(e.target.value)} required />
           </Field>
           <JsonField label={t("elixir.ctx")} value={ctx} onChange={setCtx} error={err} />
-          {run.isError && (
-            <p role="alert" className="text-destructive-foreground text-sm">
-              {run.error.message}
-            </p>
-          )}
+          {run.isError && <ErrorFix error={run.error} className="text-sm" />}
           {run.data && (
             <div className="flex flex-col gap-2 text-sm">
               <p className="flex items-center gap-2">

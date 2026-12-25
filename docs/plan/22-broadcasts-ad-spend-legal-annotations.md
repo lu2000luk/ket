@@ -540,9 +540,21 @@ Adapter-neutral (01 §5.3); every table is in the backup registry (13 §3.3); pe
 - **Custom templates.** Any Markdown document with the same variables, signature blocks (`{% signature "party" %}`, `{% signature "owner" %}`, `{% initials "party" %}`, `{% date_signed "party" %}`) and conditionals; `type = 'custom'`. The editor validates Liquid, the schema and the signature roles.
 - **Versioning.** Editing a template creates a draft; publishing bumps `version`. Documents pin the template version they were issued from; "Update to the latest template" re-renders a draft document and shows the diff.
 
+As built (Milestone H, #424): `Ket.Legal` (`Templates`, `Parties`, `Documents`, `Settings`, `Facts`, `Render`, `Markdown`, `Source`, `Builtin`, `RepoSource`, `Sealed`), migration `20270201140001`.
+
+- **Tables.** Template versions have their own table `legal_template_versions` (`template_id`, `version`, `content`, `digest`, `commit`): built-in and repo templates get a version when their text changes, found again by digest, so a rollback reuses the old one and documents always find the text they pinned. `legal_settings` holds `company`, `default_locale` and `paper` until #426 and #427 add signing authorities and the seal. A party's `signatory` and `contacts` are one sealed value; a version's text, variables and file key are another (`Ket.Vault` envelopes bound to the row, moved to a new key by `vault.rewrap`).
+- **Files.** The built-in texts are in `server/priv/legal/templates` in the repo file format: `<key>.md` (front matter `name`, `title`, `type`, `audience`, `locale`), `<key>.<locale>.md`, `<key>.json` (`vars_schema`, `filled_by`). Their keys start with `ket-`, a prefix no other template can use. `filled_by` marks a variable `owner` (default), `party` or `public`; `generated` is a name of its own, not a mark. A push to an env branch refuses invalid `legal/` files (a `Ket.Scripts.GitDeploy` plugin).
+- **Strictness.** Unknown names, Liquid errors, wrong signature roles, a DPA or BAA without both signatures and `raw` on a value from outside are refused on save. Printing an empty value stops the render and names it (`owner.*`, `party.*`, `vars.*`); a `default` filter or an `{% if %}` allows it. Values are Markdown-escaped, so a counterparty's text never becomes markup or a signature box.
+- **Text.** The DPA has the SCC annex, the UK Addendum and the Swiss adaptations as the switches `include_scc`, `include_uk`, `include_swiss`. The BAA was checked against 45 CFR 164.504(e) in the eCFR; the SCC and UK Addendum parts incorporate the official texts by reference. No counsel reviewed them: every template says so.
+- **Reminders.** `renewal_days` before `expires_at`, the daily job sends the org webhook `legal_document.expiring` once.
+
+As built (Milestone H, #426): migration `20270201200001` adds `legal_envelopes`, `legal_signers`, `legal_events`; `legal_settings` gains `signing` (options with ranges, `Ket.Legal.Settings`), `signing_authorities`, `seal` (public facts of the certificate) and one sealed value with the seal key and the members' stored signatures; `legal_templates` gains `script_send`. A signature is kept as a name, a typed hand and the drawn strokes (points), never as an image a browser sent: the page and the PDF draw it. Fields of an envelope are `{key, signer, kind, page, x, y, w, h, label, required}`, for #427 and the placer of #430. The certificate is part of the final PDF, so `certificate_key` stays empty for `ket`. `failed` is left to providers (#427): a completion that cannot finish keeps its reason in `error` and is tried again by its job and every hour.
+
 ## 13. Generated documents and facts
 
 `Ket.Legal.Facts` collects what the install does, per project (and per env where it differs), as one JSON snapshot that templates read and that each document version stores (so a signed DPA keeps the facts it was signed with).
+
+As built (Milestone H, #424): `Ket.Legal.Facts.snapshot/2` reads what `Ket.Compliance` already knows: `env`, `subprocessors` and `infrastructure` (split by category, each entry with its `host`; hosts inside the install, loopback or a bare name, are left out; Annex III, the privacy policy and the RoPA print both lists), `toms`, `processing`, `retention`, `purposes`, `consent` and an empty `cookies`. #425 adds the other sources, overrides, manual entries and the cookie inventory to the same map; a new key is available to templates once it is in `keys/0`.
 
 ### 13.1 Sub-processor list
 
@@ -571,6 +583,15 @@ Generated per project (Art 30(1) as controller for the owner's own end users and
 - **Terms**: a custom-style template with variables only (nothing generated beyond company facts).
 - **Publishing.** `legal_documents.publish` freezes a version and serves it at `GET /p/v1/legal/<org>/<project>/<slug>` (server-rendered HTML, no JavaScript, three-input theme like the DSR form, `?lang=`), with `.md`, `.json` and `.pdf` variants, `/v/<n>` for every past version and a changelog. Publishing the privacy or cookie policy can bump the banner's `policyVersion` (06 §5.3.5, "Re-ask visitors for consent", off by default for wording-only changes) and sets the banner's policy link. An embed snippet (`<iframe>` or a fetch of the `.json`) and the `legal_documents.public_url` Op serve apps that host policies themselves.
 - **Staleness.** When the facts a published document used change (a new sub-processor, a new purpose, a retention change), the document shows "Facts changed" with the diff and a one-click new draft; nothing republishes by itself.
+
+As built (Milestone H, #425):
+
+- **Sources.** `Ket.Compliance.Subprocessors` has plugin sources for integration installs (`vendor` metadata in the kind's `meta/0`, else `Ket.Integrations.Vendors`), message channels, CRM destinations and the mail server; `compliance.subprocessors` shows them too. A new kind (e-sign, §15) only adds `vendor` to its `meta/0`. An install of a vendor's kind on a host that is not the vendor's (a self-hosted Sentry) is named by its host. `Ket.Legal.Subprocessors` keeps the entries of one environment, its project and the org. DPF is a mechanism the owner can pick; no vendor claims it by default: the General Court upheld it (T-553/23), and the appeal C-703/25 P had no judgment on 2026-12-23. Vendors under SCCs say `sccs`.
+- **Overrides and manual entries** are one map per kind in `legal_settings` (`subprocessors`, `activities`), keyed by the generated entry or `manual:<n>`, instead of a `manual_subprocessors` list, and are written by `subprocessors.update_entry` and `ropa.update_manual` only.
+- **Notices.** The daily job renders the draft version, fires `legal_document.facts_changed` and mails the org's owners and admins once per change; draft, webhook and mails commit together, and while nothing can send mail the mail waits for a later check. `subprocessors.publish_notice` compares with the last announced version (else the first published one), so what was published without a notice is announced too. It publishes and queues one mail per address: confirmed subscribers and the contacts (else the signatory) of every party with a ready, sent or signed DPA whose `notices` are on. `effective_at` defaults to `legal_settings.notice_days` (30). Objection links are signed (HMAC), name the version and who got the mail (each contact of a party has an own one), work once and until the effective date. `legal_requests.list`, `.get`, `.approve` and `.reject` decide objections; #428 adds its `dpa` type to the same table and Ops.
+- **RoPA.** Activities `analytics`, `crashes`, `feedback`, `ai`, `messaging`, `privacy`, `agreements`, `accounts`, listed when the environment uses them. Replay (R-42) adds one entry to `Ket.Legal.Ropa`.
+- **Policies.** `legal_settings.legal_bases` holds the basis per purpose and activity, `cookies` the owner's cookies, `page` the theme, texts per language, `allowed_origins`, `subscriptions` and the limits of the confirmation mails (`confirmations_per_hour` 100, `confirmations_per_address` 3, `confirmation_resend_minutes` 10, `confirmation_days` 7). The texts are built in for en, de, fr and es (`server/priv/legal/pages`). SDK storage names are exported by `@ket/js/storage-keys`; a test keeps them equal to `server/priv/legal/sdk-storage.json` and to the names in the source.
+- **Publishing.** Documents with one slug are the languages of one page. Every published version keeps its text in clear (`public_markdown`), so pages need no vault key. `/v/<n>` is `noindex`. Staleness compares only the sections a text prints. Reads have an own rate limit per address (`KET_LEGAL_PAGES_PER_SECOND`), the forms the one of the data request forms. ExUnit records the pages into `apps/web/e2e/legal/pages.json`, which `pnpm --filter web e2e:legal` shows to a real browser.
 
 ## 14. Built-in e-signature
 
@@ -611,9 +632,22 @@ Every verification step is a `legal_events` row.
 - **Storage.** Original and final PDFs in `Ket.Storage.Encrypted` under `<org>/<prj>/legal/<lgd>/<ldv>/`; their `sha256` on the version and the envelope.
 - **Verification page.** `GET /p/v1/legal/verify` (public, no JS needed): upload a PDF (≤ 25 MiB, hashed in the browser when JS is on, else on the server and discarded) or paste a hash; the answer says whether this instance issued that exact file, for which document and when, and nothing else.
 
+As built (Milestone H, #424): the `legal-pdf` pipeline is a second bundle, `priv/runtime/render/legal.js`, with its own PDF writer (`runtime/render/src/{pdf,ttf,legal}.ts`) instead of `pdf-lib` and `@pdf-lib/fontkit`: it embeds subsets of Inter Regular and Bold (OFL, Latin, Greek, Cyrillic), writes no dates or random ids, and returns the field boxes, so the same text is always the same bytes. Characters Inter lacks come from the `.ttf` files of `KET_RENDER_FONTS_DIR`; one no font has is an error that names it. No shaping for complex scripts and no right-to-left layout. Paper is the project setting `paper` (`a4` or `letter`), not the locale. PDFs are at `<org>/<prj>/legal/<lgd>/<ldv>/document.pdf`, encrypted with a key of their version (`Ket.Legal.Sealed`) rather than an env data key, because a legal document belongs to the project and must outlive its environment; #426 stores its files beside it with the same key. Uploads go through `legal_documents.create_from_pdf` (base64 in JSON, `KET_LEGAL_PDF_MAX_MB`, default 25).
+
 ### 14.6 Uploaded PDFs
 
 For agreements drafted elsewhere, `legal_documents.create_from_pdf` takes a PDF (≤ 25 MiB). The envelope editor shows it page by page (pdf.js in the dashboard **[verify the pinned pdfjs-dist version at build time]**) and the member places signature, initials, date and text fields per signer by drag and drop; the rest of the flow is the same.
+
+As built (Milestone H, #426): `Ket.Legal.{Envelopes, Signing, Completion, Trail, Seal, Authorities, SignMail, SignTokens}`, pages `KetWeb.LegalPages` with the script and style of `packages/ui/src/sign` (built into `server/priv/static/sign`, 2.4 KB gzip).
+
+- **Links.** The token is the signer id and an HMAC of it, stored as a SHA-256, so a reminder repeats the same link. The code is asked for with a button, because mail scanners open links; it works once, wrong tries are counted before they are compared, and `legal_envelopes.remind` clears a lock. Passed checks are a signed `HttpOnly` cookie of that link's path (12 hours). The checks come before the document shows, and before the page says how it ended.
+- **Members** get a mail with the dashboard address `/<org>/<project>/<env>/compliance/legal?envelope=<lge>` (#430) and sign with `legal_envelopes.countersign`, refused for everything but a session with the password entered again. `auto` signers sign last, in the completion job; when the stored signature or the permission to use it is gone, they are asked instead.
+- **Trail.** Kinds are those of §14.4 plus `notified` and `access_verified`/`access_failed`; `delivered` is only written for an e-sign vendor (§15). The chain covers a salted SHA-256 of the client facts, so it stays valid after `vault.rewrap`. The audit entry is `legal_envelopes.completed` with the hash of the file and of the last row; `legal_envelopes.verify` compares them (`audit_log`; `expired` past the 365 days the audit log keeps). Views and downloads by a signer are one row an hour per format, browser and country. A member who is disabled, left the project or the authorities is never signed for: the envelope keeps the reason in `error` and its maker, else the org's owners and admins, get a mail.
+- **PDF.** `runtime/render` reads and stamps PDFs itself (`read.ts`, `stamp.ts`, no `pdf-lib` or `@signpdf`): everything is an incremental update after the original bytes, so the original stays inside the signed file byte for byte. Encrypted, XFA and cut-off files are refused when the envelope is made. The fonts are subsets of Dancing Script and Caveat (OFL) and Homemade Apple (Apache-2.0), renamed Ket Hand Flow, Note and Ink.
+- **Seal.** CMS (RFC 5652) with `signingCertificateV2`, RSA or ECDSA with SHA-256, checked against ETSI EN 319 142-1 and with OpenSSL. The certificate is made (RSA 3072, self-signed) or comes from a P12 (`Ket.Legal.P12`). No timestamp authority, so B-B and not B-T. A seal key needs a keyring or KMS.
+- **Languages**: `server/priv/legal/signing/{en,de,fr,es}.json`; the consent text can be replaced per locale. No counsel reviewed them.
+- **Drawn signatures** follow the smoothing through midpoints of `signature_pad`; typed is preselected because it works without JavaScript and with a keyboard. The minimum length is 100 units of an area 600 wide.
+- **Mail** goes through the environment's default email connection, else `KET_SMTP_URL`. The signed PDF is attached up to `attach_max_mb` (a script provider gets a link).
 
 ## 15. E-sign integration kinds (capability `esign`, on #230)
 
@@ -621,12 +655,26 @@ For agreements drafted elsewhere, `legal_documents.create_from_pdf` takes a PDF 
 
 | Kind | Auth | Create / complete | Webhooks |
 |---|---|---|---|
-| `docusign` | OAuth JWT grant (integration key, user id, RSA key in the vault; `account-d.docusign.com` for demo), base URI from `/oauth/userinfo` | `POST {base}/restapi/v2.1/accounts/{accountId}/envelopes` (documents base64, `signers` with `signHereTabs`/`dateSignedTabs` by `anchorString` or coordinates; embedded signing through `clientUserId` and `POST …/envelopes/{id}/views/recipient`); `GET …/envelopes/{id}/documents/combined` and `…/documents/certificate` | Connect with HMAC: `X-DocuSign-Signature-1` = base64 HMAC-SHA256 of the body (new Verify scheme `docusign`) **[verify]** |
-| `dropbox_sign` | API key as Basic user | `POST https://api.hellosign.com/v3/signature_request/send` (multipart `files[]`, `signers[n][email_address]`, `use_text_tags=1` with Ket-rendered text tags, or `form_fields_per_document`); embedded via `create_embedded` and `GET /v3/embedded/sign_url/{signature_id}` (needs an API app `client_id`); `GET /v3/signature_request/files/{id}?file_type=pdf` | callback `json` form field; `event.event_hash` = hex HMAC-SHA256(api key, `event_time` + `event_type`); the reply body must be `Hello API Event Received` (scheme `dropbox_sign`) **[verify]** |
-| `documenso` | API key in `Authorization`; base URL (cloud or self-hosted) | API v2 envelope create with the PDF, recipients and fields by page coordinates, then distribute; v1 fallback (`POST /api/v1/documents` → presigned `uploadUrl`, `POST /api/v1/documents/{id}/fields`, `…/send`) when the instance is older **[verify the v2 endpoint names and the version detection]** | `X-Documenso-Secret` header equals the configured secret (scheme `shared_secret`, constant-time) on `DOCUMENT_COMPLETED`, `DOCUMENT_SIGNED`, `DOCUMENT_REJECTED` **[verify event names]** |
-| `opensign` | `x-api-token`; base URL (cloud or self-hosted) | `POST {base}/api/v1/createdocument` (base64 PDF, signers with widgets by page and box), `GET …/documents/{id}` for status and the signed file **[verify paths and field shapes]** | webhook subscription per account; payload verified by a shared secret in the URL path when the product offers no signature **[verify]** |
+| `docusign` | OAuth JWT grant (integration key, user id, RSA key in the vault; `account-d.docusign.com` for demo), base URI from `/oauth/userinfo` | `POST {base}/restapi/v2.1/accounts/{accountId}/envelopes` (documents base64, `signers` with `signHereTabs`/`dateSignedTabs` by `anchorString` or coordinates; embedded signing through `clientUserId` and `POST …/envelopes/{id}/views/recipient`); `GET …/envelopes/{id}/documents/combined` and `…/documents/certificate` | Connect with HMAC: `X-DocuSign-Signature-1` = base64 HMAC-SHA256 of the body (new Verify scheme `docusign`) |
+| `dropbox_sign` | API key as Basic user | `POST https://api.hellosign.com/v3/signature_request/send` (multipart `files[]`, `signers[n][email_address]`, `use_text_tags=1` with Ket-rendered text tags, or `form_fields_per_document`); embedded via `create_embedded` and `GET /v3/embedded/sign_url/{signature_id}` (needs an API app `client_id`); `GET /v3/signature_request/files/{id}?file_type=pdf` | callback `json` form field; `event.event_hash` = hex HMAC-SHA256(api key, `event_time` + `event_type`); the reply body must be `Hello API Event Received` (scheme `dropbox_sign`) |
+| `documenso` | API key in `Authorization`; base URL (cloud or self-hosted) | API v2 envelope create with the PDF, recipients and fields by page coordinates, then distribute; v1 fallback (`POST /api/v1/documents` → presigned `uploadUrl`, `POST /api/v1/documents/{id}/fields`, `…/send`) when the instance is older (as built: `/api/v2/envelope/create` and `/distribute`; 404 there means v1) | `X-Documenso-Secret` header equals the configured secret (scheme `documenso`, constant-time) on `DOCUMENT_OPENED`, `DOCUMENT_SIGNED`, `DOCUMENT_COMPLETED`, `DOCUMENT_REJECTED`, `DOCUMENT_CANCELLED` |
+| `opensign` | `x-api-token`; base URL (cloud or self-hosted) | `POST {base}/createdocument` (base64 PDF, signers with widgets by page and box), `GET …/document/{id}` for status and the signed file; `base` has the version (`/api/v1.2`) | one webhook per account, signed: `x-webhook-signature` = hex HMAC-SHA256 of the body with the webhook security key (scheme `opensign`) |
 
 Install settings: default kind per project (`legal_settings.esign_provider`: `ket` or an install), whether the request page uses it (§16.3), branding (where the vendor API allows). Health: `test/2` lists the account; webhook failures show as `degraded`.
+
+As built (Milestone H, #427): `Ket.Integrations.ESign` with `Ket.Integrations.Kinds.ESign.{DocuSign, DropboxSign, Documenso, OpenSign}`, `Ket.Legal.Provider` with its job `Ket.Legal.Jobs.Provider`, `Ket.Test.FakeESign`; migrations `20270201320001` (Verify schemes) and `…002` (`legal_settings.esign_provider`, `legal_envelopes.embedded` and `return_url`, `legal_signers.external_id`).
+
+- **`[verify]` items.** All four webhook schemes, Documenso's v2 names and OpenSign's paths were read in the vendors' own specifications and documentation, not tried with an account (§1: fakes only). DocuSign numbers its signature headers, one per active key, so any of them counts. Dropbox Sign's `Content-Sha256` header is not needed: `event_hash` proves the sender and the content is not used. OpenSign does sign its callbacks, so no secret goes in the URL; it signs `JSON.stringify` of the payload, so a re-serialized body is tried too.
+- **Coordinates, not anchors or text tags.** Both would have to be printed in the PDF, which would then not be the file whose hash is on record. DocuSign gets the box moved by its documented (+1, −7); Dropbox Sign counts positions in 72 per inch on a page scaled to 612 wide and sizes in 80 per inch; Documenso wants percentages; OpenSign points.
+- **Contract.** More than the sketch above: `account/2`, `rules/1` (what a vendor takes, checked before anything is stored), `remind/4`, `signing_url/4`, `event/3`. Embedded links expire within minutes, so they are not part of the create: `legal_envelopes.signing_url` makes them.
+- **Calls are jobs.** None runs in a transaction. The envelope is claimed before the create, and a create that may have reached the vendor is never repeated: the envelope is `failed` and says to look there first. 429 and refused connections are tried again.
+- **Callbacks are only a reason to look.** Each one leads to a read of the vendor's state, so a forged or old payload changes nothing; an hourly read makes up for lost ones. States only move forward. The trail has `delivered` when the vendor took the document, and `notified`, `opened`, `signed` and `declined` of what it reported.
+- **Expiry and reminders are Ket's**, because not every vendor or plan has them. An overdue envelope is read once more before it expires; a vendor that does not answer gets a week. DocuSign, Documenso v2 and OpenSign get the date too; Dropbox Sign does not, its `expires_at` depends on the plan.
+- **Limits of the vendors.** Members sign by email there and `auto` is refused. Documenso has no access codes. OpenSign tells signers apart by email and does not say who declined. Dropbox Sign and Documenso v1 have the certificate inside the PDF. The reason of a void stays in Ket: signers would read it.
+- **Self-hosted vendors.** The host of an install's `api_url` may be private (01 §13); a file or upload address from a vendor's answer may be private only on that host.
+- **Failed envelopes** are withdrawn at a vendor that has them (Dropbox Sign's `has_error` leaves the request open), and their access codes are forgotten.
+- **Endpoint secrets.** DocuSign, Dropbox Sign and OpenSign sign with a value of their own, so the inbound endpoint takes it from the install's credential (`meta.inbound.secret_key`) and follows its changes; Documenso gets Ket's.
+- **Open.** The picker of the envelope editor and the setting are #430, the request page (§16.3) is #428. Branding is DocuSign's `brand_id` and Dropbox Sign's app; the other two have none in their API.
 
 ## 16. Public request page
 
@@ -642,6 +690,19 @@ Install settings: default kind per project (`legal_settings.esign_provider`: `ke
 
 `legal_requests` (`lrq_`): page, document type, requester fields (encrypted), status (`unverified`, `verified`, `needs_review`, `approved`, `signing`, `signed`, `rejected`, `expired`, `spam`), party (created or matched by registration number or domain), document and envelope ids, client facts (IP hash, country), reason. `auto` approval issues the document at once and sends it for signature; `review` waits for a member (`legal_requests.approve` / `reject` with a reason shown to the requester). With auto-countersign the signing authority's stored signature is applied after the requester signs and the trail records `countersigned_auto` with the member and the setting that allowed it. Webhook events `legal_request.received`, `legal_request.needs_review`, `legal_document.signed`; notification routes as in 14 §21.
 
+As built (Milestone H, #428): `Ket.Legal.RequestPages` (drafts, publishing), `RequestForm` (the parts, their checks, the questions of a document), `RequestCopy` (texts), `RequestFlow` (the life of a request), `RequestHtml` and `KetWeb.LegalRequests`; migration `20270201330001` adds `legal_request_pages` and the columns of documents to `legal_requests`. Decisions the plan left open or changed:
+
+- The paths are `…/request/<slug>` (the form), `/p/v1/legal/request/<token>` (the page after sending and the mailed link) and `/p/v1/legal/status/<token>` (`/edit`, `/preview.pdf`). Tokens are the HMAC links of #425, nothing is stored for them, and the three kinds do not stand in for each other: the page after sending holds none that proves the mailbox. A `GET` never confirms.
+- Company, signatory and `public` variables are one page with sections, then the check page: a form of ten fields does not need a step for each group, and GOV.UK's check-answers pattern is the filled document itself.
+- Sub-processor subscriptions and objections stay the pages of #425.
+- The domain match compares what was typed on the form; `allowed_domains` and groups are applied after the mailbox is proven and answer with `needs_review` (`domain`), so the page does not tell who is a customer. Free mail domains never match.
+- A party is matched by registration number or name together with the email domain. The number alone gives `needs_review` (`party`). The document prints what was typed; a stored party is neither shown nor changed.
+- `reason` says why a request waits (`approval`, `domain`, `party`, `failed` with `error`, `voided`) or ended (`member`, `declined`, `honeypot`, `too_fast`, `address_limit`). Spam is stored and answered like any other request.
+- `legal_requests.approve` runs the same checks as publishing and issues in a job; an interrupted issue is continued by the hourly sweep. A voided envelope brings the request back, and approving sends the same document again.
+- `signing.provider` is `ket` or `default` (the project's e-signature, #427). The built-in signature page asks for its own code, also after a request verified by code: its evidence is its own.
+- The signed PDF is behind the signature page, which has its own check; the status page links there. Signed at a service (#427) there is no such page: the status page names the service that mails the link and serves the file itself (`/signed.pdf`).
+- An envelope that ends as `failed` brings the request back as `needs_review` (`failed`, with its `error`) and tells the members of the page's `notify`.
+
 ## 17. Agent legal helper
 
 Agent tools in a new `legal` toolset (07 §3, available in the dashboard agent and over MCP), each answer labelled "not legal advice":
@@ -654,6 +715,16 @@ Agent tools in a new `legal` toolset (07 §3, available in the dashboard agent a
 - **Summarize** a sub-processor change for the notice email.
 
 Rules: the agent never sends envelopes, signs, approves requests or publishes; those Ops are `confirm: :always` for `:agent`/`:mcp` actors and signing Ops are not exposed to them at all. It reads signer personal data only with an explicit `pii:read` scope on the run (06 §7 agent rules).
+
+As built (Milestone H, #429):
+
+- One Op, `legal_assist.run` (`Ket.Agent.LegalAssist`), with `task` `draft`, `explain`, `review`, `check`, `fill`, `summarize`, in the toolset `legal` for the agent, MCP and REST; not a core tool, so a run finds it with `ops_search`. Every answer has `disclaimer`. One model call in the environment of the document, a second one when the answer does not check out.
+- **Checks of the answer.** Drafts pass `Ket.Legal.Render.check/3`; a change to a template comes as find-and-replace edits, so untouched clauses stay byte for byte. Quotes are looked up in the text they name (`verified`), because a review with an invented quote is worse than none. `fill` values pass `vars_schema`; `summarize` must name every changed entry within the 500 characters of the notice's note.
+- **`check` compares first without a model** (`Ket.Legal.Consistency`): recipients not named or gone, retention, transfers without a safeguard, missing locations and legal bases. The model only adds statements that contradict the facts, and its failure leaves the first part.
+- **Redlines.** `Ket.Legal.Docx` reads DOCX with tracked insertions, deletions, moves, comments, footnotes and endnotes marked in the text; what the file has that is not read (headers, footers, automatic numbers, embedded files) is in `warnings`. It inflates at most `KET_LEGAL_ASSIST_DOCX_MAX_MB`, whatever the zip directory claims. PDFs go through the engine of the `file-parser` plugin (`FileParser.extract/3`) without its cache: a counterparty's contract is not kept. A file over a limit (`KET_LEGAL_ASSIST_MAX_PAGES`, `KET_LEGAL_ASSIST_MAX_KB`) is refused, never cut. An agent run has no file upload, so a member pastes the text there; REST and MCP take the file.
+- **`save`** runs `legal_templates.create`/`.update` or `legal_documents.update` as the caller, not when the draft or the values changed since the model was asked. `fill` changes a value only when the request names the variable. For the agent it is a card in propose and auto, refused in ask and dry run; for MCP `confirmation_required`. `legal_templates` has `draft_note`: the change summary becomes the note of the version the draft is published as.
+- **Personal data** is hidden from the model unless `include_personal` is set and the caller holds `pii:read`; the dashboard agent never does (07 §5.14).
+- The refusals are the gate of 07 §4.7: publishing, voiding, announcing, approving and rejecting answer `confirmation_required`. A test over the registry holds the same for the send and signing Ops of #426 and #428.
 
 ## 18. Ops (legal)
 
@@ -679,6 +750,16 @@ Rules: the agent never sends envelopes, signs, approves requests or publishes; t
 
 The public signing, request and policy endpoints are not member Ops; they are rate-limited public routes on the `KetWeb.Public` family (14 §16.1). Scripts: `utils.legal.documents(…)`, `.issue(…)` and `.status(…)` with capability `legal: "read" | "write"` (no send, void or sign from scripts; sending stays a member action unless a member pre-approves a template for scripted sending with `legal_templates.update` `script_send: true`, which allows `utils.legal.send(…)` for that template).
 
+As built (Milestone H, #424): `legal_templates.*`, `legal_parties.*`, `legal_documents.*` without publish, unpublish, void and public_url (#425, #426), `legal_documents.diff` in addition, `legal_facts.*`, and `legal_settings.get`/`.update` for the company facts, locale and paper. Documents are addressed by id or number, templates by id or key. `legal_parties.delete` and `legal_templates.delete` need `legal:delete` (org owner and admin). Without `pii:read`, people read as `•••` in the text and the PDF is refused; `legal_documents.download` is audited, and so is each use of its link. `utils.legal.issue` renders at once and returns the document with its `sha256`; `utils.legal.send` and `script_send` come with #426.
+
+As built (Milestone H, #425): `legal_documents.publish`, `.unpublish`, `.void`, `.public_url`, `subprocessors.list`, `.update_entry`, `.publish_notice` (with `dry_run`), `subprocessor_subscribers.list`, `.remove`, `ropa.get`, `.export`, `.update_manual` and `legal_requests.list`, `.get`, `.approve`, `.reject`. `reprompt` and `set_banner_link` of a publish change the consent banner, so they also need `compliance:admin`. `legal_documents.get` returns `facts_changes`, and the list marks `facts_changed`. Webhooks: `legal_document.published`, `legal_document.facts_changed`, `legal_request.received`, `subprocessors.changed`.
+
+As built (Milestone H, #426): the `legal_envelopes.*` Ops above plus `.download` (audited, a step of the trail) and `.request` (`legal:write`, REST and scripts: create and send in one, only for templates with `script_send`; `utils.legal.send`). `legal_settings.set_signature` and `.set_seal` are REST only and need the password again; `.delete_signature` and `.delete_seal` in addition. `script_send` is set by a member with `legal:admin`, on any template. A model cannot pass a signer's `access_code`. `legal.verify_hash` is `GET /api/v1/legal/verify/:sha256`. Webhook events `legal_document.signed`, `.declined`, `.signature_expired`. Publishing and `legal_documents.void` are #425; the dashboard is #430.
+
+As built (Milestone H, #427): `legal_envelopes.signing_url` (`legal:write`, REST only, audited) for embedded signing at a vendor; `provider`, `embedded` and `return_url` in `.create`, `.update` and `.request`; `file: certificate` in `.download`; `esign_provider` in `legal_settings.update`.
+
+As built (Milestone H, #428): `legal_request_pages.*` and `legal_requests.mark_spam`, `.resend_verification`; publishing, approving and rejecting are always confirmed for agents. `legal_requests.approve` takes the message of the signing email in `answer`, `.reject` needs a reason there for documents. `legal_request_pages.preview` lists what stops publishing. Webhook event `legal_request.needs_review`; `legal_request.received` of a document is sent once the address is proven. The dashboard builder and inbox are #430.
+
 # Part D — Annotations (H, feature 12)
 
 ## 19. Model
@@ -697,6 +778,7 @@ The public signing, request and policy endpoints are not member Ops; they are ra
 | `broadcast` | broadcast runs (§6.3) | range from the first to the last send of the run |
 | `script_deploy` | script deploys, rollbacks, canary steps (03) | moment |
 | `ai_routing` | AI routing and alias changes (04) | moment; off by default |
+| `infra` | infrastructure changes in Cloudflare audit logs: WAF rules, DNS records, cache purges (28 §11.1) | moment |
 
 - **Per-kind toggles.** `annotations.settings` per project with env overrides: each kind on or off (default on except `ai_routing`), the envs it applies to (default: production-kind envs for `deploy`, `flag`, `script_deploy`; all for the rest). Turning a kind off hides its rows (they stay and come back when it is turned on). Members can additionally hide single automatic annotations.
 - **Retention.** Manual and API annotations are kept until deleted; automatic ones for 2 years (setting), then pruned.
@@ -719,7 +801,7 @@ As built (Milestone H, #431): `Ket.Annotations` (tables `annotations` and `annot
 - **SDKs and CLI.** `annotations.create` / `list` in `@ket/js` (`ket.annotations`), Go (`client.Annotations`), Elixir (`KetSdk.Annotations`) and the JVM server SDK (`ket.annotations`); `ket annotate` (`--env all` for every env, `--link` for the url, `--tag` repeated) and `ket annotations list`. The CI recipes are left for the docs row.
 - **Scripts.** The capability `annotations` (`"read"` lists, `"write"` also creates, updates and deletes) maps to the bridge ops `annotations.*`, which run with the insights permissions of their Ops.
 - **`include: ["annotations"]`** returns the visible annotations overlapping the result's range (the date range, or a dashboard's `range` / `date_from` / `date_to`, a day wider on each side; at most 200, oldest first): project-wide ones, the dashboard's and its tiles' insights' on `dashboards.get` (which also takes `env_id`, `from` and `to`), the insight's on `insights.run`.
-- **Left for #432 and §21:** the UI (§22) and the Grafana sync, whose state goes in the `grafana` column.
+- The UI (§22) and the Grafana sync (§21, state in the `grafana` column) came with #432.
 
 ## 21. Two-way Grafana sync (extends #239, 12 §7.4)
 
@@ -729,6 +811,15 @@ As built (Milestone H, #431): `Ket.Annotations` (tables `annotations` and `annot
 - **Loops.** Rows pushed by Ket carry `ket:id:<ann_id>`; the poller treats them as Ket's own and applies only edits made in Grafana after Ket's last push (text, time, tags). A Grafana-origin annotation edited in Ket is pushed back to its Grafana id. Deletes follow the side that owns the row (Ket-origin rows deleted in Grafana are hidden in Ket, not deleted, and the member sees "deleted in Grafana").
 - **Data source.** The Ket Grafana data source plugin (#240) gains annotation queries (Grafana's annotation editor can show Ket annotations without the sync).
 
+As built (Milestone H, #432): `Ket.Integrations.Annotations` (push), `Ket.Integrations.AnnotationPull` (pull) and the HTTP calls in `Ket.Integrations.Kinds.Grafana`. Decisions the plan left open or changed:
+
+- **Settings.** `annotations` (`push` default, `pull`, `both`), `annotation_kinds` (default every kind but `ai_routing`), `annotation_tags`, `dashboard_uid`, `tags`, `poll_interval_s` (15..86400, default 60) and `annotation_window_days` (1..90, default 7). The `events` setting of #239 is gone, and so is its bus mapping: deploys, releases, flags, incidents and script deploys are the automatic rows of `Ket.Annotations.Auto`. Only incidents of organization and instance alert rules, which have no project, are still posted one by one.
+- **Push.** Every write of a row emits `[:ket, :annotations, :changed]`; one `Jobs.Annotate` job per install and row reads the row as it is then and makes Grafana match, so retries and out-of-order jobs are harmless. A claim in the row's state keeps two jobs apart, and a create first searches Grafana for the `ket:id:` tag, so a lost answer never duplicates. `PATCH` carries only the changed fields. Only project-scoped rows are pushed; hidden rows and rows of a deselected kind are deleted in Grafana. A row's job never gives up: after 8 attempts it tries hourly, also for a disabled install that has the row, since the job of a deleted row is the only place left with its Grafana id. Every run, the live poll included, also queues the rows whose content or visibility differs from what Grafana has, and up to 1000 it never had; a run a member starts runs all waiting jobs at once.
+- **Pull.** Answers carry `updated` (checked in Grafana v12.1.1's source) and there is no webhook. The merge is three-way per field (`text`, `at`, `tags`) against `seen`, the content both sides agreed on last: a field changed on one side is taken, changed on both the later edit wins. Reading has no paging, so a full answer (1000) is split into two windows. A row missing from the answer is asked for by id (at most 50 per run) before it counts as deleted, so a changed filter, dashboard or window deletes nothing. When several are gone and nothing else of that dashboard (or of the organization) can be read, the poll changes nothing and fails with the permission to check, because Grafana may answer 404 for what a token may no longer read **[verify]**; a run a member starts applies it.
+- **Deletes.** Ket's row deleted in Grafana: hidden with `hidden_by` `grafana`, state `deleted`; unhiding creates it again. Grafana's row deleted in Grafana: deleted. Grafana's row hidden in Ket: stays in Grafana.
+- **Scope.** An env install writes what it pulls into its env, a project install into the project (`env_id` null); an organization install only pushes and says so when asked to pull. A wider range is `integrations.backfill`.
+- The data source plugin's annotation query came with #240 (`packages/grafana-datasource/pkg/plugin/annotations.go`).
+
 ## 22. Annotations in the UI
 
 - **Charts.** Every time-series chart (`ChartFrame`/`TimeSeries`, insights, dashboard tiles, the AI, crash and web analytics pages that draw time series) draws moments as hairline vertical markers and ranges as a faint band in the annotation's color, with a 16 px lane under the x-axis holding kind icons; several in one pixel column cluster into a count badge. Hover shows a card (text, kind, author or source, time, links to the entity, "Open in Grafana" for synced ones); click pins it.
@@ -736,6 +827,14 @@ As built (Milestone H, #431): `Ket.Annotations` (tables `annotations` and `annot
 - **Toggles.** A dashboard and insight toolbar toggle "Annotations" with a kind filter (stored in the URL), and per-kind settings under project settings → Annotations (§19) with env overrides.
 - **List.** `/annotations`: a `DataGrid` of annotations (time, kind, text, scope, env, source, author) with the usual filters and bulk hide/delete; rows open the chart range they mark.
 - Reduced motion: none of this animates beyond the shared popover motion.
+
+As built (Milestone H, #432): `apps/web/src/lib/annotations.ts` (placing, clustering, URL state) and `apps/web/src/components/annotations/` (provider, chart layer, card, form, toggle). Decisions the plan left open or changed:
+
+- **Layer.** `TimeSeries` calls one hook, `useAnnotationLayer`, so every time-series chart has it, without a prop, inside the environment routes' `AnnotationsProvider`; `AnnotationScope` names the dashboard or insight. Lines and bands lie over the plot. A chart reads the newest 1000 annotations of the kinds shown and says so when there are more. The lane is 20 px, its height is reserved while annotations load and when they are off, so nothing shifts. Charts under 120 px draw lines and bands only. Icons closer than 24 px become a count whose card lists all of them. Share and embed pages have no provider and draw none, nor do server-rendered exports (Later, #622).
+- **Creating.** "Add annotation here" in the chart's context menu and point menu (`A`), "Add annotation…" in the toolbar button's menu and the tile menu, a click or a drag on the lane, Shift and drag on the plot. Times snap to the chart's buckets, with Alt they are exact.
+- **Toggle.** `?annotations=off` or a comma list of kinds; absent is all. On insights, dashboards and the metric editor.
+- **List.** `/annotations` in Product analytics. A row opens its insight, its dashboard, or page views around its time. Bulk hide, show and delete are one Op call per row, five at a time; the selection bar covers the filters, so the table does not move.
+- **Settings.** `/settings/annotations`; the Grafana install's page has an Annotations section (direction, kinds, tags, interval, last pull), its fields are in the integration's form.
 
 # Part E — Common
 
@@ -831,6 +930,8 @@ ORDER BY (env_id, source_id, date, campaign_id, ad_group_id, ad_id);
 
 Objects (`Ket.Storage`): list uploads and unmatched files (7 days), spend uploads (7 days), legal PDFs, signature images and uploaded PDFs (encrypted, kept with the document).
 
+As built (Milestone H, #424): plus `legal_template_versions` (§12); all legal tables are in the backup registry.
+
 ## 24. Permissions
 
 - New permission resource **`ad_spend`** (`read`, `write`, `delete`; 01 §4.5): spend is financial data, so it has its own grant. Defaults: `analyst` read; `developer` read and write; `project_admin`, org `admin` and `owner` all.
@@ -847,6 +948,14 @@ Objects (`Ket.Storage`): list uploads and unmatched files (7 days), spend upload
 - **Annotations** may contain free text written by members; they are not scanned for PII (members are trusted, R-1) but `text` is included in DSR text search like other member-written notes.
 - **Public pages** (signing, requests, policies, verification) follow 14 §19–§20: rate limits, no enumeration, no identity in URLs or logs, strict CSP.
 
+As built (Milestone H, #424): DSR requests name a user, distinct or device id, never an email address, so `app:legal_parties` is not registered as a DSR store: `legal_parties.delete` erases the people of a counterparty. #426 and #428 register their stores once requests can name an email.
+
+As built (Milestone H, #425): the same holds for `app:subprocessor_subscribers` and objections in `app:legal_requests`. Unsubscribing erases the address, `subprocessor_subscribers.remove` the row, and an address nobody confirmed goes after 7 days. Both tables hold the address sealed, plus a keyed hash to find it again.
+
+As built (Milestone H, #426): `app:legal_signers` is not registered for the same reason. Signers' names, emails, signatures, IPs and user agents are sealed values of their rows; voided, declined and expired envelopes are deleted after `signing.retention_days` (365), completed ones stay with their document.
+
+As built (Milestone H, #428): the answers of a request are one sealed value; the address has a keyed hash (limits), the client address too, never the address itself. Rejected, expired and spam requests are erased by the hourly sweep `protection.retention_days` (90) after they ended, with the party they made unless it has other documents, and with their document, its versions, PDFs and envelopes unless an envelope of it was completed.
+
 ## 26. Limits (defaults; env or project settings)
 
 | Area | Limit |
@@ -855,6 +964,8 @@ Objects (`Ket.Storage`): list uploads and unmatched files (7 days), spend upload
 | Audience lists | upload ≤ 200 MiB / 2 000 000 rows, ≤ 200 lists per env, URL refresh ≥ 1 h |
 | Ad spend | ≤ 50 sources per env, upload ≤ 50 MiB, object-store file ≤ 200 MiB, `upsert` ≤ 10 000 rows per call, restatement ≤ 28 days, sync interval ≥ 1 h, `script_state` ≤ 16 KiB, ≤ 10 goals per report, ≤ 50 aliases per platform, test mapping previews 20 rows; attribution ≤ 500 touchpoints and 500 conversions per user, top 100 paths |
 | Legal | template ≤ 256 KiB Markdown, uploaded PDF ≤ 25 MiB, ≤ 10 signers per envelope, envelope expiry ≤ 180 days, request page 5 requests per IP per hour |
+| Signing (#426) | `legal_settings.signing`: expiry 30 days (1–180), reminders every 3 days, 3 at most, code 15 min, 5 tries, 10 codes per signer, 10 access-code tries, verified 12 h, 10 signers (≤ 50), attachment ≤ 10 MiB, retention 365 days; pages 2 requests/s per address, burst 40; 200 strokes and 8 000 points per signature |
+| Request page (#428) | `protection`: 5 requests per IP and hour, 20 a day, 200 per page and hour, 3 open per address, 3 emails per request, 5 per address and day; form valid 24 h, link 24 h, code 15 min and 5 tries, 7 days to finish, 90 days retention; ≤ 20 documents, ≤ 30 custom fields |
 | Annotations | ≤ 200 per chart range (then clustered by day), text ≤ 1 000 characters, Grafana poll ≥ 15 s |
 
 ## 27. Dashboard (08, `apps/web/DESIGN.md`)
@@ -894,6 +1005,15 @@ Objects (`Ket.Storage`): list uploads and unmatched files (7 days), spend upload
   - Request pages: a builder like the DSR form builder (14 §15): documents, fields, verification, protection, approval, signing, content, look (three-input theme), live server-rendered preview, Get code; the requests inbox.
   - Settings: company facts, signing authorities with their stored signature (drawn or typed, step-up to change), seal certificate, default e-sign provider.
   - The agent legal helper sits in the agent panel with the `legal` toolset; its drafts show the change summary and "Show changes".
+
+  As built (Milestone H, #430): one nav item, Legal (Privacy & compliance, `legal:read`), with ten tabs: the eight above plus Counterparties (`/parties`) and Requests (`/requests`, the inbox; objections to sub-processors are in it too). Components in `apps/web/src/components/legal/`, helpers in `lib/legal*.ts`, texts in `messages/legal.ts`. Decisions the plan left open or changed:
+
+  - Signature boxes are placed only on uploaded PDFs; a rendered document has them where its tags are, so its envelope shows the document itself. pdf.js is not a dependency: `@ket/pdf` (`runtime/render/src/page.ts`) reads the page sizes and cuts out one page, which Chromium's own viewer draws exactly behind the boxes; Firefox and Safari, whose viewers cannot be told where to draw, get a blank page and a link to the page with the boxes drawn in. The dashboard's CSP allows `blob:` frames for this (`frame-src 'self' blob:`). Every box also moves by keyboard and by typed position (WCAG 2.5.7).
+  - The template lint is the server's: a refused preview or save names its problems, `lib/legal.ts` finds each one's line and marks it in the editor; those of another language lead there. The "not legal advice" line stands under the editor.
+  - Text defaults come from the server: `legal_settings.*` answers `page_texts`, `legal_request_pages.preview` answers `strings`. `theme.logo_data` in `legal_settings.update` and `legal_request_pages.create`/`.update` stores a new logo as `dsr_forms.*` do.
+  - The request page builder is made of the panels, preview, texts and publish button of the data request form builder. Preview, publishing and decisions need `legal:admin`.
+  - Countersigning is a sheet of its own on the envelope page (step-up, signature, agreement), which also stands for its confirmation.
+  - The signing page is #426's, the request pages #428's. Screenshots: `apps/web/e2e/shots.legal.ts` (area `legal`); the public pages with `SIGN_SHOTS=1 pnpm --filter web e2e:sign`. Tests: `legal.test.tsx`, `legal-placer.test.tsx`; their answers start from the examples in `ket.json`.
 - **Signing page** (public, server-rendered by Phoenix like 14 §16.1, three-input theme from the project): document view, verification code, consent, typed or drawn signature (a small JS island for drawing, ≤ 12 KB gz), decline; accessible without a mouse (typed signature path), RTL-safe.
 - **Annotations**: §22, plus project settings → Annotations (kind toggles with env overrides, retention) and the Grafana install's annotation tab (direction, filters, last poll).
 - **Constraints.** No page descriptions (owner rule). Vitest with the mocked API; Playwright screenshot reviews in light and dark at 1280 and 1024 (and the signing and request pages at 390 px).
@@ -995,6 +1115,10 @@ As built (Milestone G, #422): `AdSpendRow` and `AdSpendUtils` (`upsert`, `query`
 As built (Milestone G, #423): `AdSpendGoal`, `AdSpendReportQuery`, `AdSpendReport` and `utils.adSpend.report()` (camelCase in, snake_case to the Op) are in `index.d.ts`; `diagnose` lands with #544.
 
 As built (Milestone G, #544): `AdSpendFix`, `AdSpendDiagnosis`, `utils.adSpend.diagnose(q?)` and `utils.adSpend.audit(q?)` (`dateRange`, default the last 30 days) are in `index.d.ts`. `diagnose` returns `{ready, total, readiness, sources, coverage, issues, detected, fixes, currency, analytics_error}` rather than the `{ready, of, items}` sketched above, the Op's own shape, so the agent, MCP and scripts read one result. Like #423, the 03 §7 block is not synced here: it already differs from `index.d.ts` in the journeys part, which its own row settles.
+
+As built (Milestone H, #424): `LegalDocument`, `LegalParty` and `LegalUtils` (`documents`, `issue`, `status`) and the capability `legal` are in `index.d.ts` and the 03 §7 block. `documents` returns typed rows, `issue` and `status` return the document (`id`, `number`, `status`, `version`, dates, party) with the `sha256` of its current PDF; `party` is optional because records and policies have none. `send`, `envelope` and `signedAt` land with #426.
+
+As built (Milestone H, #426): `utils.legal.send(document, { signers, order, message, locale, expiryDays, reminderDays, reminderMax })` returns the envelope, and `status()` has `envelope: { id, status, sentAt, expiresAt, signedAt, sha256 } | null`; both are in `index.d.ts` and the 03 §7 block.
 
 ## 31. Risks and open questions (defaults chosen)
 

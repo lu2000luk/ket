@@ -659,6 +659,8 @@ const edgeOf = (i: number) => ({
 
 const edgeLog = (over: Record<string, unknown> = {}) => ({
   edge_request_id: EDGE_ID,
+  edge_kind: "railway",
+  cloudflare: null,
   request_id: REQ,
   ts: ago(42_000),
   service_id: SVC,
@@ -851,8 +853,383 @@ export const edgeOps: Record<string, Fixture> = {
   },
 };
 
+// --- Cloudflare (28 §13-§14, #584) -------------------------------------------------------------------------------
+
+const RAY = "8f3a1c2d4e5f6071";
+export const RAY_BLOCKED = "8f3a1d90bb21c7e4";
+const RAY_ERROR = "8f3a1e02aa90f3d1";
+export const REQ_CF = "req_01jf8z2m4kq7w3v9b5n6t0r5gh";
+export const REQ_WORKER = "req_01jf8z2m4kq7w3v9b5n6t0r6jk";
+const REQ_THROWN = "req_01jf8z2m4kq7w3v9b5n6t0r7mn";
+export const REQ_CF_NOLOG = "req_01jf8z2m4kq7w3v9b5n6t0r8pq";
+const CF_OBSERVABILITY =
+  "https://dash.cloudflare.com/?to=/:account/workers-and-pages/observability";
+const CF_EVENTS = "https://dash.cloudflare.com/?to=/:account/example.com/security/analytics/events";
+
+const cfFacts = (over: Record<string, unknown> = {}) => ({
+  zone: "example.com",
+  parent_ray_id: null,
+  cache_status: "dynamic",
+  origin_status: 200,
+  ttfb_ms: 655,
+  tls_protocol: "TLSv1.3",
+  security_action: null,
+  security_source: null,
+  security_rule: null,
+  security_rule_id: null,
+  worker_script: null,
+  worker_status: null,
+  worker_subrequest: false,
+  worker_cpu_ms: null,
+  worker_wall_ms: null,
+  ...over,
+});
+
+const cfLog = (over: Record<string, unknown> = {}) =>
+  edgeLog({
+    edge_request_id: RAY,
+    edge_kind: "cloudflare",
+    cloudflare: cfFacts(),
+    request_id: REQ_CF,
+    ts: new Date(NOW - 42_000 - 31).toISOString(),
+    service_id: null,
+    deployment_id: null,
+    replica_id: null,
+    host: "ket.example.com",
+    edge_region: "FRA",
+    upstream_address: "203.0.113.7",
+    upstream_proto: null,
+    downstream_proto: "HTTP/2",
+    total_ms: 4_262,
+    upstream_ms: 4_198,
+    ...over,
+  });
+
+const cfEdge = (log: Record<string, unknown> | null, over: Record<string, unknown> = {}) => ({
+  source: "cloudflare",
+  available: !!log,
+  http_log: log,
+  spans_imported: 0,
+  fetched_at: null,
+  console_url: CF_EVENTS,
+  security: [],
+  worker: null,
+  ...over,
+});
+
+const cfTrace = (request_id: string, over: Record<string, unknown> = {}) => ({
+  ...summary(),
+  request_id,
+  edge_kind: "cloudflare",
+  edge_request_id: `${RAY}-FRA`,
+  edge_region: "FRA",
+  edge_queue_us: 0,
+  replica_id: null,
+  replica_region: null,
+  deployment_id: null,
+  ...over,
+});
+
+const own = { ...detail, customer_parent: null };
+const cfDetail = { ...own, trace: cfTrace(REQ_CF), edge: cfEdge(cfLog()) };
+const cfNoLogDetail = { ...own, trace: cfTrace(REQ_CF_NOLOG), edge: cfEdge(null) };
+
+const workerSpan = (
+  id: string,
+  parent: string | null,
+  name: string,
+  start: number,
+  end: number,
+  over: Record<string, unknown> = {},
+) => ({
+  span_id: `5ec7a1b2c3d4e5${id}`,
+  parent_span_id: parent && `5ec7a1b2c3d4e5${parent}`,
+  name,
+  kind: parent ? "client" : "server",
+  status: "ok",
+  status_message: null,
+  start_us: start,
+  duration_us: end - start,
+  cached: false,
+  phase: "pre_response",
+  aggregate: null,
+  events: [],
+  links: [],
+  ...over,
+  attributes: {
+    "ket.source": "cloudflare",
+    "service.name": "checkout-api",
+    "cloudflare.script_name": "checkout-api",
+    "cloudflare.ray_id": RAY,
+    "cloudflare.colo": "FRA",
+    ...((over.attributes as object) ?? {}),
+  },
+});
+
+const CF_LEAD = 24_600;
+const shifted = (parent: string) =>
+  spans.map((sp) => ({
+    ...sp,
+    parent_span_id: sp.parent_span_id ?? parent,
+    start_us: sp.start_us + CF_LEAD,
+    events: [
+      ...sp.events.map((e) => ({ ...e, offset_us: e.offset_us + CF_LEAD })),
+      ...(sp.name === "script.invoke"
+        ? [
+            {
+              name: "log",
+              offset_us: sp.start_us + CF_LEAD + 1_900,
+              attributes: {
+                "log.level": "info",
+                "log.message": "smart-router picked claude tier=pro",
+              },
+            },
+          ]
+        : []),
+    ],
+  }));
+
+// the Worker's traceparent reached Ket: its fetch span is the parent of Ket's root
+export const workerDetail = {
+  ...own,
+  trace: cfTrace(REQ_WORKER, { client_traced: true }),
+  links: [
+    ...detail.links,
+    {
+      kind: "cloudflare_ray",
+      id: "8f3a1c2b99aa0b1c",
+      parent: null,
+      href: "/requests?edge=8f3a1c2b99aa0b1c",
+    },
+  ],
+  edge: cfEdge(
+    cfLog({
+      request_id: REQ_WORKER,
+      cloudflare: cfFacts({
+        worker_script: "checkout-api",
+        worker_status: "ok",
+        worker_subrequest: true,
+      }),
+    }),
+    {
+      console_url: CF_OBSERVABILITY,
+      worker: { script: "checkout-api", outcome: "ok", cpu_ms: 7.4, wall_ms: 4_291 },
+    },
+  ),
+  spans: [
+    workerSpan("01", null, "POST /checkout", 0, 4_291_000, {
+      attributes: {
+        "cloudflare.outcome": "ok",
+        "cloudflare.cpu_time_ms": 7.4,
+        "cloudflare.wall_time_ms": 4291,
+      },
+    }),
+    workerSpan("02", "01", "kv.get session", 1_900, 9_800, {
+      attributes: { "db.system.name": "cloudflare-kv" },
+    }),
+    workerSpan("03", "01", "d1.query", 10_100, 18_700, {
+      attributes: { "db.query.text": "SELECT * FROM carts WHERE id = ?" },
+    }),
+    workerSpan("04", "01", "fetch ket.example.com", 19_000, 4_262_000, {
+      attributes: { "server.address": "ket.example.com" },
+    }),
+    ...shifted("5ec7a1b2c3d4e504"),
+  ],
+};
+
+// the Worker answered with an exception after Ket's 200
+const thrownDetail = {
+  ...workerDetail,
+  trace: cfTrace(REQ_THROWN, { client_traced: true, edge_request_id: `${RAY_ERROR}-FRA` }),
+  links: detail.links,
+  edge: cfEdge(
+    cfLog({
+      edge_request_id: RAY_ERROR,
+      request_id: REQ_THROWN,
+      status: 500,
+      cloudflare: cfFacts({ worker_script: "checkout-api", worker_status: "exception" }),
+    }),
+    {
+      console_url: CF_OBSERVABILITY,
+      worker: { script: "checkout-api", outcome: "exception", cpu_ms: 11.2, wall_ms: 4_305 },
+    },
+  ),
+  spans: workerDetail.spans.map((s, i) =>
+    i === 0 ? { ...s, status: "error", status_message: "exception" } : s,
+  ),
+};
+
+const blockedLog = cfLog({
+  edge_request_id: RAY_BLOCKED,
+  request_id: null,
+  ts: ago(6 * 60_000),
+  path: "/ai/v1/chat/completions",
+  status: 403,
+  total_ms: 3,
+  upstream_ms: 0,
+  tx_bytes: 5_210,
+  user_agent: "python-requests/2.32.3",
+  edge_only: true,
+  cloudflare: cfFacts({
+    origin_status: null,
+    ttfb_ms: 3,
+    cache_status: null,
+    security_action: "block",
+    security_source: "firewallCustom",
+    security_rule: "Block scanners on the AI proxy",
+    security_rule_id: "874a3e315c344b0281ab8f2f3a1d90bb",
+  }),
+});
+const blockedEdge = cfEdge(blockedLog, {
+  security: [
+    {
+      ts: ago(6 * 60_000),
+      action: "block",
+      source: "firewallCustom",
+      rule_id: "874a3e315c344b0281ab8f2f3a1d90bb",
+      rule: "Block scanners on the AI proxy",
+    },
+  ],
+});
+const originDownLog = cfLog({
+  edge_request_id: "8f3a1f5510cd2a77",
+  request_id: null,
+  ts: ago(11 * 60_000),
+  path: "/i/v1/batch",
+  status: 522,
+  edge_region: "SJC",
+  total_ms: 19_204,
+  upstream_ms: 0,
+  upstream_errors: "no answer from the origin (522)",
+  edge_only: true,
+  cloudflare: cfFacts({ origin_status: null, ttfb_ms: 19_203 }),
+});
+
+const CF_LOGS = [
+  blockedLog,
+  originDownLog,
+  ...EDGE_LOGS.slice(0, 2),
+  cfLog({ edge_request_id: RAY_ERROR, request_id: REQ_THROWN, status: 500, ts: ago(13 * 60_000) }),
+];
+
+const logLine = (
+  ms: number,
+  severity: string,
+  body: string,
+  attributes: Record<string, unknown> = {},
+) => ({
+  ts: new Date(NOW - 42_000 + ms).toISOString(),
+  severity_number: { info: 9, warn: 13, error: 17 }[severity] ?? 9,
+  severity,
+  body,
+  event_name: null,
+  service: "checkout-api",
+  trace_id: null,
+  span_id: null,
+  scope: "cloudflare.logpush",
+  attributes: { "cloudflare.ray_id": RAY, "cloudflare.script_name": "checkout-api", ...attributes },
+  resource: { "service.name": "checkout-api" },
+  user_id: null,
+  distinct_id: null,
+});
+const WORKER_LOGS = [
+  logLine(-24, "info", "checkout started cart=crt_9f21 items=3"),
+  logLine(-12, "warn", "session cache miss, reading D1"),
+  logLine(2, "info", "asking ket for the recommended upsell model=smart"),
+  logLine(4_240, "info", "upsell ready in 4238 ms"),
+  logLine(4_262, "error", "TypeError: Cannot read properties of undefined (reading 'price')", {
+    "exception.type": "TypeError",
+    "exception.stacktrace": "at renderUpsell (index.js:214:31)\n    at fetch (index.js:88:12)",
+  }),
+];
+
+const cfById: Record<string, unknown> = {
+  [REQ_CF]: cfDetail,
+  [REQ_WORKER]: workerDetail,
+  [REQ_THROWN]: thrownDetail,
+  [REQ_CF_NOLOG]: cfNoLogDetail,
+};
+const cloudflareLog = (i: Record<string, unknown>) => {
+  if (i.id === RAY_BLOCKED) return blockedEdge;
+  throw mockError("not_found", "no edge log");
+};
+
+export const cloudflareOps: Record<string, Fixture> = {
+  ...edgeOps,
+  "request_traces.list": {
+    requests: rows.map((r, i) => ({
+      ...r,
+      ...(i % 4 === 3
+        ? edgeOf(i)
+        : {
+            edge_kind: "cloudflare",
+            edge_request_id: `8f3a1c${(0x2d4e5f + i * 0x3a7b1).toString(16)}${String(1000 + i * 37)}-${["FRA", "MXP", "SJC"][i % 3]}`,
+            edge_region: ["FRA", "MXP", "SJC"][i % 3],
+            edge_queue_us: 0,
+          }),
+    })),
+    next: null,
+  },
+  "request_traces.get": (i: Record<string, unknown>) => {
+    const d = cfById[String(i.id)];
+    if (!d) throw mockError("not_found", "request trace not found");
+    return d;
+  },
+  "railway_edge.list": (i: Record<string, unknown>) => ({
+    logs: CF_LOGS.filter(
+      (l) => (!i.edge_only || l.edge_only) && (!i.edge_kind || l.edge_kind === i.edge_kind),
+    ).slice(0, Number(i.limit ?? 50)),
+    next: null,
+  }),
+  "cloudflare_edge.http_log": cloudflareLog,
+  "otel_logs.search": (i: Record<string, unknown>) => ({
+    logs: i.attributes ? WORKER_LOGS : [],
+    next: null,
+  }),
+};
+
 const p = "/acme/app/production";
 const area = "requests";
+const cfShots: Shot[] = [
+  { name: "cloudflare-requests", route: `${p}/requests` },
+  { name: "cloudflare-requests-only", route: `${p}/requests?edge_only=1&edge_kind=cloudflare` },
+  {
+    name: "cloudflare-request",
+    route: `${p}/requests/${REQ_CF}?view=waterfall`,
+    waitFor: "At the edge",
+  },
+  {
+    name: "cloudflare-worker",
+    route: `${p}/requests/${REQ_WORKER}?view=waterfall`,
+    waitFor: "At the edge",
+  },
+  {
+    name: "cloudflare-logs",
+    route: `${p}/requests/${REQ_WORKER}?view=logs`,
+    waitFor: "checkout started",
+  },
+  {
+    name: "cloudflare-exception",
+    route: `${p}/requests/${REQ_THROWN}?view=waterfall`,
+    waitFor: "exception",
+  },
+  {
+    name: "cloudflare-nolog",
+    route: `${p}/requests/${REQ_CF_NOLOG}`,
+    waitFor: "No HTTP request row",
+  },
+  {
+    name: "cloudflare-blocked",
+    route: `${p}/requests?edge=${RAY_BLOCKED}`,
+    waitFor: "Cloudflare stopped",
+  },
+  {
+    name: "cloudflare-ray-missing",
+    route: `${p}/requests/8f3a1c2b99aa0b1c`,
+    waitFor: "Nothing stored for this ray id",
+  },
+].map((s) => ({ area, ops: cloudflareOps, ...s }));
+
 export const REQUEST_SHOTS: Shot[] = [
   { area, name: "requests", route: `${p}/requests`, ops: requestOps },
   {
@@ -951,6 +1328,7 @@ export const REQUEST_SHOTS: Shot[] = [
     ops: edgeOps,
     waitFor: "At the edge",
   },
+  ...cfShots,
   { area, name: "admin-requests", route: "/admin/requests", ops: requestOps },
   {
     area,

@@ -24,8 +24,11 @@ refuses every OTLP request (403). accept_publishable_keys: false limits traces a
 max_items per request (1..50000), max_attributes per item (1..1024), max_attribute_value_bytes (64..65536),
 max_log_body_bytes (256..1048576), max_span_events and max_span_links (0..1024), max_series_per_metric
 (1..1000000; new series past it are rejected with the ingestion warning otel_series_limit),
-federation_cache_s (0..600 seconds a federated obs.query answer is cached; 0 off). Applies within seconds on
-every edge node; stored telemetry is not rewritten.
+federation_cache_s (0..600 seconds a federated obs.query answer is cached; 0 off), max_forward_rules per
+destination (1..200), max_forward_destinations (1..100). store: forward_only keeps no received telemetry in Ket
+and only sends it on; it needs an enabled forward rule whose destination is on (forward_rules.create);
+`warnings` names the signals no rule takes. Traces, logs, metric charts and alerts on received telemetry then
+have no new data. Applies within seconds on every edge node; stored telemetry is not rewritten.
 
 ## Parameters
 
@@ -37,11 +40,14 @@ every edge node; stored telemetry is not rewritten.
 | `federation_cache_s` | body | integer |  | default 30 |
 | `max_attribute_value_bytes` | body | integer |  | default 4096 |
 | `max_attributes` | body | integer |  | default 128 |
+| `max_forward_destinations` | body | integer |  | default 20 |
+| `max_forward_rules` | body | integer |  | default 32 |
 | `max_items` | body | integer |  | default 10000 |
 | `max_log_body_bytes` | body | integer |  | default 65536 |
 | `max_series_per_metric` | body | integer |  | default 10000 |
 | `max_span_events` | body | integer |  | default 128 |
 | `max_span_links` | body | integer |  | default 128 |
+| `store` | body | "all" \| "forward_only" |  | forward_only: keep nothing, only forward (needs a forward rule) |
 
 ## Example
 
@@ -63,13 +69,18 @@ Response `200`:
   "endpoint": "/otlp",
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
   "federation_cache_s": 30,
+  "lost_signals": [],
   "max_attribute_value_bytes": 4096,
   "max_attributes": 128,
+  "max_forward_destinations": 20,
+  "max_forward_rules": 32,
   "max_items": 10000,
   "max_log_body_bytes": 65536,
   "max_series_per_metric": 50000,
   "max_span_events": 128,
-  "max_span_links": 128
+  "max_span_links": 128,
+  "store": "all",
+  "warnings": []
 }
 ```
 

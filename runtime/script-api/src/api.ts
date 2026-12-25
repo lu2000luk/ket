@@ -948,6 +948,214 @@ const metrics = {
   },
 };
 
+// ───────── utils.obs (21 §4.4, §5.3) ─────────
+
+type ObsRange = { start?: number; end?: number; stepMs?: number; limit?: number };
+const seconds = (ms: number | undefined) => (ms === undefined ? undefined : ms / 1000);
+
+/** Bridge ops obs.query / obs.sources / obs.promql / obs.logql / obs.traceql (capability obs: "read"). */
+const obs = {
+  query: (q: {
+    shape: string;
+    query: Obj;
+    sources?: "all" | readonly string[];
+    timeoutMs?: number;
+  }) => {
+    // a slow source is left out of the answer (partial) instead of taking the hook's deadline with it
+    const left = cur().deadline - Date.now();
+    const wait = Math.min(q.timeoutMs ?? 10_000, left);
+    return cur().call("obs.query", {
+      shape: q.shape,
+      query: q.query,
+      sources: q.sources === "all" ? undefined : q.sources,
+      timeout_ms: Math.round(Math.min(60_000, Math.max(100, wait))),
+    });
+  },
+  sources: async () => (await cur().call<{ sources: Json[] }>("obs.sources", {})).sources,
+  promql: (query: string, o: ObsRange = {}) =>
+    cur().call(
+      "obs.promql",
+      o.start === undefined
+        ? { kind: "query", query, time: iso(o.end) }
+        : {
+            kind: "query_range",
+            query,
+            start: iso(o.start),
+            end: iso(o.end),
+            step_s: seconds(o.stepMs),
+          },
+    ),
+  logql: (query: string, o: ObsRange = {}) =>
+    cur().call("obs.logql", {
+      kind: "query_range",
+      query,
+      start: iso(o.start),
+      end: iso(o.end),
+      limit: o.limit,
+      step_s: seconds(o.stepMs),
+    }),
+  // a stepMs asks for a metrics query (rate(), count_over_time(), …), as Tempo's own two endpoints
+  traceql: (query: string, o: ObsRange = {}) =>
+    cur().call("obs.traceql", {
+      kind: o.stepMs === undefined ? "search" : "metrics",
+      query,
+      start: iso(o.start),
+      end: iso(o.end),
+      limit: o.limit,
+      step_s: seconds(o.stepMs),
+    }),
+};
+
+// ───────── utils.ket (21 §10) ─────────
+
+type PeerOpts = { timeoutMs?: number; wait?: boolean; env?: string };
+
+/** A user of the peer. Its usr_ ids are not this instance's: an appId names the same person on both. */
+function peerRef(u: unknown): unknown {
+  const o = (u ?? {}) as { id?: string; appId?: string | null; kv?: unknown };
+  if (o.appId) return { app_id: o.appId };
+  if (typeof o.kv === "object")
+    throw new KetError(
+      "invalid_input",
+      "this user has no appId, so the other Ket instance cannot know them: identify the user first",
+    );
+  return uref(u);
+}
+
+function appId(u: unknown): string {
+  const r = peerRef(u);
+  if (typeof r === "string")
+    throw new KetError("invalid_input", "expected {appId}: flags are evaluated for an app user id");
+  return (r as { app_id: string }).app_id;
+}
+
+/**
+ * The client of the `ket` integration `peer` (bridge ops ket_peers.info / .op / .sql, capability ketPeers). Its
+ * namespaces are the local ones, each method the remote Op behind it; the peer's share allows or refuses the Op.
+ */
+function connect(peer: string, base: { env?: string } = {}) {
+  const run = <T = Json>(op: string, input: Obj, o: PeerOpts & { user?: unknown } = {}) =>
+    cur().call<T>("ket_peers.op", {
+      peer,
+      op,
+      input,
+      env: o.env ?? base.env,
+      user: o.user,
+      wait: o.wait,
+      timeout_ms: o.timeoutMs,
+    });
+  const user = (o: { user?: unknown }) => ({ user: o.user ? peerRef(o.user) : undefined });
+  return {
+    name: peer,
+    info: () => cur().call("ket_peers.info", { peer }),
+    op: (name: string, input: Obj = {}, o: PeerOpts = {}) => run(name, input, o),
+    sql: (query: string, params: Obj = {}, o: PeerOpts & { dialect?: string } = {}) =>
+      cur().call("ket_peers.sql", {
+        peer,
+        query,
+        params,
+        env: o.env ?? base.env,
+        dialect: o.dialect,
+        timeout_ms: o.timeoutMs,
+      }),
+    events: {
+      async trigger(name: string, from: Obj = {}) {
+        const isCtx = typeof from.toJSON === "function";
+        const o = isCtx ? { user: from.user } : from;
+        const uuid = crypto.randomUUID();
+        const ts = (o.ts as number) ?? Date.now();
+        const ref = o.user ? peerRef(o.user) : undefined;
+        if (typeof ref === "string")
+          throw new KetError("invalid_input", "expected a user with an appId");
+        const r = await run<{ rejected?: { code?: string; message?: string }[] }>(
+          "events.capture",
+          {
+            events: [
+              {
+                event: name,
+                uuid,
+                ts,
+                properties: o.props,
+                ...(ref ? { app_user_id: (ref as Obj).app_id } : { anonymous_id: `ket:${uuid}` }),
+              },
+            ],
+            trust_timestamps: true,
+          },
+        );
+        const no = r.rejected?.[0];
+        if (no)
+          throw new KetError(
+            "invalid_input",
+            `${peer} refused the event ${name}: ${no.message ?? no.code ?? "rejected"}`,
+            no as Obj,
+          );
+        return { id: `evt_${uuid.replaceAll("-", "")}` };
+      },
+    },
+    users: {
+      async get(ref: unknown) {
+        try {
+          const u = await run<Obj>("users.get", {}, { user: peerRef(ref) });
+          return {
+            id: u.user_id,
+            appId: u.app_user_id ?? null,
+            createdAt: epoch(u.first_seen),
+            lastSeenAt: epoch(u.last_seen),
+            props: u.properties ?? {},
+          };
+        } catch (e) {
+          // only the peer's "user not found": a missing peer or environment is not_found too, and no answer about the user
+          const there = e instanceof KetError ? (e.details?.remote_details as Obj) : undefined;
+          if (there?.field === "user" && (e as KetError).code === "not_found") return null;
+          throw e;
+        }
+      },
+    },
+    insights: {
+      async run(id: string, o: Obj = {}) {
+        return insightTable(
+          await run<ExportAnswer>("insights.export", {
+            insight_id: id,
+            format: "json",
+            store: false,
+            inline: true,
+            ...insightOpts(o),
+          }),
+        );
+      },
+    },
+    flags: {
+      async get(key: string, ref?: unknown) {
+        const r = await run<{ flags: Record<string, { value: Json }> }>("flags.evaluate", {
+          keys: [key],
+          context: ref ? { user: { appId: appId(ref) } } : {},
+        });
+        return r.flags[key]?.value;
+      },
+      override: (ref: unknown, key: string, variant: string | null, o: { ttlMs?: number } = {}) =>
+        run(
+          variant === null ? "flags.clear_user_override" : "flags.set_user_override",
+          variant === null ? { key } : { key, variant, ttl_ms: o.ttlMs },
+          { user: peerRef(ref) },
+        ).then(() => undefined),
+    },
+    computed: {
+      get: async (key: string, o: { user?: unknown } = {}) =>
+        (await run<{ value?: unknown }>("computed.get", { key }, user(o))).value ?? undefined,
+      set: (
+        key: string,
+        value: unknown,
+        o: { user?: unknown; ttlMs?: number; public?: boolean } = {},
+      ) =>
+        run("computed.set", { key, value, ttl_ms: o.ttlMs, public: o.public }, user(o)).then(
+          () => undefined,
+        ),
+      delete: (key: string, o: { user?: unknown } = {}) =>
+        run("computed.delete", { key }, user(o)).then(() => undefined),
+    },
+  };
+}
+
 // ───────── utils.railway (27 §18.1) ─────────
 type Layout = Readonly<Record<string, number>>;
 
@@ -974,6 +1182,148 @@ const railwayUtils = {
   },
 };
 
+// ───────── utils.cloudflare (28 §18.1) ─────────
+/** Bridge ops cloudflare.destinations / .workers / .logpush_jobs / .set_worker_export and cloudflare_edge.http_log
+ *  (capability cloudflare: "read"; setWorkerExport needs cloudflare: "admin"). */
+const cloudflareUtils = {
+  destinations: () => cur().call("cloudflare.destinations", {}),
+  workers: () => cur().call("cloudflare.workers", {}),
+  logpushJobs: () => cur().call("cloudflare.logpush_jobs", {}),
+  edgeLog: async (id: string) => {
+    try {
+      const { http_log: l } = await cur().call<{ http_log: Obj | null }>(
+        "cloudflare_edge.http_log",
+        { id },
+      );
+      const cf = (l?.cloudflare ?? {}) as Obj;
+      return (
+        l && {
+          rayId: l.edge_request_id,
+          ts: Date.parse(l.ts as string),
+          method: l.method,
+          host: l.host,
+          path: l.path,
+          status: l.status,
+          originStatus: cf.origin_status ?? null,
+          colo: l.edge_region,
+          cacheStatus: cf.cache_status ?? null,
+          securityAction: cf.security_action ?? null,
+          workerScript: cf.worker_script ?? null,
+          totalMs: l.total_ms ?? null,
+        }
+      );
+    } catch (e) {
+      if ((e as { code?: string }).code === "not_found") return null;
+      throw e;
+    }
+  },
+  setWorkerExport: (worker: string, q: { traces?: boolean; logs?: boolean } = {}) =>
+    cur().call("cloudflare.set_worker_export", { worker, traces: q.traces, logs: q.logs }),
+};
+
+// ───────── utils.legal (22 §18) ─────────
+const legalDocument = (d: Obj) => ({
+  id: d.id,
+  number: d.number,
+  type: d.type,
+  title: d.title,
+  status: d.status,
+  partyId: d.party_id ?? null,
+  partyName: d.party_name ?? null,
+  version: d.current_version,
+  effectiveAt: d.effective_at ?? null,
+  expiresAt: d.expires_at ?? null,
+  tags: d.tags ?? [],
+});
+
+const legalEnvelope = (e: Obj) => ({
+  id: e.id,
+  status: e.status,
+  sentAt: e.sent_at ?? null,
+  expiresAt: e.expires_at ?? null,
+  signedAt: e.completed_at ?? null,
+  sha256: e.sha256 ?? null,
+});
+
+/** Bridge ops legal_documents.list / create / get, legal_envelopes.request; dates are YYYY-MM-DD on both sides. */
+const legal = {
+  documents: async (
+    q: { type?: string; party?: string; status?: string; tag?: string; limit?: number } = {},
+  ) =>
+    (
+      await cur().call<{ documents: Obj[] }>("legal_documents.list", {
+        type: q.type,
+        party_id: q.party,
+        status: q.status,
+        tag: q.tag,
+        limit: q.limit,
+      })
+    ).documents.map(legalDocument),
+  issue: async (
+    template: string,
+    o: {
+      party?: string | Obj;
+      vars?: Obj;
+      title?: string;
+      locale?: string;
+      effectiveAt?: string;
+      expiresAt?: string;
+      renewalDays?: number;
+      tags?: readonly string[];
+    } = {},
+  ) => {
+    const { document, version } = await cur().call<{ document: Obj; version: Obj }>(
+      "legal_documents.create",
+      {
+        template,
+        ...(typeof o.party === "string"
+          ? { party_id: o.party }
+          : { party: o.party && snakeKeys(o.party) }),
+        vars: o.vars,
+        title: o.title,
+        locale: o.locale,
+        effective_at: o.effectiveAt,
+        expires_at: o.expiresAt,
+        renewal_days: o.renewalDays,
+        tags: o.tags,
+        render: true,
+      },
+    );
+    return { ...legalDocument(document), sha256: version.sha256 };
+  },
+  status: async (document: string) => {
+    const r = await cur().call<{ document: Obj; version: Obj | null; envelope: Obj | null }>(
+      "legal_documents.get",
+      { id: document },
+    );
+    return {
+      ...legalDocument(r.document),
+      sha256: r.version?.sha256 ?? null,
+      envelope: r.envelope ? legalEnvelope(r.envelope) : null,
+    };
+  },
+  send: async (
+    document: string,
+    o: {
+      signers: readonly Obj[];
+      order?: string;
+      message?: string;
+      locale?: string;
+      expiryDays?: number;
+      reminderDays?: number;
+      reminderMax?: number;
+    },
+  ) => {
+    const { signers, ...rest } = o ?? {};
+    const e = await cur().call<Obj>("legal_envelopes.request", {
+      ...snakeKeys(rest),
+      document_id: document,
+      signers: signers?.map((s) => snakeKeys(s)),
+    });
+    return legalEnvelope(e);
+  },
+};
+
 // ───────── utils.surveys (14 §10.4) ─────────
 /** Bridge op surveys.link: a user's own link to a linked survey's platform form. */
 const surveys = {
@@ -989,6 +1339,22 @@ const surveys = {
         params: o.params,
       })
     ).url,
+};
+
+// ───────── utils.cap (12 §8) ─────────
+/** Bridge op cap.verify: a visitor's Cap token checked with the customer's own Cap server. */
+const cap = {
+  verify: async (integration: string, token: string) => {
+    const { risk_flags: riskFlags, ...r } = await cur().call<{
+      success: boolean;
+      error: string | null;
+      unavailable: boolean;
+      action: string | null;
+      risk_flags: string[];
+      behavior: Obj | null;
+    }>("cap.verify", { integration, token });
+    return { ...r, riskFlags };
+  },
 };
 
 export const utils = {
@@ -1059,8 +1425,13 @@ export const utils = {
   adSpend,
   annotations,
   metrics,
+  obs,
+  ket: { connect },
   railway: railwayUtils,
+  cloudflare: cloudflareUtils,
+  legal,
   surveys,
+  cap,
   ext: new Proxy(
     {},
     {
@@ -1180,6 +1551,15 @@ export const railway = defs(
     deployChanged: "railway.deployChanged",
     replicasChanged: "railway.replicasChanged",
     scaleApplied: "railway.scaleApplied",
+  },
+);
+
+export const cloudflare = defs(
+  {},
+  {
+    workerException: "cloudflare.workerException",
+    deployChanged: "cloudflare.deployChanged",
+    deliveryChanged: "cloudflare.deliveryChanged",
   },
 );
 
@@ -1666,23 +2046,35 @@ const insightOpts = (o: Obj) => {
   if (o.filters) v.filters = o.filters;
   return { variables: v, params: o.params, timezone: o.timezone };
 };
-async function exportFile(args: Obj): Promise<ExportAnswer & { data: Uint8Array }> {
-  const r = await cur().call<ExportAnswer>("insights.export", { ...args, inline: true });
+const exportFile = async (args: Obj) =>
+  exported(await cur().call<ExportAnswer>("insights.export", { ...args, inline: true }));
+function exported(r: ExportAnswer): ExportAnswer & { data: Uint8Array } {
   if (!r.content_base64)
     throw new KetError("invalid_input", `${r.name} is over 8 MiB: export it with the API instead`);
   return { ...r, data: unb64(r.content_base64) };
 }
+/** The table of an insight exported as json. */
+function insightTable(answer: ExportAnswer) {
+  const r = exported(answer);
+  const t = JSON.parse(new TextDecoder().decode(r.data)) as { columns: Json[]; rows: Json[][] };
+  return {
+    columns: t.columns,
+    data: t.rows,
+    meta: { name: r.name, rows: r.rows, truncated: r.truncated },
+  };
+}
 export const insights = {
-  async run(id: string, o: Obj = {}) {
-    // store: false: no stored file, exr_ row or link per read (scripts call this from routes and hooks)
-    const r = await exportFile({ insight_id: id, format: "json", store: false, ...insightOpts(o) });
-    const t = JSON.parse(new TextDecoder().decode(r.data)) as { columns: Json[]; rows: Json[][] };
-    return {
-      columns: t.columns,
-      data: t.rows,
-      meta: { name: r.name, rows: r.rows, truncated: r.truncated },
-    };
-  },
+  // store: false: no stored file, exr_ row or link per read (scripts call this from routes and hooks)
+  run: async (id: string, o: Obj = {}) =>
+    insightTable(
+      await cur().call<ExportAnswer>("insights.export", {
+        insight_id: id,
+        format: "json",
+        store: false,
+        inline: true,
+        ...insightOpts(o),
+      }),
+    ),
   async export(target: { insight?: string; dashboard?: string; report?: string }, o: Obj = {}) {
     if (target.report) {
       // a report run's frozen results as a file (reports.export, written within the call)

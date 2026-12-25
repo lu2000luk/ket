@@ -1,9 +1,8 @@
 <!-- ket: aliases=guides/consent.md -->
 # Consent and cookies
 
-How Ket asks for, records and enforces end-user consent (plan: `docs/plan/06-crash-feedback-compliance.md`
-§5.3). You, the self-hoster, are the controller for your app's users: Ket gives you the controls, the legal
-decisions stay yours.
+How Ket asks for, records and enforces end-user consent. You, the self-hoster, are the controller for
+your app's users: Ket gives you the controls, the legal decisions stay yours.
 
 ## Purposes
 
@@ -64,7 +63,8 @@ Options (`consent: {…}`): `mode`, `respectGPC` (default true: Global Privacy C
 1+10 → personalization), `googleConsentMode` (mirror decisions to `gtag('consent', 'update', …)`),
 `persistence` (`localStorage`, `cookie` or `memory` for the decision itself), `policyVersion` and
 `repromptDays` (a decision for another policy version, or older than this, asks again; default 365 or the
-banner config's).
+banner config's). Publishing a [privacy or cookie policy](../guides/legal-documents.md#publish-a-policy) can set the
+banner's policy version and link.
 
 Revoking analytics deletes what it allowed at once: held and queued events, the session, the flags cache and the
 identity (a new anonymous id, no app user). `optIn()` / `optOut()` remain as grant-all / deny-all.
@@ -95,6 +95,10 @@ Every decision sends a `$consent` record, even while analytics is denied. The ed
 (purposes, policy and banner versions, source, GPC, TCF string) and stamps the region and mode it applied; it is
 stored in `consent_records` for 5 years (pseudonymized, not deleted, when the user is erased). Read it with
 `consent_records.list` (filters: time, user, source, region; ids are masked without `pii:read`).
+
+A request not to sell or share data ([data request forms](../guides/data-request-form.md), `dsr.create` with type
+`opt_out_sale`) adds a record with source `dsr` that denies marketing, and the edge denies marketing for that person
+from then on, whatever the SDK sends, until the request is withdrawn.
 
 ## Backends
 

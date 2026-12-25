@@ -35,7 +35,7 @@ defmodule KetWeb.LiveMetrics do
 
   alias Ket.{Error, Live, Ops}
   alias Ket.Live.Agg
-  alias KetWeb.{EventsTail, Problem}
+  alias KetWeb.{EventsTail, OpsRouter, Problem}
 
   @defaults [heartbeat_ms: 25_000]
   # late partials still merge into a bucket this young; the client keeps the rest of the window
@@ -61,7 +61,7 @@ defmodule KetWeb.LiveMetrics do
       |> Map.put("env_id", env_id)
 
     with {:ok, actor} <- EventsTail.actor(conn, request_id, env_id),
-         {:ok, plan} <- Ops.run("live_metrics.stream", actor, params),
+         {:ok, plan} <- Ops.run("live_metrics.stream", actor, params, OpsRouter.audit_opts(conn)),
          {:ok, groups} <- subscribe(plan) do
       if plan.status, do: Phoenix.PubSub.subscribe(Ket.PubSub, "krm:env:" <> plan.env_id)
 
@@ -145,7 +145,7 @@ defmodule KetWeb.LiveMetrics do
 
     st.plan.subs
     |> Enum.reduce_while({:ok, conn}, fn sub, {:ok, conn} ->
-      frame = %{id: sub.id, step_s: st.plan.step_s, series: stored(st, sub, from, to)}
+      frame = %{id: sub.id, step_s: st.plan.step_s, series: stored(conn, st, sub, from, to)}
 
       case chunk(conn, ["event: backfill\ndata: ", Jason.encode!(frame), "\n\n"]) do
         {:ok, conn} -> {:cont, {:ok, conn}}
@@ -155,7 +155,7 @@ defmodule KetWeb.LiveMetrics do
   end
 
   # the stored series through the tile reader; a failed read backfills nothing (live points still come)
-  defp stored(st, sub, from, to) do
+  defp stored(conn, st, sub, from, to) do
     config =
       %{
         "name" => sub.metric,
@@ -174,7 +174,7 @@ defmodule KetWeb.LiveMetrics do
       "step_s" => st.plan.step_s
     }
 
-    case Ops.run("obs.tile", st.actor, input) do
+    case Ops.run("obs.tile", st.actor, input, OpsRouter.audit_opts(conn)) do
       {:ok, %{result: %{"series" => series}}} -> series
       _ -> []
     end
@@ -215,7 +215,7 @@ defmodule KetWeb.LiveMetrics do
             send_or_stop(conn, st, ": ping\n\n", false)
 
           {:error, e} ->
-            send_or_stop(conn, st, event("error", %{code: e.code, message: e.message}), true)
+            send_or_stop(conn, st, event("error", KetWeb.Problem.event(e)), true)
         end
 
       # Bandit's own messages (HTTP/2 window updates, `:plug_conn` notices) stay for Bandit's selective receives
@@ -229,7 +229,7 @@ defmodule KetWeb.LiveMetrics do
   # the heartbeat re-check: the caller still authenticates and still may read the env
   defp recheck(conn, st) do
     with {:ok, actor} <- EventsTail.actor(conn, nil, st.plan.env_id),
-         do: Ops.run("live_metrics.stream", actor, st.params)
+         do: Ops.run("live_metrics.stream", actor, st.params, OpsRouter.audit_opts(conn))
   end
 
   defp merge(st, group, deltas) do

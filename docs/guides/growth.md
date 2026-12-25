@@ -170,11 +170,10 @@ phind.com, by referring domain or `utm_source`.
 Three reports take the same query: `date_range`, `goals` (an event name or a `$pageview` path glob each), optional
 `filters` and `exclude_test_accounts`.
 
-- `attribution.report` credits each conversion (a goal event in the range) to one touch per model. Touches are the
-  user's sessions that started within `lookback_days` (default 30) before the conversion.
-  - `first_touch`: the earliest touch.
-  - `last_touch`: the latest touch, Direct included.
-  - `last_non_direct`: the latest touch that is not Direct.
+- `attribution.report` credits each conversion (a goal event in the range) to the user's sessions that started within
+  `lookback_days` (default 30) before it, by up to six models: `first_touch`, `last_touch`, `last_non_direct`,
+  `linear`, `time_decay` and `position_based`. [Attribution models](attribution-models.md) explains them with an
+  example, and the explorer that compares them.
 
   A conversion with no touch counts as Direct. `group_by` picks the rows: `channel`, `campaign`, `source`,
   `source_medium` or `channel_campaign`. Revenue is the sum of the conversions' `revenue_property` (default
@@ -183,4 +182,5 @@ Three reports take the same query: `date_range`, `goals` (an event name or a `$p
   bounce rate, sessions with a goal) and the conversions and revenue that `model` credits to them.
 - `landing_pages.report` shows the same session numbers per entry page and channel.
 
-Tag your links with UTMs (tracked links do it for you) so campaigns show up by name.
+Tag your links with UTMs (tracked links do it for you) so campaigns show up by name. To see campaigns next to what they
+cost, connect your [ad spend](ad-spend-and-roas.md).

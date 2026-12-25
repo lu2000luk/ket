@@ -2,12 +2,16 @@
 // fingerprint shows a change); set or rotate this env's value, reveal it (audited), delete the secret.
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { Eye, KeyRound, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Page, PageHeader, When } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
+import { ActionRow, copyAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CodeBlock } from "@/components/ui/code-block";
 import {
   Dialog,
   DialogClose,
@@ -33,7 +37,7 @@ import { invalidateOp, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import type { Out } from "@/lib/scripts";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/secrets")({ component: Secrets });
 
@@ -60,7 +64,12 @@ function Secrets() {
       <PageHeader
         title={t("secrets.title")}
         actions={
-          write && <Button onClick={() => setDialog({ kind: "new" })}>{t("secrets.new")}</Button>
+          write && (
+            <Button onClick={() => setDialog({ kind: "new" })}>
+              <Plus aria-hidden />
+              {t("secrets.new")}
+            </Button>
+          )
         }
       />
       {q.isError ? (
@@ -85,7 +94,39 @@ function Secrets() {
             {(q.data.secrets ?? []).map((s) => {
               const here = s.values?.find((v) => v.env_id === env.id);
               return (
-                <TableRow key={s.id}>
+                <ActionRow
+                  key={s.id}
+                  actions={[
+                    write && {
+                      id: "set",
+                      label: here ? t("secrets.rotate") : t("secrets.set"),
+                      icon: <KeyRound aria-hidden />,
+                      onSelect: () => setDialog({ kind: "set", s }),
+                    },
+                    here &&
+                      can(project, "secrets:reveal") && {
+                        id: "reveal",
+                        label: t("secrets.reveal"),
+                        icon: <Eye aria-hidden />,
+                        onSelect: () =>
+                          reveal.mutate({ project_id: project.id, env_id: env.id, name: s.name }),
+                      },
+                    write && {
+                      id: "delete",
+                      label: t("secrets.delete"),
+                      name: t("secrets.delete_named", { name: s.name ?? "" }),
+                      icon: <Trash2 aria-hidden />,
+                      destructive: true,
+                      confirm: {
+                        title: t("secrets.delete_title", { name: s.name ?? "" }),
+                        description: t("secrets.delete_body"),
+                        typed: s.name,
+                      },
+                      onSelect: () => remove.mutate({ project_id: project.id, name: s.name }),
+                    },
+                  ]}
+                  menu={[copyAction("copy-name", t("menu.copy_name"), s.name ?? "")]}
+                >
                   <TableCell>
                     <code className="font-medium">{s.name}</code>
                     {s.description && (
@@ -111,39 +152,7 @@ function Secrets() {
                       )
                       .join(", ") || "—"}
                   </TableCell>
-                  <TableCell className="flex justify-end gap-2">
-                    {write && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        onClick={() => setDialog({ kind: "set", s })}
-                      >
-                        {here ? t("secrets.rotate") : t("secrets.set")}
-                      </Button>
-                    )}
-                    {here && can(project, "secrets:reveal") && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        onClick={() =>
-                          reveal.mutate({ project_id: project.id, env_id: env.id, name: s.name })
-                        }
-                      >
-                        {t("secrets.reveal")}
-                      </Button>
-                    )}
-                    {write && (
-                      <Button
-                        size="xs"
-                        variant="destructive-outline"
-                        aria-label={t("secrets.delete_named", { name: s.name ?? "" })}
-                        onClick={() => remove.mutate({ project_id: project.id, name: s.name })}
-                      >
-                        {t("secrets.delete")}
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
+                </ActionRow>
               );
             })}
           </TableBody>
@@ -162,9 +171,7 @@ function Secrets() {
             <DialogDescription>{t("secrets.revealed_body")}</DialogDescription>
           </DialogHeader>
           <DialogPanel>
-            <pre className="overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
-              {revealed?.value}
-            </pre>
+            <CodeBlock label={revealed?.name ?? ""} text={revealed?.value ?? ""} />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button />}>{t("common.close")}</DialogClose>
@@ -183,7 +190,7 @@ function SecretDialog({ secret, onClose }: { secret: Secret | null; onClose: () 
   const [description, setDescription] = useState("");
   const [value, setValue] = useState("");
   const [revoke, setRevoke] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
@@ -210,7 +217,7 @@ function SecretDialog({ secret, onClose }: { secret: Secret | null; onClose: () 
       await invalidateOp(qc, "secrets.list");
       onClose();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -269,11 +276,7 @@ function SecretDialog({ secret, onClose }: { secret: Secret | null; onClose: () 
                 {t("secrets.revoke_previous")}
               </div>
             )}
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

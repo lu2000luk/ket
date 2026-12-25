@@ -2,6 +2,7 @@
 // chunk with modular imports, beside the sankey's). Theme colours are resolved to rgb() first (ECharts' colour math
 // does not parse oklch) and re-read when the theme changes; without canvas, or if the chunk fails, it shows `fallback`.
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { toRgb } from "@/lib/utils";
 import { canvasSupported } from "./chart-frame";
 import type { ChartTheme } from "./options";
 import { useChartColors } from "./palette";
@@ -35,28 +36,6 @@ function loadECharts(): Promise<Core> {
     loading = null;
   });
   return loading;
-}
-
-let probe: CanvasRenderingContext2D | null | undefined;
-/** Any CSS colour (oklch, color-mix…) as rgb()/rgba(), read back from a 1px canvas; unchanged without canvas. */
-export function toRgb(color: string): string {
-  if (probe === undefined) {
-    try {
-      const c = document.createElement("canvas");
-      c.width = 1;
-      c.height = 1;
-      probe = c.getContext("2d", { willReadFrequently: true });
-    } catch {
-      probe = null;
-    }
-  }
-  if (!probe || !color) return color;
-  probe.clearRect(0, 0, 1, 1);
-  probe.fillStyle = "#000";
-  probe.fillStyle = color;
-  probe.fillRect(0, 0, 1, 1);
-  const [r, g, b, a] = probe.getImageData(0, 0, 1, 1).data;
-  return a === 255 ? `rgb(${r},${g},${b})` : `rgba(${r},${g},${b},${(a / 255).toFixed(3)})`;
 }
 
 function readTheme(host: HTMLElement, colors: string[]): ChartTheme {

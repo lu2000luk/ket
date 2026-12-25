@@ -58,6 +58,51 @@ defmodule Ket.Ops.DashboardViewsTest do
     assert %{shape: "band"} = Enum.find(views, &(&1.view_key == "flags"))
   end
 
+  test "the default web layout has the Cap block only where a cap integration is installed", c do
+    {:ok, env} =
+      Tenancy.create_environment(%{project_id: c.p.id, slug: "p", name: "P", kind: :production})
+
+    view = fn ->
+      {:ok, v} =
+        run(c, :owner, "dashboards.view", %{"view_key" => "web", "include_default" => true})
+
+      assert v.hidden_tiles == 0
+      assert Enum.map(v.default.tiles, & &1["id"]) == ids(v)
+      ids(v)
+    end
+
+    tiles = fn ->
+      {:ok, out} =
+        Ops.run(
+          "dashboards.run",
+          c.owner,
+          %{"env_id" => env.id, "id" => "web", "wait_ms" => 0},
+          call: fn _op, _actor, _input -> {:ok, %{}} end
+        )
+
+      Enum.map(out.tiles, & &1.id)
+    end
+
+    refute "cap" in view.()
+    refute "cap" in tiles.()
+
+    {:ok, _, _} =
+      Ket.Integrations.create(
+        %{org_id: c.p.org_id, project_id: c.p.id},
+        %{
+          kind: "cap",
+          name: "cap",
+          credentials: %{
+            "share_link" => "https://cap.example.com/share/#{String.duplicate("a", 32)}"
+          }
+        },
+        "test"
+      )
+
+    assert "cap" in view.()
+    assert "cap" in tiles.()
+  end
+
   test "personal → project → default; the shared layout needs insights:admin", c do
     shared = [%{"id" => "kpis", "type" => "widget", "widget" => "kpi_strip", "w" => 12, "h" => 4}]
 

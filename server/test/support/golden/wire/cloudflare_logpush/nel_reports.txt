@@ -1,0 +1,23 @@
+{
+  "change": null,
+  "edge": null,
+  "logs": [
+    {
+      "attrs": {
+        "cloudflare.dataset": "nel_reports",
+        "cloudflare.ClientIPASN": 64500,
+        "cloudflare.ClientIPASNDescription": "EXAMPLE-AS",
+        "cloudflare.ClientIPCountry": "nl",
+        "cloudflare.LastKnownGoodColoCode": "AMS",
+        "cloudflare.Phase": "connection",
+        "cloudflare.Timestamp": 1793491200000000000,
+        "cloudflare.Type": "tcp.timed_out"
+      },
+      "body": "connection tcp.timed_out nl AMS",
+      "event": "cloudflare.nel_reports",
+      "ns": 1793491200000000000,
+      "service": "cloudflare-nel",
+      "severity": 13
+    }
+  ]
+}

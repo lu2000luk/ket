@@ -1,11 +1,13 @@
 // `/logs` (12 §6.4): the environment's OpenTelemetry log records through otel_logs.search, newest first, with body
 // search, minimum severity, service, a trace or span (`?trace_id=`, `?span_id=`, set by the trace page), attribute
-// filters (`key=value` chips; `?res=` resource attributes, e.g. a node's `ket.krm.monitor`), the time range and a live mode; a row opens the record's drawer. The Sources picker
+// filters (`key=value` chips, and a Cloudflare ray id in the search box; `?res=` resource attributes, e.g. a node's `ket.krm.monitor`), the time range and a live mode; a row opens the record's drawer. The Sources picker
 // (21 §4.5) adds the peers and federated integrations: rows then come from obs.query with a Source column.
+
 import { createFileRoute } from "@tanstack/react-router";
 import { Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useBounds } from "@/components/ai-obs/parts";
+import { ConnectButton } from "@/components/cloudflare/launcher";
 import {
   FilterBar,
   type FilterDef,
@@ -28,6 +30,7 @@ import { Input } from "@/components/ui/input";
 import { useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import { type FedLog, fedLogRow, type LogRecord, SEVERITIES, toLogSearch } from "@/lib/otel";
+import { bareRay, isRay } from "@/lib/requests";
 import { can } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 
@@ -44,7 +47,7 @@ function attrList(v: unknown): string[] {
 }
 
 function LogsPage() {
-  const { project, env } = Route.useRouteContext();
+  const { org, project, env } = Route.useRouteContext();
   const { search, set } = useUrlSearch();
   const bounds = useBounds("1h");
   const [live, setLive] = useState(false);
@@ -63,7 +66,6 @@ function LogsPage() {
   // live mode leaves `to` open so each refetch reads up to the server's now
   const input: Record<string, unknown> = { env_id: env.id, from: bounds.from, limit: 100 };
   if (!live) input.to = bounds.to;
-  if (q) input.q = q;
   for (const k of ["severity", "service", "trace_id", "span_id", "user_id"])
     if (str(k)) input[k] = str(k);
   const pairs = (list: string[]) =>
@@ -71,7 +73,10 @@ function LogsPage() {
       const i = a.indexOf("=");
       return { key: a.slice(0, i), value: a.slice(i + 1) };
     });
-  if (attrs.length > 0) input.attributes = pairs(attrs);
+  // a pasted Cloudflare ray id finds the lines of its Worker runs, which name it in an attribute
+  const ray = q && isRay(q) ? [{ key: "cloudflare.ray_id", value: bareRay(q) }] : [];
+  if (q && ray.length === 0) input.q = q;
+  if (attrs.length + ray.length > 0) input.attributes = [...pairs(attrs), ...ray];
   if (res.length > 0) input.resource = pairs(res);
 
   const src = useObsSources(env.id, "logs", can(project, "analytics:read"));
@@ -214,7 +219,16 @@ function LogsPage() {
                   }}
                 />
               ) : (
-                <EmptyState title={t("otel.logs_empty")} action={<OtlpSnippet />} />
+                <EmptyState
+                  title={t("otel.logs_empty")}
+                  action={
+                    <OtlpSnippet>
+                      <ConnectButton org={org} envId={env.id} size="sm">
+                        {t("cf.from_workers")}
+                      </ConnectButton>
+                    </OtlpSnippet>
+                  }
+                />
               )
             }
           />

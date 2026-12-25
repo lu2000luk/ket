@@ -31,8 +31,8 @@ person (user_id and/or app_user_id, matched exactly as the request named them), 
 | `after` | query | string |  | `next` of the previous page |
 | `app_user_id` | query | string |  | requests naming this app user id (with user_id: either) |
 | `limit` | query | integer |  | page size (default 50) |
-| `status` | query | "received" \| "resolving" \| "processing" \| "logically_complete" \| "complete" \| "failed" \| "canceled" |  |  |
-| `type` | query | "access" \| "erase" \| "object" \| "restrict" \| "rectify" |  |  |
+| `status` | query | "received" \| "resolving" \| "processing" \| "logically_complete" \| "complete" \| "failed" \| "canceled" \| "rejected" |  |  |
+| `type` | query | string |  |  |
 | `user_id` | query | string |  | requests naming this `usr_` id |
 
 ## Example
@@ -55,12 +55,14 @@ Response `200`:
   "requests": [
     {
       "completed_at": null,
+      "contact": "none",
       "deadline_at": "2026-12-21T10:00:00.000000Z",
       "env_id": "env_01h455vb4pex5vsknk084sn02q",
       "error": null,
       "export_expires_at": null,
       "export_ready": false,
       "id": "dsr_01h455vb4pex5vsknk084sn02q",
+      "jurisdiction": "gdpr",
       "logically_done_at": null,
       "options": {
         "include_derived": true,
@@ -76,6 +78,7 @@ Response `200`:
         "kind": "app_user_id",
         "value": "u_123"
       },
+      "submission_id": null,
       "tasks": [
         {
           "attempts": 1,

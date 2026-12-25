@@ -1,0 +1,1 @@
+{"id": 1, "number": 42, "state": "open", "title": "add welcome-mail", "html_url": "https://github.com/acme/app/pull/42", "head": {"ref": "ket/ada/3b18e512db", "sha": "3b18e512dba79e4c8300dd08aeb37f8e728b8dad"}, "base": {"ref": "main"}, "draft": false, "merged": false}

@@ -9,7 +9,7 @@ defmodule Ket.Analytics.CH do
   @behaviour Ket.Analytics.Backend
 
   alias Ket.Analytics.{Backend, Capabilities, Error, Result}
-  alias Ket.Analytics.CH.{Editor, Migrator}
+  alias Ket.Analytics.CH.{Editor, Migrator, Scope}
 
   # TIMEOUT_EXCEEDED, TOO_MANY_ROWS, TOO_MANY_BYTES, TOO_MANY_ROWS_OR_BYTES, MEMORY_LIMIT_EXCEEDED, QUERY_WAS_CANCELLED,
   # CANNOT_COMPILE_REGEXP
@@ -39,8 +39,14 @@ defmodule Ket.Analytics.CH do
   @impl true
   def child_specs(boot) do
     case boot[:ch_url] do
-      nil -> []
-      url -> Ket.CH.child_specs(Ket.CH.conn_opts(url))
+      nil ->
+        []
+
+      url ->
+        Ket.CH.child_specs(Ket.CH.conn_opts(url),
+          max_execution_time: Ket.Config.setting(:query_timeout_s),
+          max_memory_usage: Ket.Config.setting(:query_memory_max_bytes)
+        )
     end
   end
 
@@ -446,6 +452,18 @@ defmodule Ket.Analytics.CH do
 
   @impl true
   def editor_forget(env, opts), do: Editor.forget(env, opts)
+
+  @impl true
+  def scope_ensure(scope, opts), do: Scope.ensure(scope, opts)
+
+  @impl true
+  def scope_forget(scope, opts), do: Scope.forget(scope, opts)
+
+  @impl true
+  def scope_sweep(keep, opts), do: Scope.sweep(keep, opts)
+
+  @impl true
+  def scope_version, do: Scope.version()
 
   # isolation is the env's ClickHouse user and row policies, not the statement text
   @impl true

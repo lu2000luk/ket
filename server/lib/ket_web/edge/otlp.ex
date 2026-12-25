@@ -6,15 +6,19 @@ defmodule KetWeb.Edge.Otlp do
   an in-flight slot and the body read has the ingest deadline. `Ket.Otel.export/1` does the rest.
 
   An OTel SDK or Collector points its `otlphttp` exporter at `https://<edge>/otlp` with the header
-  `Authorization: Bearer <key>`; a KRM agent in OTLP mode sends its `ket_krm_` token (`Ket.Krm.Otlp`). Errors are
+  `Authorization: Bearer <key>`; a KRM agent in OTLP mode sends its `ket_krm_` token (`Ket.Krm.Otlp`), Cloudflare
+  the key bound to one destination (`Ket.Cloudflare.Otel`), and a peer its `ket_shr_` key with `ket-peer-instance`
+  (`Ket.Peering.Push`). Errors are
   problem+json with the HTTP status OTLP clients retry on (429 and 503 carry `Retry-After`).
   """
   import Plug.Conn
 
+  alias Ket.Cloudflare.Otel, as: CloudflareOtlp
   alias Ket.Error
   alias Ket.Ingest
   alias Ket.Ingest.Inflight
   alias Ket.Krm.Otlp, as: KrmOtlp
+  alias Ket.Peering.Push
 
   @read_opts [read_length: 262_144, read_timeout: 5_000]
 
@@ -24,7 +28,7 @@ defmodule KetWeb.Edge.Otlp do
     signal = String.to_existing_atom(signal)
     ip = Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
 
-    with {:ok, auth} <- authenticate(token(conn), signal, ip),
+    with {:ok, auth} <- authenticate(conn, token(conn), signal, ip),
          :ok <- length_ok(conn, Ket.Otel.max_bytes(auth)),
          %Plug.Conn{} = conn <- Inflight.run(fn -> run(conn, signal, auth, ip) end) do
       conn
@@ -37,12 +41,29 @@ defmodule KetWeb.Edge.Otlp do
     end
   end
 
-  # a KRM agent in OTLP mode (26 §8.3) sends its monitor token
-  defp authenticate(token, signal, ip) do
-    if KrmOtlp.token?(token),
-      do: KrmOtlp.authenticate(token, signal, ip),
-      else: Ket.Otel.authenticate(token, signal, ip)
+  # a KRM agent in OTLP mode (26 §8.3) sends its monitor token, another Ket instance its share key (21 §9.4)
+  defp authenticate(conn, token, signal, ip) do
+    cond do
+      KrmOtlp.token?(token) ->
+        KrmOtlp.authenticate(token, signal, ip)
+
+      Push.token?(token) ->
+        Push.authenticate(token, to_string(signal), ip, header(conn, "ket-peer-instance"))
+
+      true ->
+        key(token, signal, ip)
+    end
   end
+
+  # a key bound to a Cloudflare destination (28 §6.1) is refused by every other lookup
+  defp key(token, signal, ip) do
+    with {:error, %Error{code: :unauthenticated}} = e <- Ket.Otel.authenticate(token, signal, ip),
+         :unbound <- CloudflareOtlp.authenticate(token, signal, ip),
+         do: e
+  end
+
+  defp export(%{auth: %{destination: _}} = req), do: CloudflareOtlp.export(req)
+  defp export(req), do: Ket.Otel.export(req)
 
   defp length_ok(conn, max) do
     case Integer.parse(header(conn, "content-length") || "0") do
@@ -65,10 +86,11 @@ defmodule KetWeb.Edge.Otlp do
           content_type: conn |> header("content-type") |> downcase(),
           encoding: conn |> header("content-encoding") |> downcase(),
           origin: header(conn, "origin"),
+          via: header(conn, "x-ket-forwarded"),
           body: body
         }
 
-        case Ket.Otel.export(req) do
+        case export(req) do
           {:ok, body, type} ->
             conn |> put_resp_content_type(type, nil) |> send_resp(200, body)
 

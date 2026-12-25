@@ -59,6 +59,7 @@ import { Route as AdminRequestsSettingsRouteImport } from './routes/admin.reques
 import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
 import { Route as OrgProjectEnvSplatRouteImport } from './routes/$org.$project.$env.$'
 import { Route as OrgProjectEnvAlertsRouteImport } from './routes/$org.$project.$env.alerts'
+import { Route as OrgProjectEnvAnnotationsRouteImport } from './routes/$org.$project.$env.annotations'
 import { Route as OrgProjectEnvConfigsRouteImport } from './routes/$org.$project.$env.configs'
 import { Route as OrgProjectEnvDebugArtifactsRouteImport } from './routes/$org.$project.$env.debug-artifacts'
 import { Route as OrgProjectEnvGitRouteImport } from './routes/$org.$project.$env.git'
@@ -72,6 +73,9 @@ import { Route as OrgProjectEnvSqlRouteImport } from './routes/$org.$project.$en
 import { Route as OrgProjectEnvUserStoreRouteImport } from './routes/$org.$project.$env.user-store'
 import { Route as OrgSettingsIntegrationsIndexRouteImport } from './routes/$org.settings.integrations.index'
 import { Route as OrgSettingsIntegrationsIntegrationIdRouteImport } from './routes/$org.settings.integrations.$integrationId'
+import { Route as OrgSettingsKetSharesIndexRouteImport } from './routes/$org.settings.ket-shares.index'
+import { Route as OrgSettingsKetSharesShareIdRouteImport } from './routes/$org.settings.ket-shares.$shareId'
+import { Route as OrgSettingsKetSharesRequestsRouteImport } from './routes/$org.settings.ket-shares.requests'
 import { Route as OrgSettingsWebhooksIndexRouteImport } from './routes/$org.settings.webhooks.index'
 import { Route as OrgSettingsWebhooksWebhookIdRouteImport } from './routes/$org.settings.webhooks.$webhookId'
 import { Route as SReportEnvIdTokenRouteImport } from './routes/s.report.$envId.$token'
@@ -149,6 +153,7 @@ import { Route as OrgProjectEnvRevenueIndexRouteImport } from './routes/$org.$pr
 import { Route as OrgProjectEnvRevenueExploreRouteImport } from './routes/$org.$project.$env.revenue.explore'
 import { Route as OrgProjectEnvScriptsIndexRouteImport } from './routes/$org.$project.$env.scripts.index'
 import { Route as OrgProjectEnvScriptsScriptIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId'
+import { Route as OrgProjectEnvSettingsAnnotationsRouteImport } from './routes/$org.$project.$env.settings.annotations'
 import { Route as OrgProjectEnvSettingsAutomationRouteImport } from './routes/$org.$project.$env.settings.automation'
 import { Route as OrgProjectEnvSettingsBackupsRouteImport } from './routes/$org.$project.$env.settings.backups'
 import { Route as OrgProjectEnvSettingsCrashAlertsRouteImport } from './routes/$org.$project.$env.settings.crash-alerts'
@@ -193,8 +198,16 @@ import { Route as OrgProjectEnvAttributionSpendAuditRouteImport } from './routes
 import { Route as OrgProjectEnvAttributionSpendMappingRouteImport } from './routes/$org.$project.$env.attribution.spend.mapping'
 import { Route as OrgProjectEnvAttributionSpendSettingsRouteImport } from './routes/$org.$project.$env.attribution.spend.settings'
 import { Route as OrgProjectEnvAttributionSpendSourcesRouteImport } from './routes/$org.$project.$env.attribution.spend.sources'
+import { Route as OrgProjectEnvComplianceLegalIndexRouteImport } from './routes/$org.$project.$env.compliance.legal.index'
+import { Route as OrgProjectEnvComplianceLegalPartiesRouteImport } from './routes/$org.$project.$env.compliance.legal.parties'
+import { Route as OrgProjectEnvComplianceLegalPoliciesRouteImport } from './routes/$org.$project.$env.compliance.legal.policies'
+import { Route as OrgProjectEnvComplianceLegalRequestsRouteImport } from './routes/$org.$project.$env.compliance.legal.requests'
+import { Route as OrgProjectEnvComplianceLegalRopaRouteImport } from './routes/$org.$project.$env.compliance.legal.ropa'
+import { Route as OrgProjectEnvComplianceLegalSettingsRouteImport } from './routes/$org.$project.$env.compliance.legal.settings'
+import { Route as OrgProjectEnvComplianceLegalSubprocessorsRouteImport } from './routes/$org.$project.$env.compliance.legal.subprocessors'
 import { Route as OrgProjectEnvComplianceRequestsIndexRouteImport } from './routes/$org.$project.$env.compliance.requests.index'
 import { Route as OrgProjectEnvComplianceRequestsRequestIdRouteImport } from './routes/$org.$project.$env.compliance.requests.$requestId'
+import { Route as OrgProjectEnvComplianceRequestsInboxRouteImport } from './routes/$org.$project.$env.compliance.requests.inbox'
 import { Route as OrgProjectEnvEventsDefinitionsIndexRouteImport } from './routes/$org.$project.$env.events.definitions.index'
 import { Route as OrgProjectEnvEventsDefinitionsNameRouteImport } from './routes/$org.$project.$env.events.definitions.$name'
 import { Route as OrgProjectEnvExperimentsExperimentIdIndexRouteImport } from './routes/$org.$project.$env.experiments.$experimentId.index'
@@ -233,6 +246,7 @@ import { Route as OrgProjectEnvReportsReportIdIndexRouteImport } from './routes/
 import { Route as OrgProjectEnvScriptsScriptIdIndexRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.index'
 import { Route as OrgProjectEnvScriptsScriptIdDeploymentsRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.deployments'
 import { Route as OrgProjectEnvScriptsScriptIdInvocationsRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.invocations'
+import { Route as OrgProjectEnvSettingsCrashesReleasesRouteImport } from './routes/$org.$project.$env.settings.crashes_.releases'
 import { Route as OrgProjectEnvSettingsEnvironmentsIndexRouteImport } from './routes/$org.$project.$env.settings.environments.index'
 import { Route as OrgProjectEnvSettingsEnvironmentsEnvIdRouteImport } from './routes/$org.$project.$env.settings.environments.$envId'
 import { Route as OrgProjectEnvSettingsIntegrationsIndexRouteImport } from './routes/$org.$project.$env.settings.integrations.index'
@@ -240,11 +254,26 @@ import { Route as OrgProjectEnvSettingsIntegrationsIntegrationIdRouteImport } fr
 import { Route as OrgProjectEnvWebhooksIncomingWebhookIdRouteImport } from './routes/$org.$project.$env.webhooks.incoming.$webhookId'
 import { Route as OrgProjectEnvAiEvalsDatasetsDatasetIdRouteImport } from './routes/$org.$project.$env.ai.evals.datasets.$datasetId'
 import { Route as OrgProjectEnvAiEvalsRunsRunIdRouteImport } from './routes/$org.$project.$env.ai.evals.runs.$runId'
+import { Route as OrgProjectEnvComplianceLegalDocumentsDocumentIdRouteImport } from './routes/$org.$project.$env.compliance.legal.documents.$documentId'
+import { Route as OrgProjectEnvComplianceLegalPagesIndexRouteImport } from './routes/$org.$project.$env.compliance.legal.pages.index'
+import { Route as OrgProjectEnvComplianceLegalPagesPageIdRouteImport } from './routes/$org.$project.$env.compliance.legal.pages.$pageId'
+import { Route as OrgProjectEnvComplianceLegalSignaturesIndexRouteImport } from './routes/$org.$project.$env.compliance.legal.signatures.index'
+import { Route as OrgProjectEnvComplianceLegalSignaturesEnvelopeIdRouteImport } from './routes/$org.$project.$env.compliance.legal.signatures.$envelopeId'
+import { Route as OrgProjectEnvComplianceLegalSignaturesNewRouteImport } from './routes/$org.$project.$env.compliance.legal.signatures.new'
+import { Route as OrgProjectEnvComplianceLegalTemplatesIndexRouteImport } from './routes/$org.$project.$env.compliance.legal.templates.index'
+import { Route as OrgProjectEnvComplianceLegalTemplatesTemplateIdRouteImport } from './routes/$org.$project.$env.compliance.legal.templates.$templateId'
+import { Route as OrgProjectEnvComplianceRequestsFormsIndexRouteImport } from './routes/$org.$project.$env.compliance.requests.forms.index'
+import { Route as OrgProjectEnvComplianceRequestsFormsFormIdRouteImport } from './routes/$org.$project.$env.compliance.requests.forms.$formId'
 import { Route as OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRouteImport } from './routes/$org.$project.$env.issues.$issueId.occurrences.$crashId'
 import { Route as OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRouteImport } from './routes/$org.$project.$env.messaging.broadcasts.$broadcastId.index'
 import { Route as OrgProjectEnvReportsReportIdRunsRunIdRouteImport } from './routes/$org.$project.$env.reports.$reportId.runs.$runId'
 import { Route as OrgProjectEnvScriptsScriptIdVersionsIndexRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.versions.index'
 import { Route as OrgProjectEnvScriptsScriptIdVersionsVersionIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.versions.$versionId'
+import { Route as OrgProjectEnvSettingsIntegrationsCloudflareIndexRouteImport } from './routes/$org.$project.$env.settings.integrations.cloudflare.index'
+import { Route as OrgProjectEnvSettingsIntegrationsCloudflareLogpushRouteImport } from './routes/$org.$project.$env.settings.integrations.cloudflare.logpush'
+import { Route as OrgProjectEnvSettingsIntegrationsCloudflareMetricsRouteImport } from './routes/$org.$project.$env.settings.integrations.cloudflare.metrics'
+import { Route as OrgProjectEnvSettingsIntegrationsCloudflareWorkersRouteImport } from './routes/$org.$project.$env.settings.integrations.cloudflare.workers'
+import { Route as OrgProjectEnvSettingsIntegrationsCloudflareZonesRouteImport } from './routes/$org.$project.$env.settings.integrations.cloudflare.zones'
 import { Route as OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRouteImport } from './routes/$org.$project.$env.messaging.broadcasts.$broadcastId.runs.index'
 import { Route as OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRouteImport } from './routes/$org.$project.$env.messaging.broadcasts.$broadcastId.runs.$runId'
 
@@ -498,6 +527,12 @@ const OrgProjectEnvAlertsRoute = OrgProjectEnvAlertsRouteImport.update({
   path: '/alerts',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
+const OrgProjectEnvAnnotationsRoute =
+  OrgProjectEnvAnnotationsRouteImport.update({
+    id: '/annotations',
+    path: '/annotations',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvConfigsRoute = OrgProjectEnvConfigsRouteImport.update({
   id: '/configs',
   path: '/configs',
@@ -564,6 +599,24 @@ const OrgSettingsIntegrationsIntegrationIdRoute =
   OrgSettingsIntegrationsIntegrationIdRouteImport.update({
     id: '/settings/integrations/$integrationId',
     path: '/settings/integrations/$integrationId',
+    getParentRoute: () => OrgRoute,
+  } as any)
+const OrgSettingsKetSharesIndexRoute =
+  OrgSettingsKetSharesIndexRouteImport.update({
+    id: '/settings/ket-shares/',
+    path: '/settings/ket-shares/',
+    getParentRoute: () => OrgRoute,
+  } as any)
+const OrgSettingsKetSharesShareIdRoute =
+  OrgSettingsKetSharesShareIdRouteImport.update({
+    id: '/settings/ket-shares/$shareId',
+    path: '/settings/ket-shares/$shareId',
+    getParentRoute: () => OrgRoute,
+  } as any)
+const OrgSettingsKetSharesRequestsRoute =
+  OrgSettingsKetSharesRequestsRouteImport.update({
+    id: '/settings/ket-shares/requests',
+    path: '/settings/ket-shares/requests',
     getParentRoute: () => OrgRoute,
   } as any)
 const OrgSettingsWebhooksIndexRoute =
@@ -1015,6 +1068,12 @@ const OrgProjectEnvScriptsScriptIdRoute =
     path: '/scripts/$scriptId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvSettingsAnnotationsRoute =
+  OrgProjectEnvSettingsAnnotationsRouteImport.update({
+    id: '/settings/annotations',
+    path: '/settings/annotations',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvSettingsAutomationRoute =
   OrgProjectEnvSettingsAutomationRouteImport.update({
     id: '/settings/automation',
@@ -1275,6 +1334,48 @@ const OrgProjectEnvAttributionSpendSourcesRoute =
     path: '/attribution/spend/sources',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvComplianceLegalIndexRoute =
+  OrgProjectEnvComplianceLegalIndexRouteImport.update({
+    id: '/compliance/legal/',
+    path: '/compliance/legal/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvComplianceLegalPartiesRoute =
+  OrgProjectEnvComplianceLegalPartiesRouteImport.update({
+    id: '/compliance/legal/parties',
+    path: '/compliance/legal/parties',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvComplianceLegalPoliciesRoute =
+  OrgProjectEnvComplianceLegalPoliciesRouteImport.update({
+    id: '/compliance/legal/policies',
+    path: '/compliance/legal/policies',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvComplianceLegalRequestsRoute =
+  OrgProjectEnvComplianceLegalRequestsRouteImport.update({
+    id: '/compliance/legal/requests',
+    path: '/compliance/legal/requests',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvComplianceLegalRopaRoute =
+  OrgProjectEnvComplianceLegalRopaRouteImport.update({
+    id: '/compliance/legal/ropa',
+    path: '/compliance/legal/ropa',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvComplianceLegalSettingsRoute =
+  OrgProjectEnvComplianceLegalSettingsRouteImport.update({
+    id: '/compliance/legal/settings',
+    path: '/compliance/legal/settings',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvComplianceLegalSubprocessorsRoute =
+  OrgProjectEnvComplianceLegalSubprocessorsRouteImport.update({
+    id: '/compliance/legal/subprocessors',
+    path: '/compliance/legal/subprocessors',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvComplianceRequestsIndexRoute =
   OrgProjectEnvComplianceRequestsIndexRouteImport.update({
     id: '/compliance/requests/',
@@ -1285,6 +1386,12 @@ const OrgProjectEnvComplianceRequestsRequestIdRoute =
   OrgProjectEnvComplianceRequestsRequestIdRouteImport.update({
     id: '/compliance/requests/$requestId',
     path: '/compliance/requests/$requestId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvComplianceRequestsInboxRoute =
+  OrgProjectEnvComplianceRequestsInboxRouteImport.update({
+    id: '/compliance/requests/inbox',
+    path: '/compliance/requests/inbox',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
 const OrgProjectEnvEventsDefinitionsIndexRoute =
@@ -1515,6 +1622,12 @@ const OrgProjectEnvScriptsScriptIdInvocationsRoute =
     path: '/invocations',
     getParentRoute: () => OrgProjectEnvScriptsScriptIdRoute,
   } as any)
+const OrgProjectEnvSettingsCrashesReleasesRoute =
+  OrgProjectEnvSettingsCrashesReleasesRouteImport.update({
+    id: '/settings/crashes_/releases',
+    path: '/settings/crashes/releases',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvSettingsEnvironmentsIndexRoute =
   OrgProjectEnvSettingsEnvironmentsIndexRouteImport.update({
     id: '/settings/environments/',
@@ -1557,6 +1670,66 @@ const OrgProjectEnvAiEvalsRunsRunIdRoute =
     path: '/ai/evals/runs/$runId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvComplianceLegalDocumentsDocumentIdRoute =
+  OrgProjectEnvComplianceLegalDocumentsDocumentIdRouteImport.update({
+    id: '/compliance/legal/documents/$documentId',
+    path: '/compliance/legal/documents/$documentId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvComplianceLegalPagesIndexRoute =
+  OrgProjectEnvComplianceLegalPagesIndexRouteImport.update({
+    id: '/compliance/legal/pages/',
+    path: '/compliance/legal/pages/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvComplianceLegalPagesPageIdRoute =
+  OrgProjectEnvComplianceLegalPagesPageIdRouteImport.update({
+    id: '/compliance/legal/pages/$pageId',
+    path: '/compliance/legal/pages/$pageId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvComplianceLegalSignaturesIndexRoute =
+  OrgProjectEnvComplianceLegalSignaturesIndexRouteImport.update({
+    id: '/compliance/legal/signatures/',
+    path: '/compliance/legal/signatures/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvComplianceLegalSignaturesEnvelopeIdRoute =
+  OrgProjectEnvComplianceLegalSignaturesEnvelopeIdRouteImport.update({
+    id: '/compliance/legal/signatures/$envelopeId',
+    path: '/compliance/legal/signatures/$envelopeId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvComplianceLegalSignaturesNewRoute =
+  OrgProjectEnvComplianceLegalSignaturesNewRouteImport.update({
+    id: '/compliance/legal/signatures/new',
+    path: '/compliance/legal/signatures/new',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvComplianceLegalTemplatesIndexRoute =
+  OrgProjectEnvComplianceLegalTemplatesIndexRouteImport.update({
+    id: '/compliance/legal/templates/',
+    path: '/compliance/legal/templates/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvComplianceLegalTemplatesTemplateIdRoute =
+  OrgProjectEnvComplianceLegalTemplatesTemplateIdRouteImport.update({
+    id: '/compliance/legal/templates/$templateId',
+    path: '/compliance/legal/templates/$templateId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvComplianceRequestsFormsIndexRoute =
+  OrgProjectEnvComplianceRequestsFormsIndexRouteImport.update({
+    id: '/compliance/requests/forms/',
+    path: '/compliance/requests/forms/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvComplianceRequestsFormsFormIdRoute =
+  OrgProjectEnvComplianceRequestsFormsFormIdRouteImport.update({
+    id: '/compliance/requests/forms/$formId',
+    path: '/compliance/requests/forms/$formId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute =
   OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRouteImport.update({
     id: '/issues/$issueId/occurrences/$crashId',
@@ -1586,6 +1759,36 @@ const OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute =
     id: '/versions/$versionId',
     path: '/versions/$versionId',
     getParentRoute: () => OrgProjectEnvScriptsScriptIdRoute,
+  } as any)
+const OrgProjectEnvSettingsIntegrationsCloudflareIndexRoute =
+  OrgProjectEnvSettingsIntegrationsCloudflareIndexRouteImport.update({
+    id: '/settings/integrations/cloudflare/',
+    path: '/settings/integrations/cloudflare/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsIntegrationsCloudflareLogpushRoute =
+  OrgProjectEnvSettingsIntegrationsCloudflareLogpushRouteImport.update({
+    id: '/settings/integrations/cloudflare/logpush',
+    path: '/settings/integrations/cloudflare/logpush',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsIntegrationsCloudflareMetricsRoute =
+  OrgProjectEnvSettingsIntegrationsCloudflareMetricsRouteImport.update({
+    id: '/settings/integrations/cloudflare/metrics',
+    path: '/settings/integrations/cloudflare/metrics',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsIntegrationsCloudflareWorkersRoute =
+  OrgProjectEnvSettingsIntegrationsCloudflareWorkersRouteImport.update({
+    id: '/settings/integrations/cloudflare/workers',
+    path: '/settings/integrations/cloudflare/workers',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsIntegrationsCloudflareZonesRoute =
+  OrgProjectEnvSettingsIntegrationsCloudflareZonesRouteImport.update({
+    id: '/settings/integrations/cloudflare/zones',
+    path: '/settings/integrations/cloudflare/zones',
+    getParentRoute: () => OrgProjectEnvRoute,
   } as any)
 const OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute =
   OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRouteImport.update({
@@ -1650,6 +1853,7 @@ export interface FileRoutesByFullPath {
   '/admin/requests/': typeof AdminRequestsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/alerts': typeof OrgProjectEnvAlertsRoute
+  '/$org/$project/$env/annotations': typeof OrgProjectEnvAnnotationsRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
   '/$org/$project/$env/debug-artifacts': typeof OrgProjectEnvDebugArtifactsRoute
   '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
@@ -1662,10 +1866,13 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
   '/$org/settings/integrations/$integrationId': typeof OrgSettingsIntegrationsIntegrationIdRoute
+  '/$org/settings/ket-shares/$shareId': typeof OrgSettingsKetSharesShareIdRoute
+  '/$org/settings/ket-shares/requests': typeof OrgSettingsKetSharesRequestsRoute
   '/$org/settings/webhooks/$webhookId': typeof OrgSettingsWebhooksWebhookIdRoute
   '/s/report/$envId/$token': typeof SReportEnvIdTokenRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
   '/$org/settings/integrations/': typeof OrgSettingsIntegrationsIndexRoute
+  '/$org/settings/ket-shares/': typeof OrgSettingsKetSharesIndexRoute
   '/$org/settings/webhooks/': typeof OrgSettingsWebhooksIndexRoute
   '/$org/$project/$env/agent/$': typeof OrgProjectEnvAgentSplatRoute
   '/$org/$project/$env/ai/budgets': typeof OrgProjectEnvAiBudgetsRoute
@@ -1719,6 +1926,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/requests/settings': typeof OrgProjectEnvRequestsSettingsRoute
   '/$org/$project/$env/revenue/explore': typeof OrgProjectEnvRevenueExploreRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
+  '/$org/$project/$env/settings/annotations': typeof OrgProjectEnvSettingsAnnotationsRoute
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
   '/$org/$project/$env/settings/backups': typeof OrgProjectEnvSettingsBackupsRoute
   '/$org/$project/$env/settings/crash-alerts': typeof OrgProjectEnvSettingsCrashAlertsRoute
@@ -1777,7 +1985,14 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/attribution/spend/mapping': typeof OrgProjectEnvAttributionSpendMappingRoute
   '/$org/$project/$env/attribution/spend/settings': typeof OrgProjectEnvAttributionSpendSettingsRoute
   '/$org/$project/$env/attribution/spend/sources': typeof OrgProjectEnvAttributionSpendSourcesRoute
+  '/$org/$project/$env/compliance/legal/parties': typeof OrgProjectEnvComplianceLegalPartiesRoute
+  '/$org/$project/$env/compliance/legal/policies': typeof OrgProjectEnvComplianceLegalPoliciesRoute
+  '/$org/$project/$env/compliance/legal/requests': typeof OrgProjectEnvComplianceLegalRequestsRoute
+  '/$org/$project/$env/compliance/legal/ropa': typeof OrgProjectEnvComplianceLegalRopaRoute
+  '/$org/$project/$env/compliance/legal/settings': typeof OrgProjectEnvComplianceLegalSettingsRoute
+  '/$org/$project/$env/compliance/legal/subprocessors': typeof OrgProjectEnvComplianceLegalSubprocessorsRoute
   '/$org/$project/$env/compliance/requests/$requestId': typeof OrgProjectEnvComplianceRequestsRequestIdRoute
+  '/$org/$project/$env/compliance/requests/inbox': typeof OrgProjectEnvComplianceRequestsInboxRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
   '/$org/$project/$env/experiments/$experimentId/setup': typeof OrgProjectEnvExperimentsExperimentIdSetupRoute
   '/$org/$project/$env/flags/$flagKey/approvals': typeof OrgProjectEnvFlagsFlagKeyApprovalsRoute
@@ -1804,6 +2019,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/nodes/$monitorId/token': typeof OrgProjectEnvNodesMonitorIdTokenRoute
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
+  '/$org/$project/$env/settings/crashes/releases': typeof OrgProjectEnvSettingsCrashesReleasesRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
   '/$org/$project/$env/settings/integrations/$integrationId': typeof OrgProjectEnvSettingsIntegrationsIntegrationIdRoute
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
@@ -1815,6 +2031,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/ai/requests/': typeof OrgProjectEnvAiRequestsIndexRoute
   '/$org/$project/$env/ai/spend/': typeof OrgProjectEnvAiSpendIndexRoute
   '/$org/$project/$env/attribution/spend/': typeof OrgProjectEnvAttributionSpendIndexRoute
+  '/$org/$project/$env/compliance/legal/': typeof OrgProjectEnvComplianceLegalIndexRoute
   '/$org/$project/$env/compliance/requests/': typeof OrgProjectEnvComplianceRequestsIndexRoute
   '/$org/$project/$env/events/definitions/': typeof OrgProjectEnvEventsDefinitionsIndexRoute
   '/$org/$project/$env/experiments/$experimentId/': typeof OrgProjectEnvExperimentsExperimentIdIndexRoute
@@ -1832,11 +2049,26 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/settings/integrations/': typeof OrgProjectEnvSettingsIntegrationsIndexRoute
   '/$org/$project/$env/ai/evals/datasets/$datasetId': typeof OrgProjectEnvAiEvalsDatasetsDatasetIdRoute
   '/$org/$project/$env/ai/evals/runs/$runId': typeof OrgProjectEnvAiEvalsRunsRunIdRoute
+  '/$org/$project/$env/compliance/legal/documents/$documentId': typeof OrgProjectEnvComplianceLegalDocumentsDocumentIdRoute
+  '/$org/$project/$env/compliance/legal/pages/$pageId': typeof OrgProjectEnvComplianceLegalPagesPageIdRoute
+  '/$org/$project/$env/compliance/legal/signatures/$envelopeId': typeof OrgProjectEnvComplianceLegalSignaturesEnvelopeIdRoute
+  '/$org/$project/$env/compliance/legal/signatures/new': typeof OrgProjectEnvComplianceLegalSignaturesNewRoute
+  '/$org/$project/$env/compliance/legal/templates/$templateId': typeof OrgProjectEnvComplianceLegalTemplatesTemplateIdRoute
+  '/$org/$project/$env/compliance/requests/forms/$formId': typeof OrgProjectEnvComplianceRequestsFormsFormIdRoute
   '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   '/$org/$project/$env/reports/$reportId/runs/$runId': typeof OrgProjectEnvReportsReportIdRunsRunIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/logpush': typeof OrgProjectEnvSettingsIntegrationsCloudflareLogpushRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/metrics': typeof OrgProjectEnvSettingsIntegrationsCloudflareMetricsRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/workers': typeof OrgProjectEnvSettingsIntegrationsCloudflareWorkersRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/zones': typeof OrgProjectEnvSettingsIntegrationsCloudflareZonesRoute
+  '/$org/$project/$env/compliance/legal/pages/': typeof OrgProjectEnvComplianceLegalPagesIndexRoute
+  '/$org/$project/$env/compliance/legal/signatures/': typeof OrgProjectEnvComplianceLegalSignaturesIndexRoute
+  '/$org/$project/$env/compliance/legal/templates/': typeof OrgProjectEnvComplianceLegalTemplatesIndexRoute
+  '/$org/$project/$env/compliance/requests/forms/': typeof OrgProjectEnvComplianceRequestsFormsIndexRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId/': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/versions/': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/': typeof OrgProjectEnvSettingsIntegrationsCloudflareIndexRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute
 }
@@ -1885,6 +2117,7 @@ export interface FileRoutesByTo {
   '/admin/requests': typeof AdminRequestsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/alerts': typeof OrgProjectEnvAlertsRoute
+  '/$org/$project/$env/annotations': typeof OrgProjectEnvAnnotationsRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
   '/$org/$project/$env/debug-artifacts': typeof OrgProjectEnvDebugArtifactsRoute
   '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
@@ -1897,10 +2130,13 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
   '/$org/settings/integrations/$integrationId': typeof OrgSettingsIntegrationsIntegrationIdRoute
+  '/$org/settings/ket-shares/$shareId': typeof OrgSettingsKetSharesShareIdRoute
+  '/$org/settings/ket-shares/requests': typeof OrgSettingsKetSharesRequestsRoute
   '/$org/settings/webhooks/$webhookId': typeof OrgSettingsWebhooksWebhookIdRoute
   '/s/report/$envId/$token': typeof SReportEnvIdTokenRoute
   '/$org/$project/$env': typeof OrgProjectEnvIndexRoute
   '/$org/settings/integrations': typeof OrgSettingsIntegrationsIndexRoute
+  '/$org/settings/ket-shares': typeof OrgSettingsKetSharesIndexRoute
   '/$org/settings/webhooks': typeof OrgSettingsWebhooksIndexRoute
   '/$org/$project/$env/agent/$': typeof OrgProjectEnvAgentSplatRoute
   '/$org/$project/$env/ai/budgets': typeof OrgProjectEnvAiBudgetsRoute
@@ -1950,6 +2186,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/requests/$requestId': typeof OrgProjectEnvRequestsRequestIdRoute
   '/$org/$project/$env/requests/settings': typeof OrgProjectEnvRequestsSettingsRoute
   '/$org/$project/$env/revenue/explore': typeof OrgProjectEnvRevenueExploreRoute
+  '/$org/$project/$env/settings/annotations': typeof OrgProjectEnvSettingsAnnotationsRoute
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
   '/$org/$project/$env/settings/backups': typeof OrgProjectEnvSettingsBackupsRoute
   '/$org/$project/$env/settings/crash-alerts': typeof OrgProjectEnvSettingsCrashAlertsRoute
@@ -2008,7 +2245,14 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/attribution/spend/mapping': typeof OrgProjectEnvAttributionSpendMappingRoute
   '/$org/$project/$env/attribution/spend/settings': typeof OrgProjectEnvAttributionSpendSettingsRoute
   '/$org/$project/$env/attribution/spend/sources': typeof OrgProjectEnvAttributionSpendSourcesRoute
+  '/$org/$project/$env/compliance/legal/parties': typeof OrgProjectEnvComplianceLegalPartiesRoute
+  '/$org/$project/$env/compliance/legal/policies': typeof OrgProjectEnvComplianceLegalPoliciesRoute
+  '/$org/$project/$env/compliance/legal/requests': typeof OrgProjectEnvComplianceLegalRequestsRoute
+  '/$org/$project/$env/compliance/legal/ropa': typeof OrgProjectEnvComplianceLegalRopaRoute
+  '/$org/$project/$env/compliance/legal/settings': typeof OrgProjectEnvComplianceLegalSettingsRoute
+  '/$org/$project/$env/compliance/legal/subprocessors': typeof OrgProjectEnvComplianceLegalSubprocessorsRoute
   '/$org/$project/$env/compliance/requests/$requestId': typeof OrgProjectEnvComplianceRequestsRequestIdRoute
+  '/$org/$project/$env/compliance/requests/inbox': typeof OrgProjectEnvComplianceRequestsInboxRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
   '/$org/$project/$env/experiments/$experimentId/setup': typeof OrgProjectEnvExperimentsExperimentIdSetupRoute
   '/$org/$project/$env/flags/$flagKey/approvals': typeof OrgProjectEnvFlagsFlagKeyApprovalsRoute
@@ -2035,6 +2279,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/nodes/$monitorId/token': typeof OrgProjectEnvNodesMonitorIdTokenRoute
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
+  '/$org/$project/$env/settings/crashes/releases': typeof OrgProjectEnvSettingsCrashesReleasesRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
   '/$org/$project/$env/settings/integrations/$integrationId': typeof OrgProjectEnvSettingsIntegrationsIntegrationIdRoute
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
@@ -2046,6 +2291,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/ai/requests': typeof OrgProjectEnvAiRequestsIndexRoute
   '/$org/$project/$env/ai/spend': typeof OrgProjectEnvAiSpendIndexRoute
   '/$org/$project/$env/attribution/spend': typeof OrgProjectEnvAttributionSpendIndexRoute
+  '/$org/$project/$env/compliance/legal': typeof OrgProjectEnvComplianceLegalIndexRoute
   '/$org/$project/$env/compliance/requests': typeof OrgProjectEnvComplianceRequestsIndexRoute
   '/$org/$project/$env/events/definitions': typeof OrgProjectEnvEventsDefinitionsIndexRoute
   '/$org/$project/$env/experiments/$experimentId': typeof OrgProjectEnvExperimentsExperimentIdIndexRoute
@@ -2063,11 +2309,26 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/settings/integrations': typeof OrgProjectEnvSettingsIntegrationsIndexRoute
   '/$org/$project/$env/ai/evals/datasets/$datasetId': typeof OrgProjectEnvAiEvalsDatasetsDatasetIdRoute
   '/$org/$project/$env/ai/evals/runs/$runId': typeof OrgProjectEnvAiEvalsRunsRunIdRoute
+  '/$org/$project/$env/compliance/legal/documents/$documentId': typeof OrgProjectEnvComplianceLegalDocumentsDocumentIdRoute
+  '/$org/$project/$env/compliance/legal/pages/$pageId': typeof OrgProjectEnvComplianceLegalPagesPageIdRoute
+  '/$org/$project/$env/compliance/legal/signatures/$envelopeId': typeof OrgProjectEnvComplianceLegalSignaturesEnvelopeIdRoute
+  '/$org/$project/$env/compliance/legal/signatures/new': typeof OrgProjectEnvComplianceLegalSignaturesNewRoute
+  '/$org/$project/$env/compliance/legal/templates/$templateId': typeof OrgProjectEnvComplianceLegalTemplatesTemplateIdRoute
+  '/$org/$project/$env/compliance/requests/forms/$formId': typeof OrgProjectEnvComplianceRequestsFormsFormIdRoute
   '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   '/$org/$project/$env/reports/$reportId/runs/$runId': typeof OrgProjectEnvReportsReportIdRunsRunIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/logpush': typeof OrgProjectEnvSettingsIntegrationsCloudflareLogpushRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/metrics': typeof OrgProjectEnvSettingsIntegrationsCloudflareMetricsRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/workers': typeof OrgProjectEnvSettingsIntegrationsCloudflareWorkersRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/zones': typeof OrgProjectEnvSettingsIntegrationsCloudflareZonesRoute
+  '/$org/$project/$env/compliance/legal/pages': typeof OrgProjectEnvComplianceLegalPagesIndexRoute
+  '/$org/$project/$env/compliance/legal/signatures': typeof OrgProjectEnvComplianceLegalSignaturesIndexRoute
+  '/$org/$project/$env/compliance/legal/templates': typeof OrgProjectEnvComplianceLegalTemplatesIndexRoute
+  '/$org/$project/$env/compliance/requests/forms': typeof OrgProjectEnvComplianceRequestsFormsIndexRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/versions': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
+  '/$org/$project/$env/settings/integrations/cloudflare': typeof OrgProjectEnvSettingsIntegrationsCloudflareIndexRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute
 }
@@ -2122,6 +2383,7 @@ export interface FileRoutesById {
   '/admin/requests/': typeof AdminRequestsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/alerts': typeof OrgProjectEnvAlertsRoute
+  '/$org/$project/$env/annotations': typeof OrgProjectEnvAnnotationsRoute
   '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
   '/$org/$project/$env/debug-artifacts': typeof OrgProjectEnvDebugArtifactsRoute
   '/$org/$project/$env/git': typeof OrgProjectEnvGitRoute
@@ -2134,10 +2396,13 @@ export interface FileRoutesById {
   '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
   '/$org/settings/integrations/$integrationId': typeof OrgSettingsIntegrationsIntegrationIdRoute
+  '/$org/settings/ket-shares/$shareId': typeof OrgSettingsKetSharesShareIdRoute
+  '/$org/settings/ket-shares/requests': typeof OrgSettingsKetSharesRequestsRoute
   '/$org/settings/webhooks/$webhookId': typeof OrgSettingsWebhooksWebhookIdRoute
   '/s/report/$envId/$token': typeof SReportEnvIdTokenRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
   '/$org/settings/integrations/': typeof OrgSettingsIntegrationsIndexRoute
+  '/$org/settings/ket-shares/': typeof OrgSettingsKetSharesIndexRoute
   '/$org/settings/webhooks/': typeof OrgSettingsWebhooksIndexRoute
   '/$org/$project/$env/agent/$': typeof OrgProjectEnvAgentSplatRoute
   '/$org/$project/$env/ai/budgets': typeof OrgProjectEnvAiBudgetsRoute
@@ -2191,6 +2456,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/requests/settings': typeof OrgProjectEnvRequestsSettingsRoute
   '/$org/$project/$env/revenue/explore': typeof OrgProjectEnvRevenueExploreRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
+  '/$org/$project/$env/settings/annotations': typeof OrgProjectEnvSettingsAnnotationsRoute
   '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
   '/$org/$project/$env/settings/backups': typeof OrgProjectEnvSettingsBackupsRoute
   '/$org/$project/$env/settings/crash-alerts': typeof OrgProjectEnvSettingsCrashAlertsRoute
@@ -2249,7 +2515,14 @@ export interface FileRoutesById {
   '/$org/$project/$env/attribution/spend/mapping': typeof OrgProjectEnvAttributionSpendMappingRoute
   '/$org/$project/$env/attribution/spend/settings': typeof OrgProjectEnvAttributionSpendSettingsRoute
   '/$org/$project/$env/attribution/spend/sources': typeof OrgProjectEnvAttributionSpendSourcesRoute
+  '/$org/$project/$env/compliance/legal/parties': typeof OrgProjectEnvComplianceLegalPartiesRoute
+  '/$org/$project/$env/compliance/legal/policies': typeof OrgProjectEnvComplianceLegalPoliciesRoute
+  '/$org/$project/$env/compliance/legal/requests': typeof OrgProjectEnvComplianceLegalRequestsRoute
+  '/$org/$project/$env/compliance/legal/ropa': typeof OrgProjectEnvComplianceLegalRopaRoute
+  '/$org/$project/$env/compliance/legal/settings': typeof OrgProjectEnvComplianceLegalSettingsRoute
+  '/$org/$project/$env/compliance/legal/subprocessors': typeof OrgProjectEnvComplianceLegalSubprocessorsRoute
   '/$org/$project/$env/compliance/requests/$requestId': typeof OrgProjectEnvComplianceRequestsRequestIdRoute
+  '/$org/$project/$env/compliance/requests/inbox': typeof OrgProjectEnvComplianceRequestsInboxRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
   '/$org/$project/$env/experiments/$experimentId/setup': typeof OrgProjectEnvExperimentsExperimentIdSetupRoute
   '/$org/$project/$env/flags/$flagKey/approvals': typeof OrgProjectEnvFlagsFlagKeyApprovalsRoute
@@ -2276,6 +2549,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/nodes/$monitorId/token': typeof OrgProjectEnvNodesMonitorIdTokenRoute
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
+  '/$org/$project/$env/settings/crashes_/releases': typeof OrgProjectEnvSettingsCrashesReleasesRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
   '/$org/$project/$env/settings/integrations/$integrationId': typeof OrgProjectEnvSettingsIntegrationsIntegrationIdRoute
   '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
@@ -2287,6 +2561,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/ai/requests/': typeof OrgProjectEnvAiRequestsIndexRoute
   '/$org/$project/$env/ai/spend/': typeof OrgProjectEnvAiSpendIndexRoute
   '/$org/$project/$env/attribution/spend/': typeof OrgProjectEnvAttributionSpendIndexRoute
+  '/$org/$project/$env/compliance/legal/': typeof OrgProjectEnvComplianceLegalIndexRoute
   '/$org/$project/$env/compliance/requests/': typeof OrgProjectEnvComplianceRequestsIndexRoute
   '/$org/$project/$env/events/definitions/': typeof OrgProjectEnvEventsDefinitionsIndexRoute
   '/$org/$project/$env/experiments/$experimentId/': typeof OrgProjectEnvExperimentsExperimentIdIndexRoute
@@ -2304,11 +2579,26 @@ export interface FileRoutesById {
   '/$org/$project/$env/settings/integrations/': typeof OrgProjectEnvSettingsIntegrationsIndexRoute
   '/$org/$project/$env/ai/evals/datasets/$datasetId': typeof OrgProjectEnvAiEvalsDatasetsDatasetIdRoute
   '/$org/$project/$env/ai/evals/runs/$runId': typeof OrgProjectEnvAiEvalsRunsRunIdRoute
+  '/$org/$project/$env/compliance/legal/documents/$documentId': typeof OrgProjectEnvComplianceLegalDocumentsDocumentIdRoute
+  '/$org/$project/$env/compliance/legal/pages/$pageId': typeof OrgProjectEnvComplianceLegalPagesPageIdRoute
+  '/$org/$project/$env/compliance/legal/signatures/$envelopeId': typeof OrgProjectEnvComplianceLegalSignaturesEnvelopeIdRoute
+  '/$org/$project/$env/compliance/legal/signatures/new': typeof OrgProjectEnvComplianceLegalSignaturesNewRoute
+  '/$org/$project/$env/compliance/legal/templates/$templateId': typeof OrgProjectEnvComplianceLegalTemplatesTemplateIdRoute
+  '/$org/$project/$env/compliance/requests/forms/$formId': typeof OrgProjectEnvComplianceRequestsFormsFormIdRoute
   '/$org/$project/$env/issues/$issueId/occurrences/$crashId': typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   '/$org/$project/$env/reports/$reportId/runs/$runId': typeof OrgProjectEnvReportsReportIdRunsRunIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/logpush': typeof OrgProjectEnvSettingsIntegrationsCloudflareLogpushRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/metrics': typeof OrgProjectEnvSettingsIntegrationsCloudflareMetricsRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/workers': typeof OrgProjectEnvSettingsIntegrationsCloudflareWorkersRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/zones': typeof OrgProjectEnvSettingsIntegrationsCloudflareZonesRoute
+  '/$org/$project/$env/compliance/legal/pages/': typeof OrgProjectEnvComplianceLegalPagesIndexRoute
+  '/$org/$project/$env/compliance/legal/signatures/': typeof OrgProjectEnvComplianceLegalSignaturesIndexRoute
+  '/$org/$project/$env/compliance/legal/templates/': typeof OrgProjectEnvComplianceLegalTemplatesIndexRoute
+  '/$org/$project/$env/compliance/requests/forms/': typeof OrgProjectEnvComplianceRequestsFormsIndexRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId/': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/versions/': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
+  '/$org/$project/$env/settings/integrations/cloudflare/': typeof OrgProjectEnvSettingsIntegrationsCloudflareIndexRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute
   '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/': typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute
 }
@@ -2364,6 +2654,7 @@ export interface FileRouteTypes {
     | '/admin/requests/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/alerts'
+    | '/$org/$project/$env/annotations'
     | '/$org/$project/$env/configs'
     | '/$org/$project/$env/debug-artifacts'
     | '/$org/$project/$env/git'
@@ -2376,10 +2667,13 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/sql'
     | '/$org/$project/$env/user-store'
     | '/$org/settings/integrations/$integrationId'
+    | '/$org/settings/ket-shares/$shareId'
+    | '/$org/settings/ket-shares/requests'
     | '/$org/settings/webhooks/$webhookId'
     | '/s/report/$envId/$token'
     | '/$org/$project/$env/'
     | '/$org/settings/integrations/'
+    | '/$org/settings/ket-shares/'
     | '/$org/settings/webhooks/'
     | '/$org/$project/$env/agent/$'
     | '/$org/$project/$env/ai/budgets'
@@ -2433,6 +2727,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/requests/settings'
     | '/$org/$project/$env/revenue/explore'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/settings/annotations'
     | '/$org/$project/$env/settings/automation'
     | '/$org/$project/$env/settings/backups'
     | '/$org/$project/$env/settings/crash-alerts'
@@ -2491,7 +2786,14 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/attribution/spend/mapping'
     | '/$org/$project/$env/attribution/spend/settings'
     | '/$org/$project/$env/attribution/spend/sources'
+    | '/$org/$project/$env/compliance/legal/parties'
+    | '/$org/$project/$env/compliance/legal/policies'
+    | '/$org/$project/$env/compliance/legal/requests'
+    | '/$org/$project/$env/compliance/legal/ropa'
+    | '/$org/$project/$env/compliance/legal/settings'
+    | '/$org/$project/$env/compliance/legal/subprocessors'
     | '/$org/$project/$env/compliance/requests/$requestId'
+    | '/$org/$project/$env/compliance/requests/inbox'
     | '/$org/$project/$env/events/definitions/$name'
     | '/$org/$project/$env/experiments/$experimentId/setup'
     | '/$org/$project/$env/flags/$flagKey/approvals'
@@ -2518,6 +2820,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/nodes/$monitorId/token'
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
+    | '/$org/$project/$env/settings/crashes/releases'
     | '/$org/$project/$env/settings/environments/$envId'
     | '/$org/$project/$env/settings/integrations/$integrationId'
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
@@ -2529,6 +2832,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/requests/'
     | '/$org/$project/$env/ai/spend/'
     | '/$org/$project/$env/attribution/spend/'
+    | '/$org/$project/$env/compliance/legal/'
     | '/$org/$project/$env/compliance/requests/'
     | '/$org/$project/$env/events/definitions/'
     | '/$org/$project/$env/experiments/$experimentId/'
@@ -2546,11 +2850,26 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/settings/integrations/'
     | '/$org/$project/$env/ai/evals/datasets/$datasetId'
     | '/$org/$project/$env/ai/evals/runs/$runId'
+    | '/$org/$project/$env/compliance/legal/documents/$documentId'
+    | '/$org/$project/$env/compliance/legal/pages/$pageId'
+    | '/$org/$project/$env/compliance/legal/signatures/$envelopeId'
+    | '/$org/$project/$env/compliance/legal/signatures/new'
+    | '/$org/$project/$env/compliance/legal/templates/$templateId'
+    | '/$org/$project/$env/compliance/requests/forms/$formId'
     | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
     | '/$org/$project/$env/reports/$reportId/runs/$runId'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
+    | '/$org/$project/$env/settings/integrations/cloudflare/logpush'
+    | '/$org/$project/$env/settings/integrations/cloudflare/metrics'
+    | '/$org/$project/$env/settings/integrations/cloudflare/workers'
+    | '/$org/$project/$env/settings/integrations/cloudflare/zones'
+    | '/$org/$project/$env/compliance/legal/pages/'
+    | '/$org/$project/$env/compliance/legal/signatures/'
+    | '/$org/$project/$env/compliance/legal/templates/'
+    | '/$org/$project/$env/compliance/requests/forms/'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId/'
     | '/$org/$project/$env/scripts/$scriptId/versions/'
+    | '/$org/$project/$env/settings/integrations/cloudflare/'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/'
   fileRoutesByTo: FileRoutesByTo
@@ -2599,6 +2918,7 @@ export interface FileRouteTypes {
     | '/admin/requests'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/alerts'
+    | '/$org/$project/$env/annotations'
     | '/$org/$project/$env/configs'
     | '/$org/$project/$env/debug-artifacts'
     | '/$org/$project/$env/git'
@@ -2611,10 +2931,13 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/sql'
     | '/$org/$project/$env/user-store'
     | '/$org/settings/integrations/$integrationId'
+    | '/$org/settings/ket-shares/$shareId'
+    | '/$org/settings/ket-shares/requests'
     | '/$org/settings/webhooks/$webhookId'
     | '/s/report/$envId/$token'
     | '/$org/$project/$env'
     | '/$org/settings/integrations'
+    | '/$org/settings/ket-shares'
     | '/$org/settings/webhooks'
     | '/$org/$project/$env/agent/$'
     | '/$org/$project/$env/ai/budgets'
@@ -2664,6 +2987,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/requests/$requestId'
     | '/$org/$project/$env/requests/settings'
     | '/$org/$project/$env/revenue/explore'
+    | '/$org/$project/$env/settings/annotations'
     | '/$org/$project/$env/settings/automation'
     | '/$org/$project/$env/settings/backups'
     | '/$org/$project/$env/settings/crash-alerts'
@@ -2722,7 +3046,14 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/attribution/spend/mapping'
     | '/$org/$project/$env/attribution/spend/settings'
     | '/$org/$project/$env/attribution/spend/sources'
+    | '/$org/$project/$env/compliance/legal/parties'
+    | '/$org/$project/$env/compliance/legal/policies'
+    | '/$org/$project/$env/compliance/legal/requests'
+    | '/$org/$project/$env/compliance/legal/ropa'
+    | '/$org/$project/$env/compliance/legal/settings'
+    | '/$org/$project/$env/compliance/legal/subprocessors'
     | '/$org/$project/$env/compliance/requests/$requestId'
+    | '/$org/$project/$env/compliance/requests/inbox'
     | '/$org/$project/$env/events/definitions/$name'
     | '/$org/$project/$env/experiments/$experimentId/setup'
     | '/$org/$project/$env/flags/$flagKey/approvals'
@@ -2749,6 +3080,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/nodes/$monitorId/token'
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
+    | '/$org/$project/$env/settings/crashes/releases'
     | '/$org/$project/$env/settings/environments/$envId'
     | '/$org/$project/$env/settings/integrations/$integrationId'
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
@@ -2760,6 +3092,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/requests'
     | '/$org/$project/$env/ai/spend'
     | '/$org/$project/$env/attribution/spend'
+    | '/$org/$project/$env/compliance/legal'
     | '/$org/$project/$env/compliance/requests'
     | '/$org/$project/$env/events/definitions'
     | '/$org/$project/$env/experiments/$experimentId'
@@ -2777,11 +3110,26 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/settings/integrations'
     | '/$org/$project/$env/ai/evals/datasets/$datasetId'
     | '/$org/$project/$env/ai/evals/runs/$runId'
+    | '/$org/$project/$env/compliance/legal/documents/$documentId'
+    | '/$org/$project/$env/compliance/legal/pages/$pageId'
+    | '/$org/$project/$env/compliance/legal/signatures/$envelopeId'
+    | '/$org/$project/$env/compliance/legal/signatures/new'
+    | '/$org/$project/$env/compliance/legal/templates/$templateId'
+    | '/$org/$project/$env/compliance/requests/forms/$formId'
     | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
     | '/$org/$project/$env/reports/$reportId/runs/$runId'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
+    | '/$org/$project/$env/settings/integrations/cloudflare/logpush'
+    | '/$org/$project/$env/settings/integrations/cloudflare/metrics'
+    | '/$org/$project/$env/settings/integrations/cloudflare/workers'
+    | '/$org/$project/$env/settings/integrations/cloudflare/zones'
+    | '/$org/$project/$env/compliance/legal/pages'
+    | '/$org/$project/$env/compliance/legal/signatures'
+    | '/$org/$project/$env/compliance/legal/templates'
+    | '/$org/$project/$env/compliance/requests/forms'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId'
     | '/$org/$project/$env/scripts/$scriptId/versions'
+    | '/$org/$project/$env/settings/integrations/cloudflare'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs'
   id:
@@ -2835,6 +3183,7 @@ export interface FileRouteTypes {
     | '/admin/requests/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/alerts'
+    | '/$org/$project/$env/annotations'
     | '/$org/$project/$env/configs'
     | '/$org/$project/$env/debug-artifacts'
     | '/$org/$project/$env/git'
@@ -2847,10 +3196,13 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/sql'
     | '/$org/$project/$env/user-store'
     | '/$org/settings/integrations/$integrationId'
+    | '/$org/settings/ket-shares/$shareId'
+    | '/$org/settings/ket-shares/requests'
     | '/$org/settings/webhooks/$webhookId'
     | '/s/report/$envId/$token'
     | '/$org/$project/$env/'
     | '/$org/settings/integrations/'
+    | '/$org/settings/ket-shares/'
     | '/$org/settings/webhooks/'
     | '/$org/$project/$env/agent/$'
     | '/$org/$project/$env/ai/budgets'
@@ -2904,6 +3256,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/requests/settings'
     | '/$org/$project/$env/revenue/explore'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/settings/annotations'
     | '/$org/$project/$env/settings/automation'
     | '/$org/$project/$env/settings/backups'
     | '/$org/$project/$env/settings/crash-alerts'
@@ -2962,7 +3315,14 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/attribution/spend/mapping'
     | '/$org/$project/$env/attribution/spend/settings'
     | '/$org/$project/$env/attribution/spend/sources'
+    | '/$org/$project/$env/compliance/legal/parties'
+    | '/$org/$project/$env/compliance/legal/policies'
+    | '/$org/$project/$env/compliance/legal/requests'
+    | '/$org/$project/$env/compliance/legal/ropa'
+    | '/$org/$project/$env/compliance/legal/settings'
+    | '/$org/$project/$env/compliance/legal/subprocessors'
     | '/$org/$project/$env/compliance/requests/$requestId'
+    | '/$org/$project/$env/compliance/requests/inbox'
     | '/$org/$project/$env/events/definitions/$name'
     | '/$org/$project/$env/experiments/$experimentId/setup'
     | '/$org/$project/$env/flags/$flagKey/approvals'
@@ -2989,6 +3349,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/nodes/$monitorId/token'
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
+    | '/$org/$project/$env/settings/crashes_/releases'
     | '/$org/$project/$env/settings/environments/$envId'
     | '/$org/$project/$env/settings/integrations/$integrationId'
     | '/$org/$project/$env/webhooks/incoming/$webhookId'
@@ -3000,6 +3361,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/ai/requests/'
     | '/$org/$project/$env/ai/spend/'
     | '/$org/$project/$env/attribution/spend/'
+    | '/$org/$project/$env/compliance/legal/'
     | '/$org/$project/$env/compliance/requests/'
     | '/$org/$project/$env/events/definitions/'
     | '/$org/$project/$env/experiments/$experimentId/'
@@ -3017,11 +3379,26 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/settings/integrations/'
     | '/$org/$project/$env/ai/evals/datasets/$datasetId'
     | '/$org/$project/$env/ai/evals/runs/$runId'
+    | '/$org/$project/$env/compliance/legal/documents/$documentId'
+    | '/$org/$project/$env/compliance/legal/pages/$pageId'
+    | '/$org/$project/$env/compliance/legal/signatures/$envelopeId'
+    | '/$org/$project/$env/compliance/legal/signatures/new'
+    | '/$org/$project/$env/compliance/legal/templates/$templateId'
+    | '/$org/$project/$env/compliance/requests/forms/$formId'
     | '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
     | '/$org/$project/$env/reports/$reportId/runs/$runId'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
+    | '/$org/$project/$env/settings/integrations/cloudflare/logpush'
+    | '/$org/$project/$env/settings/integrations/cloudflare/metrics'
+    | '/$org/$project/$env/settings/integrations/cloudflare/workers'
+    | '/$org/$project/$env/settings/integrations/cloudflare/zones'
+    | '/$org/$project/$env/compliance/legal/pages/'
+    | '/$org/$project/$env/compliance/legal/signatures/'
+    | '/$org/$project/$env/compliance/legal/templates/'
+    | '/$org/$project/$env/compliance/requests/forms/'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId/'
     | '/$org/$project/$env/scripts/$scriptId/versions/'
+    | '/$org/$project/$env/settings/integrations/cloudflare/'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/$runId'
     | '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/'
   fileRoutesById: FileRoutesById
@@ -3393,6 +3770,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvAlertsRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/annotations': {
+      id: '/$org/$project/$env/annotations'
+      path: '/annotations'
+      fullPath: '/$org/$project/$env/annotations'
+      preLoaderRoute: typeof OrgProjectEnvAnnotationsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/configs': {
       id: '/$org/$project/$env/configs'
       path: '/configs'
@@ -3482,6 +3866,27 @@ declare module '@tanstack/react-router' {
       path: '/settings/integrations/$integrationId'
       fullPath: '/$org/settings/integrations/$integrationId'
       preLoaderRoute: typeof OrgSettingsIntegrationsIntegrationIdRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/settings/ket-shares/': {
+      id: '/$org/settings/ket-shares/'
+      path: '/settings/ket-shares'
+      fullPath: '/$org/settings/ket-shares/'
+      preLoaderRoute: typeof OrgSettingsKetSharesIndexRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/settings/ket-shares/$shareId': {
+      id: '/$org/settings/ket-shares/$shareId'
+      path: '/settings/ket-shares/$shareId'
+      fullPath: '/$org/settings/ket-shares/$shareId'
+      preLoaderRoute: typeof OrgSettingsKetSharesShareIdRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/settings/ket-shares/requests': {
+      id: '/$org/settings/ket-shares/requests'
+      path: '/settings/ket-shares/requests'
+      fullPath: '/$org/settings/ket-shares/requests'
+      preLoaderRoute: typeof OrgSettingsKetSharesRequestsRouteImport
       parentRoute: typeof OrgRoute
     }
     '/$org/settings/webhooks/': {
@@ -4023,6 +4428,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/settings/annotations': {
+      id: '/$org/$project/$env/settings/annotations'
+      path: '/settings/annotations'
+      fullPath: '/$org/$project/$env/settings/annotations'
+      preLoaderRoute: typeof OrgProjectEnvSettingsAnnotationsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/settings/automation': {
       id: '/$org/$project/$env/settings/automation'
       path: '/settings/automation'
@@ -4331,6 +4743,55 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvAttributionSpendSourcesRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/compliance/legal/': {
+      id: '/$org/$project/$env/compliance/legal/'
+      path: '/compliance/legal'
+      fullPath: '/$org/$project/$env/compliance/legal/'
+      preLoaderRoute: typeof OrgProjectEnvComplianceLegalIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/compliance/legal/parties': {
+      id: '/$org/$project/$env/compliance/legal/parties'
+      path: '/compliance/legal/parties'
+      fullPath: '/$org/$project/$env/compliance/legal/parties'
+      preLoaderRoute: typeof OrgProjectEnvComplianceLegalPartiesRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/compliance/legal/policies': {
+      id: '/$org/$project/$env/compliance/legal/policies'
+      path: '/compliance/legal/policies'
+      fullPath: '/$org/$project/$env/compliance/legal/policies'
+      preLoaderRoute: typeof OrgProjectEnvComplianceLegalPoliciesRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/compliance/legal/requests': {
+      id: '/$org/$project/$env/compliance/legal/requests'
+      path: '/compliance/legal/requests'
+      fullPath: '/$org/$project/$env/compliance/legal/requests'
+      preLoaderRoute: typeof OrgProjectEnvComplianceLegalRequestsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/compliance/legal/ropa': {
+      id: '/$org/$project/$env/compliance/legal/ropa'
+      path: '/compliance/legal/ropa'
+      fullPath: '/$org/$project/$env/compliance/legal/ropa'
+      preLoaderRoute: typeof OrgProjectEnvComplianceLegalRopaRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/compliance/legal/settings': {
+      id: '/$org/$project/$env/compliance/legal/settings'
+      path: '/compliance/legal/settings'
+      fullPath: '/$org/$project/$env/compliance/legal/settings'
+      preLoaderRoute: typeof OrgProjectEnvComplianceLegalSettingsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/compliance/legal/subprocessors': {
+      id: '/$org/$project/$env/compliance/legal/subprocessors'
+      path: '/compliance/legal/subprocessors'
+      fullPath: '/$org/$project/$env/compliance/legal/subprocessors'
+      preLoaderRoute: typeof OrgProjectEnvComplianceLegalSubprocessorsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/compliance/requests/': {
       id: '/$org/$project/$env/compliance/requests/'
       path: '/compliance/requests'
@@ -4343,6 +4804,13 @@ declare module '@tanstack/react-router' {
       path: '/compliance/requests/$requestId'
       fullPath: '/$org/$project/$env/compliance/requests/$requestId'
       preLoaderRoute: typeof OrgProjectEnvComplianceRequestsRequestIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/compliance/requests/inbox': {
+      id: '/$org/$project/$env/compliance/requests/inbox'
+      path: '/compliance/requests/inbox'
+      fullPath: '/$org/$project/$env/compliance/requests/inbox'
+      preLoaderRoute: typeof OrgProjectEnvComplianceRequestsInboxRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/events/definitions/': {
@@ -4611,6 +5079,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdInvocationsRouteImport
       parentRoute: typeof OrgProjectEnvScriptsScriptIdRoute
     }
+    '/$org/$project/$env/settings/crashes_/releases': {
+      id: '/$org/$project/$env/settings/crashes_/releases'
+      path: '/settings/crashes/releases'
+      fullPath: '/$org/$project/$env/settings/crashes/releases'
+      preLoaderRoute: typeof OrgProjectEnvSettingsCrashesReleasesRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/settings/environments/': {
       id: '/$org/$project/$env/settings/environments/'
       path: '/settings/environments'
@@ -4660,6 +5135,76 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvAiEvalsRunsRunIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/compliance/legal/documents/$documentId': {
+      id: '/$org/$project/$env/compliance/legal/documents/$documentId'
+      path: '/compliance/legal/documents/$documentId'
+      fullPath: '/$org/$project/$env/compliance/legal/documents/$documentId'
+      preLoaderRoute: typeof OrgProjectEnvComplianceLegalDocumentsDocumentIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/compliance/legal/pages/': {
+      id: '/$org/$project/$env/compliance/legal/pages/'
+      path: '/compliance/legal/pages'
+      fullPath: '/$org/$project/$env/compliance/legal/pages/'
+      preLoaderRoute: typeof OrgProjectEnvComplianceLegalPagesIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/compliance/legal/pages/$pageId': {
+      id: '/$org/$project/$env/compliance/legal/pages/$pageId'
+      path: '/compliance/legal/pages/$pageId'
+      fullPath: '/$org/$project/$env/compliance/legal/pages/$pageId'
+      preLoaderRoute: typeof OrgProjectEnvComplianceLegalPagesPageIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/compliance/legal/signatures/': {
+      id: '/$org/$project/$env/compliance/legal/signatures/'
+      path: '/compliance/legal/signatures'
+      fullPath: '/$org/$project/$env/compliance/legal/signatures/'
+      preLoaderRoute: typeof OrgProjectEnvComplianceLegalSignaturesIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/compliance/legal/signatures/$envelopeId': {
+      id: '/$org/$project/$env/compliance/legal/signatures/$envelopeId'
+      path: '/compliance/legal/signatures/$envelopeId'
+      fullPath: '/$org/$project/$env/compliance/legal/signatures/$envelopeId'
+      preLoaderRoute: typeof OrgProjectEnvComplianceLegalSignaturesEnvelopeIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/compliance/legal/signatures/new': {
+      id: '/$org/$project/$env/compliance/legal/signatures/new'
+      path: '/compliance/legal/signatures/new'
+      fullPath: '/$org/$project/$env/compliance/legal/signatures/new'
+      preLoaderRoute: typeof OrgProjectEnvComplianceLegalSignaturesNewRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/compliance/legal/templates/': {
+      id: '/$org/$project/$env/compliance/legal/templates/'
+      path: '/compliance/legal/templates'
+      fullPath: '/$org/$project/$env/compliance/legal/templates/'
+      preLoaderRoute: typeof OrgProjectEnvComplianceLegalTemplatesIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/compliance/legal/templates/$templateId': {
+      id: '/$org/$project/$env/compliance/legal/templates/$templateId'
+      path: '/compliance/legal/templates/$templateId'
+      fullPath: '/$org/$project/$env/compliance/legal/templates/$templateId'
+      preLoaderRoute: typeof OrgProjectEnvComplianceLegalTemplatesTemplateIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/compliance/requests/forms/': {
+      id: '/$org/$project/$env/compliance/requests/forms/'
+      path: '/compliance/requests/forms'
+      fullPath: '/$org/$project/$env/compliance/requests/forms/'
+      preLoaderRoute: typeof OrgProjectEnvComplianceRequestsFormsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/compliance/requests/forms/$formId': {
+      id: '/$org/$project/$env/compliance/requests/forms/$formId'
+      path: '/compliance/requests/forms/$formId'
+      fullPath: '/$org/$project/$env/compliance/requests/forms/$formId'
+      preLoaderRoute: typeof OrgProjectEnvComplianceRequestsFormsFormIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/issues/$issueId/occurrences/$crashId': {
       id: '/$org/$project/$env/issues/$issueId/occurrences/$crashId'
       path: '/issues/$issueId/occurrences/$crashId'
@@ -4694,6 +5239,41 @@ declare module '@tanstack/react-router' {
       fullPath: '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
       preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRouteImport
       parentRoute: typeof OrgProjectEnvScriptsScriptIdRoute
+    }
+    '/$org/$project/$env/settings/integrations/cloudflare/': {
+      id: '/$org/$project/$env/settings/integrations/cloudflare/'
+      path: '/settings/integrations/cloudflare'
+      fullPath: '/$org/$project/$env/settings/integrations/cloudflare/'
+      preLoaderRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/integrations/cloudflare/logpush': {
+      id: '/$org/$project/$env/settings/integrations/cloudflare/logpush'
+      path: '/settings/integrations/cloudflare/logpush'
+      fullPath: '/$org/$project/$env/settings/integrations/cloudflare/logpush'
+      preLoaderRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareLogpushRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/integrations/cloudflare/metrics': {
+      id: '/$org/$project/$env/settings/integrations/cloudflare/metrics'
+      path: '/settings/integrations/cloudflare/metrics'
+      fullPath: '/$org/$project/$env/settings/integrations/cloudflare/metrics'
+      preLoaderRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareMetricsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/integrations/cloudflare/workers': {
+      id: '/$org/$project/$env/settings/integrations/cloudflare/workers'
+      path: '/settings/integrations/cloudflare/workers'
+      fullPath: '/$org/$project/$env/settings/integrations/cloudflare/workers'
+      preLoaderRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareWorkersRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/integrations/cloudflare/zones': {
+      id: '/$org/$project/$env/settings/integrations/cloudflare/zones'
+      path: '/settings/integrations/cloudflare/zones'
+      fullPath: '/$org/$project/$env/settings/integrations/cloudflare/zones'
+      preLoaderRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareZonesRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/': {
       id: '/$org/$project/$env/messaging/broadcasts/$broadcastId/runs/'
@@ -4836,6 +5416,7 @@ const OrgProjectEnvScriptsScriptIdRouteWithChildren =
 interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSplatRoute: typeof OrgProjectEnvSplatRoute
   OrgProjectEnvAlertsRoute: typeof OrgProjectEnvAlertsRoute
+  OrgProjectEnvAnnotationsRoute: typeof OrgProjectEnvAnnotationsRoute
   OrgProjectEnvConfigsRoute: typeof OrgProjectEnvConfigsRoute
   OrgProjectEnvDebugArtifactsRoute: typeof OrgProjectEnvDebugArtifactsRoute
   OrgProjectEnvGitRoute: typeof OrgProjectEnvGitRoute
@@ -4900,6 +5481,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvRequestsSettingsRoute: typeof OrgProjectEnvRequestsSettingsRoute
   OrgProjectEnvRevenueExploreRoute: typeof OrgProjectEnvRevenueExploreRoute
   OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
+  OrgProjectEnvSettingsAnnotationsRoute: typeof OrgProjectEnvSettingsAnnotationsRoute
   OrgProjectEnvSettingsAutomationRoute: typeof OrgProjectEnvSettingsAutomationRoute
   OrgProjectEnvSettingsBackupsRoute: typeof OrgProjectEnvSettingsBackupsRoute
   OrgProjectEnvSettingsCrashAlertsRoute: typeof OrgProjectEnvSettingsCrashAlertsRoute
@@ -4958,13 +5540,21 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvAttributionSpendMappingRoute: typeof OrgProjectEnvAttributionSpendMappingRoute
   OrgProjectEnvAttributionSpendSettingsRoute: typeof OrgProjectEnvAttributionSpendSettingsRoute
   OrgProjectEnvAttributionSpendSourcesRoute: typeof OrgProjectEnvAttributionSpendSourcesRoute
+  OrgProjectEnvComplianceLegalPartiesRoute: typeof OrgProjectEnvComplianceLegalPartiesRoute
+  OrgProjectEnvComplianceLegalPoliciesRoute: typeof OrgProjectEnvComplianceLegalPoliciesRoute
+  OrgProjectEnvComplianceLegalRequestsRoute: typeof OrgProjectEnvComplianceLegalRequestsRoute
+  OrgProjectEnvComplianceLegalRopaRoute: typeof OrgProjectEnvComplianceLegalRopaRoute
+  OrgProjectEnvComplianceLegalSettingsRoute: typeof OrgProjectEnvComplianceLegalSettingsRoute
+  OrgProjectEnvComplianceLegalSubprocessorsRoute: typeof OrgProjectEnvComplianceLegalSubprocessorsRoute
   OrgProjectEnvComplianceRequestsRequestIdRoute: typeof OrgProjectEnvComplianceRequestsRequestIdRoute
+  OrgProjectEnvComplianceRequestsInboxRoute: typeof OrgProjectEnvComplianceRequestsInboxRoute
   OrgProjectEnvEventsDefinitionsNameRoute: typeof OrgProjectEnvEventsDefinitionsNameRoute
   OrgProjectEnvGroupsGroupTypeGroupKeyRoute: typeof OrgProjectEnvGroupsGroupTypeGroupKeyRoute
   OrgProjectEnvMessagingCrmSyncIdRoute: typeof OrgProjectEnvMessagingCrmSyncIdRoute
   OrgProjectEnvMessagingInAppMessageIdRoute: typeof OrgProjectEnvMessagingInAppMessageIdRoute
   OrgProjectEnvMessagingJourneysJourneyIdRoute: typeof OrgProjectEnvMessagingJourneysJourneyIdRoute
   OrgProjectEnvMessagingTemplatesTemplateIdRoute: typeof OrgProjectEnvMessagingTemplatesTemplateIdRoute
+  OrgProjectEnvSettingsCrashesReleasesRoute: typeof OrgProjectEnvSettingsCrashesReleasesRoute
   OrgProjectEnvSettingsEnvironmentsEnvIdRoute: typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
   OrgProjectEnvSettingsIntegrationsIntegrationIdRoute: typeof OrgProjectEnvSettingsIntegrationsIntegrationIdRoute
   OrgProjectEnvWebhooksIncomingWebhookIdRoute: typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
@@ -4976,6 +5566,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvAiRequestsIndexRoute: typeof OrgProjectEnvAiRequestsIndexRoute
   OrgProjectEnvAiSpendIndexRoute: typeof OrgProjectEnvAiSpendIndexRoute
   OrgProjectEnvAttributionSpendIndexRoute: typeof OrgProjectEnvAttributionSpendIndexRoute
+  OrgProjectEnvComplianceLegalIndexRoute: typeof OrgProjectEnvComplianceLegalIndexRoute
   OrgProjectEnvComplianceRequestsIndexRoute: typeof OrgProjectEnvComplianceRequestsIndexRoute
   OrgProjectEnvEventsDefinitionsIndexRoute: typeof OrgProjectEnvEventsDefinitionsIndexRoute
   OrgProjectEnvIssuesIssueIdIndexRoute: typeof OrgProjectEnvIssuesIssueIdIndexRoute
@@ -4989,9 +5580,24 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSettingsIntegrationsIndexRoute: typeof OrgProjectEnvSettingsIntegrationsIndexRoute
   OrgProjectEnvAiEvalsDatasetsDatasetIdRoute: typeof OrgProjectEnvAiEvalsDatasetsDatasetIdRoute
   OrgProjectEnvAiEvalsRunsRunIdRoute: typeof OrgProjectEnvAiEvalsRunsRunIdRoute
+  OrgProjectEnvComplianceLegalDocumentsDocumentIdRoute: typeof OrgProjectEnvComplianceLegalDocumentsDocumentIdRoute
+  OrgProjectEnvComplianceLegalPagesPageIdRoute: typeof OrgProjectEnvComplianceLegalPagesPageIdRoute
+  OrgProjectEnvComplianceLegalSignaturesEnvelopeIdRoute: typeof OrgProjectEnvComplianceLegalSignaturesEnvelopeIdRoute
+  OrgProjectEnvComplianceLegalSignaturesNewRoute: typeof OrgProjectEnvComplianceLegalSignaturesNewRoute
+  OrgProjectEnvComplianceLegalTemplatesTemplateIdRoute: typeof OrgProjectEnvComplianceLegalTemplatesTemplateIdRoute
+  OrgProjectEnvComplianceRequestsFormsFormIdRoute: typeof OrgProjectEnvComplianceRequestsFormsFormIdRoute
   OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute: typeof OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute
   OrgProjectEnvReportsReportIdRunsRunIdRoute: typeof OrgProjectEnvReportsReportIdRunsRunIdRoute
+  OrgProjectEnvSettingsIntegrationsCloudflareLogpushRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareLogpushRoute
+  OrgProjectEnvSettingsIntegrationsCloudflareMetricsRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareMetricsRoute
+  OrgProjectEnvSettingsIntegrationsCloudflareWorkersRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareWorkersRoute
+  OrgProjectEnvSettingsIntegrationsCloudflareZonesRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareZonesRoute
+  OrgProjectEnvComplianceLegalPagesIndexRoute: typeof OrgProjectEnvComplianceLegalPagesIndexRoute
+  OrgProjectEnvComplianceLegalSignaturesIndexRoute: typeof OrgProjectEnvComplianceLegalSignaturesIndexRoute
+  OrgProjectEnvComplianceLegalTemplatesIndexRoute: typeof OrgProjectEnvComplianceLegalTemplatesIndexRoute
+  OrgProjectEnvComplianceRequestsFormsIndexRoute: typeof OrgProjectEnvComplianceRequestsFormsIndexRoute
   OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute: typeof OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute
+  OrgProjectEnvSettingsIntegrationsCloudflareIndexRoute: typeof OrgProjectEnvSettingsIntegrationsCloudflareIndexRoute
   OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute: typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute
   OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute: typeof OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute
 }
@@ -4999,6 +5605,7 @@ interface OrgProjectEnvRouteChildren {
 const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSplatRoute: OrgProjectEnvSplatRoute,
   OrgProjectEnvAlertsRoute: OrgProjectEnvAlertsRoute,
+  OrgProjectEnvAnnotationsRoute: OrgProjectEnvAnnotationsRoute,
   OrgProjectEnvConfigsRoute: OrgProjectEnvConfigsRoute,
   OrgProjectEnvDebugArtifactsRoute: OrgProjectEnvDebugArtifactsRoute,
   OrgProjectEnvGitRoute: OrgProjectEnvGitRoute,
@@ -5074,6 +5681,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvRevenueExploreRoute: OrgProjectEnvRevenueExploreRoute,
   OrgProjectEnvScriptsScriptIdRoute:
     OrgProjectEnvScriptsScriptIdRouteWithChildren,
+  OrgProjectEnvSettingsAnnotationsRoute: OrgProjectEnvSettingsAnnotationsRoute,
   OrgProjectEnvSettingsAutomationRoute: OrgProjectEnvSettingsAutomationRoute,
   OrgProjectEnvSettingsBackupsRoute: OrgProjectEnvSettingsBackupsRoute,
   OrgProjectEnvSettingsCrashAlertsRoute: OrgProjectEnvSettingsCrashAlertsRoute,
@@ -5139,8 +5747,21 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
     OrgProjectEnvAttributionSpendSettingsRoute,
   OrgProjectEnvAttributionSpendSourcesRoute:
     OrgProjectEnvAttributionSpendSourcesRoute,
+  OrgProjectEnvComplianceLegalPartiesRoute:
+    OrgProjectEnvComplianceLegalPartiesRoute,
+  OrgProjectEnvComplianceLegalPoliciesRoute:
+    OrgProjectEnvComplianceLegalPoliciesRoute,
+  OrgProjectEnvComplianceLegalRequestsRoute:
+    OrgProjectEnvComplianceLegalRequestsRoute,
+  OrgProjectEnvComplianceLegalRopaRoute: OrgProjectEnvComplianceLegalRopaRoute,
+  OrgProjectEnvComplianceLegalSettingsRoute:
+    OrgProjectEnvComplianceLegalSettingsRoute,
+  OrgProjectEnvComplianceLegalSubprocessorsRoute:
+    OrgProjectEnvComplianceLegalSubprocessorsRoute,
   OrgProjectEnvComplianceRequestsRequestIdRoute:
     OrgProjectEnvComplianceRequestsRequestIdRoute,
+  OrgProjectEnvComplianceRequestsInboxRoute:
+    OrgProjectEnvComplianceRequestsInboxRoute,
   OrgProjectEnvEventsDefinitionsNameRoute:
     OrgProjectEnvEventsDefinitionsNameRoute,
   OrgProjectEnvGroupsGroupTypeGroupKeyRoute:
@@ -5152,6 +5773,8 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
     OrgProjectEnvMessagingJourneysJourneyIdRoute,
   OrgProjectEnvMessagingTemplatesTemplateIdRoute:
     OrgProjectEnvMessagingTemplatesTemplateIdRoute,
+  OrgProjectEnvSettingsCrashesReleasesRoute:
+    OrgProjectEnvSettingsCrashesReleasesRoute,
   OrgProjectEnvSettingsEnvironmentsEnvIdRoute:
     OrgProjectEnvSettingsEnvironmentsEnvIdRoute,
   OrgProjectEnvSettingsIntegrationsIntegrationIdRoute:
@@ -5168,6 +5791,8 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvAiSpendIndexRoute: OrgProjectEnvAiSpendIndexRoute,
   OrgProjectEnvAttributionSpendIndexRoute:
     OrgProjectEnvAttributionSpendIndexRoute,
+  OrgProjectEnvComplianceLegalIndexRoute:
+    OrgProjectEnvComplianceLegalIndexRoute,
   OrgProjectEnvComplianceRequestsIndexRoute:
     OrgProjectEnvComplianceRequestsIndexRoute,
   OrgProjectEnvEventsDefinitionsIndexRoute:
@@ -5190,12 +5815,42 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvAiEvalsDatasetsDatasetIdRoute:
     OrgProjectEnvAiEvalsDatasetsDatasetIdRoute,
   OrgProjectEnvAiEvalsRunsRunIdRoute: OrgProjectEnvAiEvalsRunsRunIdRoute,
+  OrgProjectEnvComplianceLegalDocumentsDocumentIdRoute:
+    OrgProjectEnvComplianceLegalDocumentsDocumentIdRoute,
+  OrgProjectEnvComplianceLegalPagesPageIdRoute:
+    OrgProjectEnvComplianceLegalPagesPageIdRoute,
+  OrgProjectEnvComplianceLegalSignaturesEnvelopeIdRoute:
+    OrgProjectEnvComplianceLegalSignaturesEnvelopeIdRoute,
+  OrgProjectEnvComplianceLegalSignaturesNewRoute:
+    OrgProjectEnvComplianceLegalSignaturesNewRoute,
+  OrgProjectEnvComplianceLegalTemplatesTemplateIdRoute:
+    OrgProjectEnvComplianceLegalTemplatesTemplateIdRoute,
+  OrgProjectEnvComplianceRequestsFormsFormIdRoute:
+    OrgProjectEnvComplianceRequestsFormsFormIdRoute,
   OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute:
     OrgProjectEnvIssuesIssueIdOccurrencesCrashIdRoute,
   OrgProjectEnvReportsReportIdRunsRunIdRoute:
     OrgProjectEnvReportsReportIdRunsRunIdRoute,
+  OrgProjectEnvSettingsIntegrationsCloudflareLogpushRoute:
+    OrgProjectEnvSettingsIntegrationsCloudflareLogpushRoute,
+  OrgProjectEnvSettingsIntegrationsCloudflareMetricsRoute:
+    OrgProjectEnvSettingsIntegrationsCloudflareMetricsRoute,
+  OrgProjectEnvSettingsIntegrationsCloudflareWorkersRoute:
+    OrgProjectEnvSettingsIntegrationsCloudflareWorkersRoute,
+  OrgProjectEnvSettingsIntegrationsCloudflareZonesRoute:
+    OrgProjectEnvSettingsIntegrationsCloudflareZonesRoute,
+  OrgProjectEnvComplianceLegalPagesIndexRoute:
+    OrgProjectEnvComplianceLegalPagesIndexRoute,
+  OrgProjectEnvComplianceLegalSignaturesIndexRoute:
+    OrgProjectEnvComplianceLegalSignaturesIndexRoute,
+  OrgProjectEnvComplianceLegalTemplatesIndexRoute:
+    OrgProjectEnvComplianceLegalTemplatesIndexRoute,
+  OrgProjectEnvComplianceRequestsFormsIndexRoute:
+    OrgProjectEnvComplianceRequestsFormsIndexRoute,
   OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute:
     OrgProjectEnvMessagingBroadcastsBroadcastIdIndexRoute,
+  OrgProjectEnvSettingsIntegrationsCloudflareIndexRoute:
+    OrgProjectEnvSettingsIntegrationsCloudflareIndexRoute,
   OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute:
     OrgProjectEnvMessagingBroadcastsBroadcastIdRunsRunIdRoute,
   OrgProjectEnvMessagingBroadcastsBroadcastIdRunsIndexRoute:
@@ -5235,8 +5890,11 @@ interface OrgRouteChildren {
   OrgSettingsSsoRoute: typeof OrgSettingsSsoRoute
   OrgSettingsIndexRoute: typeof OrgSettingsIndexRoute
   OrgSettingsIntegrationsIntegrationIdRoute: typeof OrgSettingsIntegrationsIntegrationIdRoute
+  OrgSettingsKetSharesShareIdRoute: typeof OrgSettingsKetSharesShareIdRoute
+  OrgSettingsKetSharesRequestsRoute: typeof OrgSettingsKetSharesRequestsRoute
   OrgSettingsWebhooksWebhookIdRoute: typeof OrgSettingsWebhooksWebhookIdRoute
   OrgSettingsIntegrationsIndexRoute: typeof OrgSettingsIntegrationsIndexRoute
+  OrgSettingsKetSharesIndexRoute: typeof OrgSettingsKetSharesIndexRoute
   OrgSettingsWebhooksIndexRoute: typeof OrgSettingsWebhooksIndexRoute
 }
 
@@ -5256,8 +5914,11 @@ const OrgRouteChildren: OrgRouteChildren = {
   OrgSettingsIndexRoute: OrgSettingsIndexRoute,
   OrgSettingsIntegrationsIntegrationIdRoute:
     OrgSettingsIntegrationsIntegrationIdRoute,
+  OrgSettingsKetSharesShareIdRoute: OrgSettingsKetSharesShareIdRoute,
+  OrgSettingsKetSharesRequestsRoute: OrgSettingsKetSharesRequestsRoute,
   OrgSettingsWebhooksWebhookIdRoute: OrgSettingsWebhooksWebhookIdRoute,
   OrgSettingsIntegrationsIndexRoute: OrgSettingsIntegrationsIndexRoute,
+  OrgSettingsKetSharesIndexRoute: OrgSettingsKetSharesIndexRoute,
   OrgSettingsWebhooksIndexRoute: OrgSettingsWebhooksIndexRoute,
 }
 

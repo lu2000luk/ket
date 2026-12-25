@@ -75,7 +75,12 @@ endpoints.
 | `dsr.completed` | yes | A data subject request finished: erasure physically applied, export built, objection or restriction in force, or rectification applied. Propagate it to your own copies of the person's data. |
 | `dsr.export_ready` | yes | An access request's export is ready: `download_url` is a link to the zip valid until `download_expires_at` (7 days, then the export is deleted), for your backend to hand to the person. |
 | `dsr.failed` | yes | A data subject request failed: `error` says which stores could not be erased or why the subject could not be resolved. dsr.get shows the per-store tasks. |
+| `dsr.form_flood` | yes | A data request form got more submissions in an hour than its `protection.rate.form_per_hour`: it answers 429 until the hour's count falls. At most one event per form and hour. |
 | `dsr.logically_complete` | yes | A data subject erasure is logically complete: every store verified that none of the person's data is visible any more. Physical removal follows within the weekly purge (dsr.completed). |
+| `dsr.overdue` | yes | A data subject request (or a form submission nobody accepted yet) is still open 7 days before its deadline (`stage` due_soon) or at it (`stage` overdue). `id` is the `dsr_` or `dss_` id. |
+| `dsr_submission.needs_review` | yes | A submission waits for a member: `reason` says why (identifiers of different people, an uploaded file, manual review asked by the form, nothing verified). Accept or reject it with dsr_submissions.accept / reject. |
+| `dsr_submission.received` | yes | Someone submitted a data request form. The identity they gave is not in the event: read it with dsr_submissions.get (pii:read). |
+| `dsr_submission.verified` | yes | The requester of a submission proved who they are (email link or code, user token, or your app said so). |
 | `experiment.concluded` | yes | An experiment was concluded: `decision` holds the shipped variant, who, when and the comment. |
 | `experiment.guardrail_breached` | yes | An experiment analysis found a guardrail metric harmed (one-sided test at guardrail_alpha, sequential when the experiment is). Sent when a metric x variant pair is newly breached in the current window (`new`; `breached` lists all); `stopped` is true when stop_on_guardrail stopped it. |
 | `experiment.srm_mismatch` | yes | An experiment analysis found a sample ratio mismatch (chi-squared of exposed units against the split weights below srm_alpha): its results are untrustworthy until the cause is fixed. |
@@ -125,8 +130,24 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 | `backup.verify_failed` | yes | A backup failed its verification (after upload, the weekly deep check or backups.verify): the stored file does not match what was written or does not decode. |
 | `environment.created` | yes | An environment was created in one of the org's projects. |
 | `environment.deleted` | yes | Not sent yet (no Op emits it in this version). An environment was deleted with its data (shredded). |
+| `forge_pr.closed` | yes | A pull or merge request Ket knew as open was closed without merging; its deploy request, if any, is rejected. Data as `forge_pr.opened`. |
+| `forge_pr.merged` | yes | A pull or merge request Ket knew as open was merged, on the forge or from Ket: `merged_by`, else as `forge_pr.opened`. Into an environment's branch it deploys, or its deploy waits for an approval. |
+| `forge_pr.opened` | yes | A pull or merge request into a branch Ket follows on the project's forge repository: somebody opened it there, or a change made in Ket became one because `target_branch` is protected or moved. `url`, `number`, `title`, both branches, `author` (null when Ket opened it) and, once it was read, the `deploy_request_id` it has when `target_branch` is an environment's. |
+| `git_source.failing` | yes | Following a project's primary forge repository failed `alert_after` times in a row; `error` is the last failure. What is deployed stays as it is. |
+| `git_source.migrated` | yes | A project's repository moved with its history: `direction` `to_forge` (it is `repository` now) or `to_ket` (it is Ket's own again). |
+| `git_source.migration_failed` | yes | A move of a project's repository ended with `error`. The project works as before; starting it again goes on where it stopped. |
+| `git_source.recovered` | yes | A failing forge git source synced cleanly again. |
+| `git_source.write_failed` | yes | A change that is live in Ket already (a rollback, a canary's end, a deleted script) could not be committed to the primary forge repository and is given up: commit it there by hand, or the next push to `branch` undoes it. |
 | `integration.failing` | yes | An integration failed 3 health checks in a row; `error` is the last failure, `project_id`/`env_id` its scope (null for an org integration). |
 | `integration.recovered` | yes | A failing integration passed its health check again. |
+| `legal_document.declined` | yes | A signer declined, which ends the envelope. The reason is in legal_envelopes.get. |
+| `legal_document.expiring` | yes | A legal document's renewal reminder is due: `expires_at` is at most `renewal_days` away. Sent once per document (again after `expires_at` or `renewal_days` changed). |
+| `legal_document.facts_changed` | yes | The install does something else than the published document says, found by the daily check: `changes` lists the entries, `draft_version` the version rendered for a sub-processor document (null: none). Sent once per change. |
+| `legal_document.published` | yes | A version of a policy or record went public at `url`. An earlier version stays readable there under `/v/<n>`. |
+| `legal_document.signature_expired` | yes | Not everybody signed in time: the envelope is closed and the document `ready` again. |
+| `legal_document.signed` | yes | Everybody has signed a legal document: the signed PDF is stored (legal_envelopes.download) and `sha256` is its hash. Names of signers are not in the event. |
+| `legal_request.needs_review` | yes | A document asked for on a request page waits for `legal_requests.approve` or `.reject`. `reason`: `approval` (the page wants it), `domain`, `party`, `failed` (`legal_requests.get` has the error) or `voided`. |
+| `legal_request.received` | yes | Somebody objected to an announced sub-processor change, or asked for a document on a request page and confirmed the email address. Who it is and what they wrote is read with `legal_requests.get`. |
 | `member.added` | yes | Not sent yet (no Op emits it in this version). A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is the granted role, `project_id` null for an org-level membership. |
 | `member.removed` | yes | Not sent yet (no Op emits it in this version). A member left the org or a project (removed, deprovisioned by SCIM); `role` is the role it held. |
 | `member.role_changed` | yes | Not sent yet (no Op emits it in this version). A member's role changed; `data.changes.role` is `[old, new]`, `role` in the object is the new one. |
@@ -138,6 +159,7 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 | `restore.finished` | yes | A restore finished: its rows were loaded and verified against the backup's manifest, caches invalidated and maintenance mode left. |
 | `restore.started` | yes | A restore began writing: validation and the pre_restore backup are done and its scope is in maintenance mode. Dry runs send no events. |
 | `sso.connection_changed` | yes | Not sent yet (no Op emits it in this version). An SSO (OIDC or SAML) connection of the org was created, updated, enabled, disabled or deleted; `change` names which. Secrets and certificates are never included. |
+| `subprocessors.changed` | yes | A change of the sub-processors was published and announced; it takes effect on `effective_at`. |
 
 ## Examples (`data.object`)
 
@@ -757,6 +779,17 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 }
 ```
 
+### `dsr.form_flood`
+
+```json
+{
+  "form_id": "dsf_01h455vb4pex5vsknk084sn02q",
+  "limit": 500,
+  "slug": "privacy",
+  "window": "2026-11-21T10"
+}
+```
+
 ### `dsr.logically_complete`
 
 ```json
@@ -773,6 +806,82 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "status": "logically_complete",
   "subject_kind": "app_user_id",
   "type": "erase"
+}
+```
+
+### `dsr.overdue`
+
+```json
+{
+  "deadline_at": "2026-12-21T10:00:00.000000Z",
+  "id": "dsr_01h455vb4pex5vsknk084sn02q",
+  "jurisdiction": "gdpr",
+  "requested_at": "2026-11-21T10:00:00.000000Z",
+  "stage": "due_soon",
+  "status": "processing",
+  "submission_id": "dss_01h455vb4pex5vsknk084sn02q",
+  "type": "erase"
+}
+```
+
+### `dsr_submission.needs_review`
+
+```json
+{
+  "deadline_at": "2026-12-21T10:00:00.000000Z",
+  "dsr_id": null,
+  "form_id": "dsf_01h455vb4pex5vsknk084sn02q",
+  "id": "dss_01h455vb4pex5vsknk084sn02q",
+  "inserted_at": "2026-11-21T10:00:00.000000Z",
+  "jurisdiction": "gdpr",
+  "reason": "the form asks for manual review",
+  "request_type": "access",
+  "source": "page",
+  "status": "needs_review",
+  "verified_at": "2026-11-21T10:05:00.000000Z",
+  "verified_via": [
+    "email"
+  ]
+}
+```
+
+### `dsr_submission.received`
+
+```json
+{
+  "deadline_at": "2026-12-21T10:00:00.000000Z",
+  "dsr_id": null,
+  "form_id": "dsf_01h455vb4pex5vsknk084sn02q",
+  "id": "dss_01h455vb4pex5vsknk084sn02q",
+  "inserted_at": "2026-11-21T10:00:00.000000Z",
+  "jurisdiction": "gdpr",
+  "reason": null,
+  "request_type": "access",
+  "source": "page",
+  "status": "unverified",
+  "verified_at": null,
+  "verified_via": []
+}
+```
+
+### `dsr_submission.verified`
+
+```json
+{
+  "deadline_at": "2026-12-21T10:00:00.000000Z",
+  "dsr_id": null,
+  "form_id": "dsf_01h455vb4pex5vsknk084sn02q",
+  "id": "dss_01h455vb4pex5vsknk084sn02q",
+  "inserted_at": "2026-11-21T10:00:00.000000Z",
+  "jurisdiction": "gdpr",
+  "reason": null,
+  "request_type": "access",
+  "source": "page",
+  "status": "verified",
+  "verified_at": "2026-11-21T10:05:00.000000Z",
+  "verified_via": [
+    "email"
+  ]
 }
 ```
 
@@ -1094,6 +1203,63 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 }
 ```
 
+### `forge_pr.closed`
+
+```json
+{
+  "author": "ada",
+  "deploy_request_id": null,
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "merged_by": null,
+  "number": 42,
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "pull_request_id": "fpr_01h455vb4pex5vsknk084sn02q",
+  "repository": "acme/app",
+  "source_branch": "ket/ada/3b18e512db",
+  "target_branch": "main",
+  "title": "add welcome-mail",
+  "url": "https://github.com/acme/app/pull/42"
+}
+```
+
+### `forge_pr.merged`
+
+```json
+{
+  "author": "ada",
+  "deploy_request_id": null,
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "merged_by": "grace",
+  "number": 42,
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "pull_request_id": "fpr_01h455vb4pex5vsknk084sn02q",
+  "repository": "acme/app",
+  "source_branch": "ket/ada/3b18e512db",
+  "target_branch": "main",
+  "title": "add welcome-mail",
+  "url": "https://github.com/acme/app/pull/42"
+}
+```
+
+### `forge_pr.opened`
+
+```json
+{
+  "author": null,
+  "deploy_request_id": null,
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "merged_by": null,
+  "number": 42,
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "pull_request_id": "fpr_01h455vb4pex5vsknk084sn02q",
+  "repository": "acme/app",
+  "source_branch": "ket/ada/3b18e512db",
+  "target_branch": "main",
+  "title": "add welcome-mail",
+  "url": "https://github.com/acme/app/pull/42"
+}
+```
+
 ### `git_remote.failing`
 
 ```json
@@ -1115,6 +1281,68 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "remote_id": "rmt_01h455vb4pex5vsknk084sn02q",
   "status": "ok",
   "url": "https://github.com/acme/app.git"
+}
+```
+
+### `git_source.failing`
+
+```json
+{
+  "error": "acme/app: refused the credentials",
+  "failures": 3,
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "repository": "acme/app"
+}
+```
+
+### `git_source.migrated`
+
+```json
+{
+  "direction": "to_forge",
+  "error": null,
+  "migration_id": "gmg_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "repository": "acme/app"
+}
+```
+
+### `git_source.migration_failed`
+
+```json
+{
+  "direction": "to_forge",
+  "error": "acme/app refused the push: GH013",
+  "migration_id": "gmg_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "repository": "acme/app"
+}
+```
+
+### `git_source.recovered`
+
+```json
+{
+  "error": null,
+  "failures": 0,
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "repository": "acme/app"
+}
+```
+
+### `git_source.write_failed`
+
+```json
+{
+  "branch": "env/production",
+  "error": "env/production is protected on acme/app: GH006",
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "message": "rollback scripts/welcome-mail (stable)",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "repository": "acme/app",
+  "write_id": "gfw_01h455vb4pex5vsknk084sn02q"
 }
 ```
 
@@ -1175,6 +1403,168 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "name": "ops-slack",
   "project_id": null,
   "status": "ok"
+}
+```
+
+### `legal_document.declined`
+
+```json
+{
+  "completed_at": null,
+  "effective_at": "2026-12-10",
+  "envelope_id": "lge_01h455vb4pex5vsknk084sn02q",
+  "expires_at": null,
+  "id": "lgd_01h455vb4pex5vsknk084sn02q",
+  "number": "DPA-2026-0001",
+  "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "renewal_days": null,
+  "sha256": null,
+  "slug": null,
+  "status": "declined",
+  "title": "Data Processing Agreement",
+  "type": "dpa"
+}
+```
+
+### `legal_document.expiring`
+
+```json
+{
+  "effective_at": "2026-01-01",
+  "expires_at": "2027-01-01",
+  "id": "lgd_01h455vb4pex5vsknk084sn02q",
+  "number": "DPA-2026-0001",
+  "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "renewal_days": 60,
+  "slug": null,
+  "status": "ready",
+  "title": "Data Processing Agreement",
+  "type": "dpa"
+}
+```
+
+### `legal_document.facts_changed`
+
+```json
+{
+  "changes": [
+    {
+      "change": "added",
+      "item": "ai_provider: OpenAI (api.openai.com)",
+      "section": "subprocessors"
+    }
+  ],
+  "draft_version": 3,
+  "effective_at": null,
+  "expires_at": null,
+  "id": "lgd_01h455vb4pex5vsknk084sn02q",
+  "number": "SUB-2026-0001",
+  "party_id": null,
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "published_version": 2,
+  "renewal_days": null,
+  "slug": "subprocessors",
+  "status": "published",
+  "title": "Sub-processors",
+  "type": "subprocessors"
+}
+```
+
+### `legal_document.published`
+
+```json
+{
+  "effective_at": null,
+  "expires_at": null,
+  "id": "lgd_01h455vb4pex5vsknk084sn02q",
+  "number": "SUB-2026-0001",
+  "party_id": null,
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "renewal_days": null,
+  "slug": "subprocessors",
+  "status": "published",
+  "title": "Sub-processors",
+  "type": "subprocessors",
+  "url": "https://ket.example.com/p/v1/legal/acme/app/subprocessors",
+  "version": 2
+}
+```
+
+### `legal_document.signature_expired`
+
+```json
+{
+  "completed_at": null,
+  "effective_at": "2026-12-10",
+  "envelope_id": "lge_01h455vb4pex5vsknk084sn02q",
+  "expires_at": null,
+  "id": "lgd_01h455vb4pex5vsknk084sn02q",
+  "number": "DPA-2026-0001",
+  "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "renewal_days": null,
+  "sha256": null,
+  "slug": null,
+  "status": "ready",
+  "title": "Data Processing Agreement",
+  "type": "dpa"
+}
+```
+
+### `legal_document.signed`
+
+```json
+{
+  "completed_at": "2026-12-11T10:00:00.000000Z",
+  "effective_at": "2026-12-10",
+  "envelope_id": "lge_01h455vb4pex5vsknk084sn02q",
+  "expires_at": null,
+  "id": "lgd_01h455vb4pex5vsknk084sn02q",
+  "number": "DPA-2026-0001",
+  "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "renewal_days": null,
+  "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  "slug": null,
+  "status": "signed",
+  "title": "Data Processing Agreement",
+  "type": "dpa"
+}
+```
+
+### `legal_request.needs_review`
+
+```json
+{
+  "document_id": null,
+  "document_version": null,
+  "id": "lrq_01h455vb4pex5vsknk084sn02q",
+  "page_id": "lrp_01h455vb4pex5vsknk084sn02q",
+  "party_id": null,
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "reason": "approval",
+  "status": "needs_review",
+  "template": "ket-dpa",
+  "type": "document"
+}
+```
+
+### `legal_request.received`
+
+```json
+{
+  "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
+  "document_version": 3,
+  "id": "lrq_01h455vb4pex5vsknk084sn02q",
+  "page_id": null,
+  "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "reason": null,
+  "status": "needs_review",
+  "template": null,
+  "type": "objection"
 }
 ```
 
@@ -1503,6 +1893,25 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "enabled": true,
   "id": "sso_01h455vb4pex5vsknk084sn02q",
   "kind": "oidc"
+}
+```
+
+### `subprocessors.changed`
+
+```json
+{
+  "changes": [
+    {
+      "change": "added",
+      "name": "OpenAI"
+    }
+  ],
+  "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
+  "effective_at": "2027-01-22",
+  "number": "SUB-2026-0001",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "url": "https://ket.example.com/p/v1/legal/acme/app/subprocessors",
+  "version": 3
 }
 ```
 

@@ -49,7 +49,14 @@ defmodule Ket.Events.Builtin do
     "$message_dismissed" =>
       {~w($message_key), ~w($message_id $message_key $message_kind $variant $inbox)},
     "$opt_in" => {[], []},
-    "$consent" => {[], []}
+    "$consent" => {[], []},
+    # site actions the analytics imports map (12 §9.3)
+    "$goal" => {~w(goal), ~w(goal goal_id revenue)},
+    "$purchase" => {[], ~w(revenue currency order_id items products)},
+    "$cart_updated" => {[], ~w(cart_value currency items products)},
+    "$download" => {~w($url), ~w($url $current_url)},
+    "$outlink" => {~w($url), ~w($url $current_url)},
+    "$search" => {~w(query), ~w(query category results)}
   }
 
   @names @registry |> Map.keys() |> Enum.sort()

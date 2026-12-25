@@ -207,6 +207,9 @@ describe("gradual rollouts and scheduled changes (05 §5)", () => {
     });
     const { findByRole, user } = renderRoute("/acme/app/staging/flags/new-ui", { api: a });
     await user.click(await findByRole("button", { name: /Cancel the scheduled change/ }));
+    const ask = await findByRole("alertdialog");
+    expect(callsOf(a, "flags.cancel_scheduled_change")).toEqual([]);
+    await user.click(within(ask).getByRole("button", { name: /Cancel change/ }));
     await waitFor(() =>
       expect(callsOf(a, "flags.cancel_scheduled_change")).toEqual([
         { env_id: "env_staging", id: "sch_1" },
@@ -294,7 +297,7 @@ describe("experiments (08 §2.5 /experiments)", () => {
     const table = await findByRole("table", { name: "Experiments" });
     expect(await within(table).findByText("One-page checkout")).toBeTruthy();
     expect((await within(table).findAllByText("Purchase rate")).length).toBe(2);
-    await user.click(await findByRole("button", { name: /Concluded/ }));
+    await user.click(await findByRole("button", { name: /^Concluded/ }));
     await waitFor(() => expect(router.state.location.search).toEqual({ status: "concluded" }));
     await waitFor(() => expect(within(table).queryByText("One-page checkout")).toBeNull());
   });

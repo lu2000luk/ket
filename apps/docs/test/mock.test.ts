@@ -65,6 +65,11 @@ describe("routing", () => {
     expect(r.op).toBe("flags.evaluate");
   });
 
+  it("prefers a parameter with a suffix over a plain one", async () => {
+    const r = await engine.rest({ method: "GET", url: "/p/v1/dsr/status/abc.json", headers: {} });
+    expect(r.op).toBe("edge.p_v1_dsr_status_token_json.get");
+  });
+
   it("answers 404 for no route and 405 for another method", async () => {
     const a = await engine.rest({ method: "GET", url: "/api/v1/nope", headers: SK });
     expect(a.status).toBe(404);
@@ -393,6 +398,8 @@ describe("MCP shim", () => {
                 status: 400,
                 code: r.op_result.error.code,
                 title: r.op_result.error.message,
+                cause: r.op_result.error.cause,
+                fix: r.op_result.error.fix,
                 details: r.op_result.error.details,
               },
             };

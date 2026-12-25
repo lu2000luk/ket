@@ -27,7 +27,9 @@ defmodule Ket.Ingest.RateLimit do
     flags_pk: {10_000, 50_000},
     flags_sk: {20_000, 100_000},
     flags_ip: {200, 1_000},
-    webhook_unknown: {5, 20}
+    webhook_unknown: {5, 20},
+    data_requests: {1, 20},
+    legal: {2, 40}
   }
 
   @doc false
@@ -147,6 +149,18 @@ defmodule Ket.Ingest.RateLimit do
       if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
   end
 
+  @doc "Gives back what `check_bucket/3` took with the same arguments, for work that was refused after it."
+  @spec give_back(term(), pos_integer(), {pos_integer(), pos_integer()}) :: :ok
+  def give_back(key, cost, rate_burst) do
+    {_rate, burst} = share(rate_burst, max(length(Ket.Cluster.members(:edge)), 1))
+    full = burst * 1000
+    :ets.update_counter(@table, {:custom, key}, {2, min(cost, burst) * 1000, full, full})
+    :ok
+  rescue
+    # swept, or the table owner is restarting: the bucket starts full again
+    ArgumentError -> :ok
+  end
+
   @doc """
   Takes one request from bucket `key` at `rate` per second (a fraction is fine, e.g. `10 / 3600` for 10 an hour)
   with `burst`, counted on this node only (the OAuth server's registration and token limits, 07 §4.12).
@@ -194,6 +208,28 @@ defmodule Ket.Ingest.RateLimit do
   def check_unknown_webhook(ip) do
     {rate, burst} = limit(:webhook_unknown)
     take({:whk_ip, ip_bucket(ip)}, 1, rate, burst)
+  rescue
+    e in ArgumentError ->
+      if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
+  end
+
+  @doc """
+  Takes one call of the public data request form endpoints (14 §19) from the client IP's bucket, 1/s with a burst of
+  20 (IPv6 per /64); `rates: %{data_requests: ...}` overrides. `{:error, seconds}` is the `Retry-After`.
+  """
+  @spec check_data_requests(String.t()) :: :ok | {:error, pos_integer()}
+  def check_data_requests(ip), do: check_public(:data_requests, ip)
+
+  @doc """
+  Takes one call of the public signing and verification pages (22 §14, §25) from the client IP's bucket, 2/s with a
+  burst of 40 (IPv6 per /64); `rates: %{legal: ...}` overrides.
+  """
+  @spec check_legal(String.t()) :: :ok | {:error, pos_integer()}
+  def check_legal(ip), do: check_public(:legal, ip)
+
+  defp check_public(kind, ip) do
+    {rate, burst} = limit(kind)
+    take({kind, ip_bucket(ip)}, 1, rate, burst)
   rescue
     e in ArgumentError ->
       if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)

@@ -21,7 +21,7 @@ POST /api/v1/environments/{env_id}/experiments
 Creates a draft experiment bound to one rule of a flag: that rule's split assigns the variants, so
 server SDKs assign locally. Give the primary metric (the decision), optional secondary (exploratory) and
 guardrail metrics (harm tests), an optional layer range (mutual exclusion) and the analysis settings (default
-frequentist + sequential + CUPED, OD-48; Bayesian selectable). experiments.power sizes it before
+frequentist + sequential + CUPED; Bayesian selectable). experiments.power sizes it before
 experiments.start.
 
 ## Parameters

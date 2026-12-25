@@ -23,7 +23,9 @@ canary (a share of users, sticky per user, rollout_bp basis points; needs a stab
 for capabilities beyond the current grant (for example connectors.main: write), the caller needs scripts:grant
 and agents get confirmation_required listing them. In-flight invocations finish on the old version; new ones
 use the new one. Returns once every node runs it; recorded as a commit on env/<env>. In a protected env it
-returns a pending deploy_request instead (ready: false). Undo with scripts.rollback.
+returns a pending deploy_request instead (ready: false). With a forge as primary repository the commit goes there
+first; a protected branch gets a pull request (forge.pull_request) and deploys once merged. Undo with
+scripts.rollback.
 
 ## Parameters
 

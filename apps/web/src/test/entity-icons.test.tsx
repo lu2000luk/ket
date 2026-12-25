@@ -197,7 +197,7 @@ describe("the icon picker on a dashboard", () => {
   it("picks an emoji by filter and Enter; the breadcrumb and title show it", async () => {
     const { api, r } = setup();
     await r.user.click(await r.findByRole("button", { name: "Add icon" }));
-    const filter = await r.findByRole("combobox", { name: "Emoji" }, { timeout: 15_000 });
+    const filter = await r.findByRole("combobox", { name: "Emoji" }, { timeout: 60_000 });
     await waitFor(() => expect(document.activeElement).toBe(filter));
     expect(r.getByRole("tab", { name: "Emoji" }).getAttribute("aria-selected")).toBe("true");
     expect(r.getByRole("tab", { name: "Icons" })).toBeTruthy();
@@ -222,13 +222,13 @@ describe("the icon picker on a dashboard", () => {
     await waitFor(() => expect(crumbs.querySelector('img[src="/emoji/1f680.svg"]')).toBeTruthy());
     // the member's recents lead the next open
     expect(readRecent("mem_1")[0]).toEqual({ type: "emoji", value: "🚀" });
-  });
+  }, 90_000);
 
   it("picks a Lucide icon, removes it, and pins carry the icon", async () => {
     const { api, r } = setup({ type: "emoji", value: "📈" });
     // pinning the page stores its icon; the sidebar row draws it
     await r.findByRole("button", { name: "Change icon" });
-    await r.user.click(r.getByRole("button", { name: "Pin this page to the sidebar" }));
+    await r.user.click(r.getByRole("button", { name: "Pin to sidebar" }));
     const pins = () => JSON.parse(localStorage.getItem("ket:nav:pins:mem_1:prj_app") ?? "[]");
     await waitFor(() =>
       expect(pins()).toEqual([
@@ -240,7 +240,8 @@ describe("the icon picker on a dashboard", () => {
 
     await r.user.click(await r.findByRole("button", { name: "Change icon" }));
     await r.user.click(await r.findByRole("tab", { name: "Icons" }));
-    const filter = await r.findByRole("combobox", { name: "Icons" }, { timeout: 15_000 });
+    // the whole Lucide set is transformed on first import: slow on a busy machine
+    const filter = await r.findByRole("combobox", { name: "Icons" }, { timeout: 60_000 });
     await r.user.type(filter, "rocket");
     const grid = r.getByRole("listbox", { name: "Icons" });
     await waitFor(() =>
@@ -265,7 +266,7 @@ describe("the icon picker on a dashboard", () => {
     expect(await r.findByRole("button", { name: "Add icon" })).toBeTruthy();
     // a removed icon leaves the pin too
     await waitFor(() => expect(pins()[0]).toEqual({ path: "/dashboards/dsh_1", label: "Growth" }));
-  });
+  }, 90_000);
 
   it("uploads an image as base64, shows it at once, then the stored file", async () => {
     let answer = () => {};

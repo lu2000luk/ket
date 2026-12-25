@@ -15,6 +15,7 @@ export const PLATFORMS = [
   "java",
   "native",
   "elixir",
+  "cloudflare-worker",
   "other",
 ] as const;
 
@@ -283,6 +284,18 @@ export interface IssueStats {
 export interface IssueDetail extends Issue {
   merged_ids: string[];
   stats: IssueStats | null;
+  /** commits of its release that touched the files in its stack */
+  suspect_commits?: {
+    release?: string;
+    commits?: {
+      sha?: string;
+      message?: string | null;
+      author_name?: string | null;
+      authored_at?: string | null;
+      url?: string | null;
+      files?: string[];
+    }[];
+  } | null;
 }
 
 export interface IssuePage {
@@ -328,6 +341,12 @@ export interface Release {
   semver: boolean;
   first_seen_at: string;
   deploys: Deploy[];
+  /** `forge`: imported by the project's release source, with what the forge says of it */
+  source?: string;
+  external_url?: string | null;
+  notes?: string | null;
+  prerelease?: boolean;
+  commit_sha?: string | null;
 }
 
 export interface ReleaseHealthRow {

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 // 30 §17 "E2E": the built docker target as react-router-serve serves it.
 
@@ -65,6 +65,165 @@ test("page, sidebar, TOC, switches and client navigation", async ({ page }) => {
   // `]` goes to the next page
   await page.keyboard.press("]");
   await expect(page).not.toHaveURL(/\/docs\/admin\/connectors$/);
+});
+
+/** The scripts a page asked for, by file name without the hash. */
+function scriptsOf(page: Page) {
+  const out: string[] = [];
+  page.on("request", (r) => {
+    const name = /\/assets\/([\w.-]+)-[\w-]{8}\.js$/.exec(new URL(r.url()).pathname)?.[1];
+    if (name) out.push(name);
+  });
+  return out;
+}
+
+test("prose loads no app until a control is reached; what comes first is replayed (30 §16)", async ({
+  page,
+}) => {
+  const scripts = scriptsOf(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/docs/admin/alerts", { waitUntil: "networkidle" });
+  expect(scripts).toEqual(["boot"]);
+  // the heading being read is marked without the app
+  await page
+    .locator("article h2")
+    .nth(1)
+    .evaluate((h) => h.scrollIntoView());
+  await expect(page.locator('.toc a[aria-current="location"]')).toHaveCount(1);
+  // a click before the app: held, then done once, in place
+  const dark = () => page.evaluate(() => document.documentElement.classList.contains("dark"));
+  const before = await dark();
+  await page.getByRole("button", { name: /Toggle theme/ }).evaluate((b: HTMLElement) => b.click());
+  await expect.poll(dark).toBe(!before);
+  expect(scripts).toContain("entry.client");
+  // the document's hydration data has no second copy of the article
+  const html = await (await page.request.get("/docs/admin/alerts")).text();
+  expect(html.split('class="heading-link"').length - 1).toBe(
+    await page.locator("article .heading-link").count(),
+  );
+
+  // a shortcut before the app
+  await page.goto("/docs/admin/alerts", { waitUntil: "networkidle" });
+  await page.keyboard.press("t");
+  await expect.poll(dark).toBe(before);
+});
+
+test("links work when the app cannot load", async ({ page }) => {
+  await page.route(/\/assets\/entry\.client/, (r) => r.abort());
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/docs/admin/alerts");
+  await page
+    .locator('aside[aria-label="Pages"]')
+    .getByRole("link", { name: "Connecting app databases" })
+    .click();
+  await expect(page).toHaveURL(/\/docs\/admin\/connectors$/);
+  await expect(page.locator("article h1")).toHaveText(/Connecting app databases/);
+});
+
+test("copying works in the reader's own tap, before and without the app", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const scripts = scriptsOf(page);
+  // Windows keeps CRLF on the clipboard
+  const clipboard = async () =>
+    (await page.evaluate(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n");
+  // the app never arrives: what is copied, the tap itself copied
+  await page.route(/\/assets\/entry\.client/, () => {});
+  await page.goto("/docs/hosting/docker", { waitUntil: "networkidle" });
+  const block = page.locator("article figure.code").first();
+  await block.locator("[data-copy]").click();
+  await expect(block.locator("[data-copied]")).toHaveAttribute("aria-label", "Copied");
+  expect(await clipboard()).toBe(
+    ((await block.locator("pre").first().textContent()) ?? "").replace(/\n$/, ""),
+  );
+  expect(scripts).toEqual(["boot"]);
+  await page.getByRole("button", { name: "Copy page" }).click();
+  await expect.poll(clipboard).toMatch(/^# /);
+
+  // a refused copy says so and leaves the code selected
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error("no gesture"));
+  });
+  await block.locator("[data-copy]").click();
+  await expect(page.getByRole("alert")).toContainText("The browser blocked copying");
+  expect(await page.evaluate(() => getSelection()?.toString().length)).toBeGreaterThan(0);
+});
+
+test("a copy from before the app shows its outcome once the app is live", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/docs/admin/alerts", { waitUntil: "networkidle" });
+  let twins = 0;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/admin/alerts.md")) twins++;
+  });
+  await page.keyboard.press("c");
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(twins).toBe(1);
+});
+
+test("controls whose app cannot load say so and offer a reload", async ({ page }) => {
+  let down = true;
+  await page.route(/\/assets\/entry\.client/, (r) => (down ? r.abort() : r.continue()));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/docs/admin/alerts");
+  await page.getByRole("button", { name: /Toggle theme/ }).click();
+  const note = page.getByRole("alert");
+  await expect(note).toContainText("Check your connection, then reload the page.");
+  // down until the reload itself: an app that still arrives late takes the note away
+  page.on("request", (r) => {
+    if (r.isNavigationRequest()) down = false;
+  });
+  await note.getByRole("button", { name: "Reload" }).click();
+  await expect(note).toHaveCount(0);
+  await expect(page.locator("article h1")).toHaveText("Alerts");
+});
+
+test("without boot.js the page falls back to its look without JavaScript", async ({ page }) => {
+  await page.route(/\/assets\/boot-/, (r) => r.fulfill({ status: 404 }));
+  await page.goto("/docs/reference/hooks");
+  await expect(page.locator("html")).not.toHaveClass(/\bjs\b/);
+  await expect(page.getByRole("link", { name: "View as markdown" })).toBeVisible();
+  await expect(page.locator(".prose h3").last()).toBeVisible();
+});
+
+test("a large reference page fills in its later sections and keeps the linked one in place", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 900 });
+  const html = await (await page.request.get("/docs/reference/hooks")).text();
+  expect(html).toContain("data-later");
+  await page.goto("/docs/reference/hooks");
+  await expect(page.locator("[data-later]")).toHaveCount(0);
+  const last = page.locator(".prose h3").last();
+  const id = await last.getAttribute("id");
+  await page.goto("about:blank");
+  await page.goto(`/docs/reference/hooks#${id}`);
+  await expect(page.locator("[data-later]")).toHaveCount(0);
+  await expect(page.locator(".prose h3").last()).toBeInViewport();
+  // a field inside a later section
+  const fieldId = await page.evaluate(
+    () =>
+      [...document.querySelectorAll(".prose .field")].filter((f) => !f.closest("details")).at(-1)
+        ?.id,
+  );
+  await page.goto("about:blank");
+  await page.goto(`/docs/reference/hooks#${fieldId}`);
+  await expect(page.locator(`[id="${fieldId}"]`)).toBeInViewport();
+
+  // without its file the headings stay, with a link to the markdown
+  await page.route(/\/_sections\//, (r) => r.abort());
+  await page.goto("about:blank");
+  await page.goto("/docs/reference/hooks");
+  await expect(page.locator("[data-later]")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "View as markdown" })).toHaveAttribute(
+    "href",
+    "/docs/reference/hooks.md",
+  );
 });
 
 test("phone width: the sidebar is a sheet and the page never scrolls sideways", async ({

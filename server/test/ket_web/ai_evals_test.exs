@@ -418,8 +418,14 @@ defmodule KetWeb.AIEvalsTest do
     assert r.status == 200 and r.body =~ "data:"
 
     # one job per sampled request; the model filter of the other online eval matched neither
-    jobs = Repo.all(Oban.Job)
-    assert length(jobs) == 2
+    # (they are queued after the response is sent)
+    jobs =
+      Enum.find_value(1..100, fn _ ->
+        jobs = Repo.all(Oban.Job)
+        if length(jobs) >= 2, do: jobs, else: Process.sleep(50) && nil
+      end)
+
+    assert jobs && length(jobs) == 2
 
     assert Enum.all?(
              jobs,

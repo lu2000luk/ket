@@ -1,0 +1,165 @@
+{
+  "env": {
+    "id": "env_1",
+    "name": "Production",
+    "slug": "production"
+  },
+  "subprocessors": [
+    {
+      "category": "ai_provider",
+      "name": "Example | AI *Inc*",
+      "host": "api.ai.example",
+      "purpose": "AI features",
+      "data": "prompts and answers",
+      "location": "US",
+      "key": "ai_provider: Example (api.ai.example)",
+      "country": "US",
+      "mechanism": "dpf",
+      "safeguard": "EU-US Data Privacy Framework (Art 45 GDPR)",
+      "dpa_url": null,
+      "since": "2026-11-02"
+    },
+    {
+      "category": "destination",
+      "name": "Mail Relay GmbH",
+      "host": "smtp.relay.example",
+      "purpose": "message delivery",
+      "data": "email addresses and message text",
+      "location": null,
+      "key": "destination: Mail Relay GmbH (smtp.relay.example)",
+      "country": null,
+      "mechanism": null,
+      "safeguard": null,
+      "dpa_url": null,
+      "since": null
+    }
+  ],
+  "infrastructure": [
+    {
+      "category": "infrastructure",
+      "name": "Object storage",
+      "host": "s3.eu-central-1.example",
+      "purpose": "attachments and exports",
+      "data": "content and attachments",
+      "location": "eu-central-1",
+      "key": "infrastructure: Object storage (s3.eu-central-1.example)",
+      "country": "DE",
+      "mechanism": null,
+      "safeguard": null,
+      "dpa_url": null,
+      "since": null
+    }
+  ],
+  "toms": [
+    {
+      "title": "Encryption",
+      "gdpr": "Art 32(1)(a)",
+      "measures": ["TLS on public listeners", "personal data encrypted at rest"]
+    },
+    {
+      "title": "Integrity",
+      "gdpr": "Art 32(1)(b)",
+      "measures": ["changes are written to an audit log"]
+    }
+  ],
+  "processing": {
+    "nature": "collection, storage, analysis, display and deletion of data about the use of the services",
+    "data_subjects": ["end users of the apps and websites that use the services"],
+    "data_categories": ["product usage events and sessions", "feedback sent by users"]
+  },
+  "retention": [
+    {
+      "kind": "events",
+      "label": "product usage events and sessions",
+      "category": "product usage events and sessions",
+      "days": 365
+    },
+    {
+      "kind": "feedback",
+      "label": "feedback you send",
+      "category": "feedback sent by users",
+      "days": null
+    }
+  ],
+  "purposes": [
+    {
+      "key": "analytics",
+      "name": "Analytics",
+      "description": "to measure how the product is used and improve it",
+      "legal_basis": "consent, Art 6(1)(a)"
+    }
+  ],
+  "consent": {
+    "mode": "auto",
+    "description": "what applies depends on where you are",
+    "regions": [
+      {
+        "key": "opt_in",
+        "description": "nothing beyond strictly necessary data is collected before you consent",
+        "regions": "AT, DE"
+      },
+      {
+        "key": "opt_out",
+        "description": "data is collected until you object",
+        "regions": "US, everywhere else"
+      }
+    ]
+  },
+  "cookies": [
+    {
+      "name": "session_id",
+      "provider": null,
+      "purpose": "keeps you signed in",
+      "lifetime": "30 days",
+      "type": "cookie",
+      "necessary": true
+    },
+    {
+      "name": "ket:*:s",
+      "type": "localStorage",
+      "provider": null,
+      "purpose": "remembers this browser with a random id",
+      "lifetime": "until deleted",
+      "necessary": false
+    }
+  ],
+  "transfers": [
+    {
+      "key": "ai_provider: Example (api.ai.example)",
+      "name": "Example | AI *Inc*",
+      "country": "US",
+      "safeguard": "EU-US Data Privacy Framework (Art 45 GDPR)"
+    }
+  ],
+  "activities": [
+    {
+      "key": "analytics",
+      "name": "Product analytics",
+      "purpose": "to measure how the product is used and improve it",
+      "legal_basis": "consent, Art 6(1)(a)",
+      "data_subjects": "end users of our apps and websites",
+      "data": "usage events, sessions, device and approximate location; personal properties: email (stored as a hash)",
+      "recipients": "Object storage",
+      "transfers": "none",
+      "retention": "365 days"
+    },
+    {
+      "key": "manual:1",
+      "name": "Payroll",
+      "purpose": "to pay our staff",
+      "legal_basis": "legal obligation, Art 6(1)(c)",
+      "data_subjects": "employees",
+      "data": "bank details, salaries",
+      "recipients": "none",
+      "transfers": "none",
+      "retention": "10 years"
+    }
+  ],
+  "data_request": {
+    "name": "Privacy requests",
+    "url": "https://ket.example/p/v1/dsr/acme/app/privacy_requests"
+  },
+  "notice": {
+    "days": 30
+  }
+}

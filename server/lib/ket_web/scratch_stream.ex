@@ -20,7 +20,7 @@ defmodule KetWeb.ScratchStream do
   import Plug.Conn
 
   alias Ket.{Error, Ops}
-  alias KetWeb.{EventsTail, Problem}
+  alias KetWeb.{EventsTail, OpsRouter, Problem}
 
   @ping_ms 15_000
   @op "scripts.scratch_stream"
@@ -36,7 +36,8 @@ defmodule KetWeb.ScratchStream do
     input = Map.put(params, "after", after_id || 0)
 
     with {:ok, actor} <- EventsTail.actor(conn, request_id, params["env_id"]),
-         {:ok, page} <- Ops.run(@op, actor, input, subscribe: true) do
+         {:ok, page} <-
+           Ops.run(@op, actor, input, [subscribe: true] ++ OpsRouter.audit_opts(conn)) do
       conn
       |> put_resp_content_type("text/event-stream")
       |> put_resp_header("cache-control", "no-cache")
@@ -87,7 +88,9 @@ defmodule KetWeb.ScratchStream do
   end
 
   defp on_ping(conn, st) do
-    case Ops.run(@op, st.actor, Map.merge(st.input, %{"after" => st.last, "limit" => 1})) do
+    input = Map.merge(st.input, %{"after" => st.last, "limit" => 1})
+
+    case Ops.run(@op, st.actor, input, OpsRouter.audit_opts(conn)) do
       {:ok, _} ->
         case chunk(conn, ": ping\n\n") do
           {:ok, conn} -> loop(conn, st)
@@ -95,7 +98,7 @@ defmodule KetWeb.ScratchStream do
         end
 
       {:error, e} ->
-        err = Jason.encode!(%{code: e.code, message: e.message})
+        err = Jason.encode!(KetWeb.Problem.event(e))
 
         case chunk(conn, ["event: error\ndata: ", err, "\n\n"]) do
           {:ok, conn} -> conn

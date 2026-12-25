@@ -242,23 +242,74 @@ defmodule Ket.Integrations.Obs.Otlp do
   @doc "The gauge and sum points of an OTLP/JSON metrics request as normalized items (other kinds are skipped)."
   @spec points(map()) :: [map()]
   def points(req) do
+    for {item, _data, p} <- data_points(req, ~w(gauge sum)),
+        do: Map.put(item, "value", number(p["asDouble"] || p["asInt"]))
+  end
+
+  @doc """
+  Every point of an OTLP/JSON metrics request as single values, for a vendor without histograms: normalized items with
+  `delta` (the value counts what happened since the point's start) and `interval_s` (since when, nil when unknown). A
+  histogram or summary gives `<name>.count` and `.sum`, and `.min` and `.max` when it has them.
+  """
+  @spec measures(map()) :: [map()]
+  def measures(req) do
+    for {item, data, p} <-
+          data_points(req, ~w(gauge sum histogram exponentialHistogram summary)),
+        {suffix, value, adds?, unit} <- values(p, item["unit"]),
+        value != nil do
+      delta? = adds? and data["aggregationTemporality"] in [1, "AGGREGATION_TEMPORALITY_DELTA"]
+
+      Map.merge(item, %{
+        "name" => item["name"] <> suffix,
+        "unit" => unit,
+        "value" => number(value),
+        "delta" => delta?,
+        "interval_s" => if(delta?, do: interval_s(p))
+      })
+    end
+  end
+
+  # {name suffix, value, whether values of consecutive points add up, unit}
+  defp values(%{"count" => count} = p, unit),
+    do: [
+      {".count", count, true, ""},
+      {".sum", p["sum"], true, unit},
+      {".min", p["min"], false, unit},
+      {".max", p["max"], false, unit}
+    ]
+
+  defp values(p, unit), do: [{"", p["asDouble"] || p["asInt"], true, unit}]
+
+  defp interval_s(p) do
+    case {int(p["startTimeUnixNano"]), int(p["timeUnixNano"])} do
+      {start, stop} when is_integer(start) and start > 0 and stop > start ->
+        max(round((stop - start) / 1_000_000_000), 1)
+
+      _ ->
+        nil
+    end
+  end
+
+  # {the item without its value, the metric's data, the data point}
+  defp data_points(req, fields) do
     for r <- List.wrap(req["resourceMetrics"]),
         res = attrs(get_in(r, ["resource", "attributes"])),
         sm <- List.wrap(r["scopeMetrics"]),
         m <- List.wrap(sm["metrics"]),
-        data = m["gauge"] || m["sum"],
+        data = Enum.find_value(fields, &m[&1]),
         is_map(data),
         p <- List.wrap(data["dataPoints"]),
         t = int(p["timeUnixNano"]),
         is_integer(t) do
-      %{
+      item = %{
         "name" => m["name"],
         "unit" => m["unit"] || "",
         "service" => res["service.name"] || "unknown_service",
         "labels" => Map.new(attrs(p["attributes"]), fn {k, v} -> {k, to_string(v)} end),
-        "ts_ms" => div(t, 1_000_000),
-        "value" => number(p["asDouble"] || p["asInt"])
+        "ts_ms" => div(t, 1_000_000)
       }
+
+      {item, data, p}
     end
   end
 

@@ -40,7 +40,7 @@ canary step, with who did it, why and who approved it.
 | `… --version scv_…` | deploys an existing version instead |
 | `… --version latest` | deploys the newest ready version |
 | `… --canary 10` | deploys as a 10 % canary |
-| `… --wait` | waits until the deployment is active on the nodes (up to 60 s); exits 1 if it was rolled back, quarantined or superseded |
+| `… --wait` | waits until the deployment is active on the nodes (up to 60 s, or `--wait-timeout <seconds>`); exits 1 if it was rolled back, quarantined or superseded |
 | `… --message "<why>"` | the deploy reason |
 | `ket scripts rollback <slug> --env <env> [--to scv_…]` | rolls back (below) |
 

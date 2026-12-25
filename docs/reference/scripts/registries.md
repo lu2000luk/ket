@@ -5,7 +5,7 @@
 
 ### `AiApiType`
 
-The five adapters (04 §4.2). Providers themselves are registry data (baseUrl, apiKey, apiType), not an enum of vendors.
+The five adapters. Providers themselves are registry data (baseUrl, apiKey, apiType), not an enum of vendors.
 
 ```ts
 type AiApiType = "openrouter" | "anthropic" | "google" | "openai" | "custom";
@@ -18,21 +18,21 @@ Interned per invocation: ctx.models("x") === ctx.models("x"). Identity does not 
 ```ts
 interface ModelRef {
   readonly alias: ModelAlias | null;   // null for raw passthrough models
-  /** "$$ket:alias=<alias>" for alias refs (resolved by the AI proxy at use time, R-27), "raw:<provider>/<model>" for raw models */
+  /** "$$ket:alias=<alias>" for alias refs (resolved by the AI proxy at use time), "raw:<provider>/<model>" for raw models */
   readonly id: string;
   /** the model the alias points to right now ("mdl_…"); informational, never needed to route */
   readonly resolvedId: string;
-  readonly provider: string;           // provider slug in the registry (04 §4.1)
+  readonly provider: string;           // provider slug in the registry
   readonly apiType: AiApiType; readonly model: string;
   /** Usage description set in the dashboard; what forDeciding() feeds the decision model. */
   readonly usageDescription: string | null;
   readonly tags: ReadonlyArray<string>; readonly contextWindow: number;
   readonly pricing: { readonly inputPerMTokMicros: number; readonly outputPerMTokMicros: number };
-  /** Benchmark data (R-35, 16 §13; planned, #318). Always present; leaves undefined when unlinked. */
+  /** Benchmark data (planned). Always present; leaves undefined when unlinked. */
   readonly benchmarks: ModelBenchmarks;
-  /** Capabilities from the catalog plus Artificial Analysis (R-35; planned, #318). */
+  /** Capabilities from the catalog plus Artificial Analysis (planned). */
   readonly properties: ModelProperties;
-  /** The targets (provider endpoints) this model or alias routes to, with provider data (R-35; planned, #318). */
+  /** The targets (provider endpoints) this model or alias routes to, with provider data (planned). */
   readonly targets: RankedList<TargetRef>;
 }
 ```

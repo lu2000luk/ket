@@ -1,0 +1,136 @@
+{
+  "dashboard": {
+    "__inputs": [
+      {
+        "description": "",
+        "label": "Ket Loki",
+        "name": "DS_KET_LOKI",
+        "pluginId": "loki",
+        "pluginName": "Loki",
+        "type": "datasource"
+      }
+    ],
+    "annotations": {
+      "list": []
+    },
+    "editable": true,
+    "graphTooltip": 1,
+    "ket": {
+      "live": false,
+      "live_step": 5,
+      "live_window_s": 900,
+      "variables": {
+        "range": "24h"
+      }
+    },
+    "links": [],
+    "panels": [
+      {
+        "datasource": {
+          "type": "loki",
+          "uid": "${DS_KET_LOKI}"
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 0
+        },
+        "id": 1,
+        "ket": {
+          "hash": "04e60bf0c4464e01",
+          "tile": {
+            "config": {
+              "limit": 100,
+              "service": "api"
+            },
+            "h": 3,
+            "id": "t1",
+            "title": "Tile 1",
+            "type": "log_stream",
+            "w": 6
+          }
+        },
+        "options": {
+          "showTime": true,
+          "sortOrder": "Descending",
+          "wrapLogMessage": true
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "loki",
+              "uid": "${DS_KET_LOKI}"
+            },
+            "expr": "{service_name=\"api\"}",
+            "maxLines": 100,
+            "queryType": "range",
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 1",
+        "type": "logs"
+      },
+      {
+        "datasource": {
+          "type": "loki",
+          "uid": "${DS_KET_LOKI}"
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 0
+        },
+        "id": 2,
+        "ket": {
+          "hash": "10530e867e88c62f",
+          "tile": {
+            "config": {
+              "logql": "{service_name=\"api\"} |= \"x\""
+            },
+            "h": 3,
+            "id": "t2",
+            "title": "Tile 2",
+            "type": "log_stream",
+            "w": 6
+          }
+        },
+        "options": {
+          "showTime": true,
+          "sortOrder": "Descending",
+          "wrapLogMessage": true
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "loki",
+              "uid": "${DS_KET_LOKI}"
+            },
+            "expr": "{service_name=\"api\"} |= \"x\"",
+            "queryType": "range",
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 2",
+        "type": "logs"
+      }
+    ],
+    "refresh": "",
+    "schemaVersion": 39,
+    "tags": [
+      "ket"
+    ],
+    "templating": {
+      "list": []
+    },
+    "time": {
+      "from": "now-24h",
+      "to": "now"
+    },
+    "timezone": "browser",
+    "title": "Board",
+    "uid": "dsh_01h455vb4pex5vsknk084sn02q"
+  },
+  "notes": []
+}

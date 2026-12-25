@@ -11,8 +11,9 @@ import { SaveCohortDialog } from "@/components/data/save-cohort";
 import { UserAvatar } from "@/components/data/user-avatar";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { useUrlFilter } from "@/components/filter-bar";
+import { aggregateSource, useAnalyticsSources } from "@/components/insights/vocab";
 import { Facts, Page, PageHeader } from "@/components/page";
-import { EmptyState, NoAccess, QueryError } from "@/components/states";
+import { AggregateOnly, EmptyState, NoAccess, QueryError } from "@/components/states";
 import { Ago } from "@/components/time";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,6 +45,8 @@ function Users() {
   const [peek, setPeek] = useState<UserSummary | null>(null);
   const deferred = useDeferredValue(search.trim());
   const filters = completeRules(rules);
+  // users seen by the SDK list as usual; an empty list under a totals-only primary source says why
+  const totals = aggregateSource(useAnalyticsSources(project, env));
   const cohorts = useOpQuery<{ cohorts: Cohort[] }>(
     "cohorts.list",
     { project_id: project.id, limit: 200 },
@@ -146,6 +149,7 @@ function Users() {
           rowKey={(u) => u.user_id}
           loading={q.isPending}
           onOpen={setPeek}
+          rowId={(u) => u.user_id}
           toolbar={
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               <Input
@@ -188,6 +192,11 @@ function Users() {
                     {t("filter.clear_all")}
                   </Button>
                 }
+              />
+            ) : totals ? (
+              <AggregateOnly
+                what={t("users.title")}
+                description={t("source.aggregate_only_users", { name: totals.name ?? "" })}
               />
             ) : (
               <EmptyState

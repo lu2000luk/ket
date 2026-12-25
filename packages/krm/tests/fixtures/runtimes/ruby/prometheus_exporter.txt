@@ -1,0 +1,13 @@
+# HELP ruby_heap_live_slots Live ruby heap slots.
+# TYPE ruby_heap_live_slots gauge
+ruby_heap_live_slots{type="web",pid="101",hostname="web-1"} 240000
+ruby_heap_live_slots{type="web",pid="102",hostname="web-1"} 250000
+ruby_heap_free_slots{type="web",pid="101",hostname="web-1"} 1200
+ruby_heap_free_slots{type="web",pid="102",hostname="web-1"} 800
+ruby_major_gc_ops_total{type="web",pid="101",hostname="web-1"} 9
+ruby_major_gc_ops_total{type="web",pid="102",hostname="web-1"} 11
+ruby_minor_gc_ops_total{type="web",pid="101",hostname="web-1"} 90
+ruby_minor_gc_ops_total{type="web",pid="102",hostname="web-1"} 110
+ruby_allocated_objects_total{type="web",pid="101",hostname="web-1"} 5000000
+ruby_allocated_objects_total{type="web",pid="102",hostname="web-1"} 6000000
+ruby_rss{type="web",pid="101",hostname="web-1"} 123456789

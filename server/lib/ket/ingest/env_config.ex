@@ -9,6 +9,8 @@ defmodule Ket.Ingest.EnvConfig do
       `drop`, merged over the project's PII-tagged property definitions), `strict_schema` (names neither verified
       in `Ket.Events` nor built-in are stored with `$unverified: true`);
     * `otel`: the raw `"otel"` settings of the OTLP receiver (`Ket.Otel.Settings.effective/1` reads them)
+    * `forward`: what the env's enabled forward rules need from the receiver (`Ket.Otel.Forward`, 21 §5.2): `signals`
+      (those a rule takes; [] without rules), `raw` (one forwards without the PII policy), `pulled` (one forwards pulled telemetry)
     * `tracing`: the raw `"tracing"` settings of SDK tracing (`Ket.Otel.Tracing.effective/1` reads them, 21 §6.1)
     * `key_settings` (key id → `allowed_origins`, `rate`, `burst`): a publishable key's browser origins (02 §6.2)
       and a key's own rate limit (02 §6.3).
@@ -32,6 +34,8 @@ defmodule Ket.Ingest.EnvConfig do
   process per env reloads an expired entry while the others keep using it. App DB unreachable: the last loaded
   config stays in use (retried every 2 s); with none, `fetch/1` answers `unavailable` (governance never fails open).
   """
+  import Ecto.Query, only: [from: 2]
+
   require Logger
 
   alias Ket.Compliance.PII.Policy
@@ -72,6 +76,7 @@ defmodule Ket.Ingest.EnvConfig do
           keys: %{String.t() => key_settings()},
           otel: map(),
           tracing: map(),
+          forward: %{signals: [String.t()], raw: boolean(), pulled: boolean()},
           event_rules: EventRules.compiled(),
           config_version: non_neg_integer()
         }
@@ -100,6 +105,7 @@ defmodule Ket.Ingest.EnvConfig do
       keys: %{},
       otel: %{},
       tracing: %{},
+      forward: %{signals: [], raw: false, pulled: false},
       event_rules: EventRules.compile([]),
       config_version: 0
     }
@@ -269,6 +275,25 @@ defmodule Ket.Ingest.EnvConfig do
   # a raw settings block (`Ket.Otel.Settings` / `Ket.Otel.Tracing` read it)
   defp raw(env, key), do: Map.get(env.settings || %{}, key) || %{}
 
+  # schemaless: Ket.Otel depends on Ket.Ingest
+  defp forward(env_id) do
+    rules =
+      Ket.Repo.all(
+        from(r in "forward_rules",
+          where: r.env_id == ^Ket.Repo.blob(bin(env_id)) and r.enabled,
+          select:
+            {type(r.pii, Ket.Types.JSON), type(r.include_pulled, :boolean),
+             type(r.signals, Ket.Types.JSON)}
+        )
+      )
+
+    %{
+      signals: rules |> Enum.flat_map(&elem(&1, 2)) |> Enum.uniq(),
+      raw: Enum.any?(rules, fn {pii, _, _} -> pii["mode"] == "raw" end),
+      pulled: Enum.any?(rules, &elem(&1, 1))
+    }
+  end
+
   defp build(env) do
     s = settings(env.settings)
     strict? = s["strict_schema"]
@@ -307,6 +332,7 @@ defmodule Ket.Ingest.EnvConfig do
       keys: Map.new(s["key_settings"], fn {k, v} -> {k, key_settings(v)} end),
       otel: raw(env, "otel"),
       tracing: raw(env, "tracing"),
+      forward: forward(env.id),
       event_rules:
         EventRules.compile(Ket.Events.list_permissions(env.project_id, enabled_only: true)),
       config_version: env.config_version || 0

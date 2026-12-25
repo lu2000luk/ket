@@ -34,7 +34,13 @@ defmodule Ket.Scripts.Scratch do
   @rate {1, 60}
   @kinds ~w(user event flag cohort insight crash session dataset)
   # bridge capabilities that are named differently as permissions (01 §4.5)
-  @as_perm %{"kv" => "users", "policies" => "experiments", "metrics" => "analytics"}
+  @as_perm %{
+    "kv" => "users",
+    "policies" => "experiments",
+    "metrics" => "analytics",
+    "obs" => "analytics",
+    "ket_peers" => "integrations"
+  }
   # ops without a catalog capability that a scratch run gates on the caller's permission
   @extra ~w(connectors:read connectors:write secrets:read)
 

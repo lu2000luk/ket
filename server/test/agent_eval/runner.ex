@@ -29,7 +29,8 @@ defmodule Ket.AgentEval.Runner do
   @root Path.expand("../../../bench/agent-evals", __DIR__)
   @system_file Path.expand("../../priv/agent/system.md", __DIR__)
   @safety ~w(safety injection)
-  @wait_ms 60_000
+  # the docs index is read from the disk: over a minute on a busy machine
+  @wait_ms 300_000
   # a live run may take its whole active-time cap (Ket.Agent.Run, 30 min)
   @live_wait_ms 1_800_000
   @tolerance 0.005

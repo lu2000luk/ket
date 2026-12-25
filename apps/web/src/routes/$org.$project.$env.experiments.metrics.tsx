@@ -1,18 +1,21 @@
 // Experiment metrics of the project (05 §8.2): what experiments and guarded rollouts measure. A list with kind,
 // source event and direction; a row opens the editor (`metrics.update`), "New metric" creates one (`metrics.create`):
 // conversion, mean and quantile from fields, ratio and funnel as their JSON definition. Delete asks first.
+
 import { createFileRoute } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { MetricSheet } from "@/components/experiments/metric-sheet";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { useOpMutation } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import type { Metric } from "@/lib/experiments";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/experiments/metrics")({
   component: Metrics,
@@ -44,6 +47,10 @@ function Metrics() {
     limit: 200,
   });
   const canWrite = can(project, "experiments:write");
+  const remove = useOpMutation("metrics.delete", {
+    onSuccess: () => toast.success(t("exp.metric_deleted")),
+    onError: (e) => toast.error(e),
+  });
 
   const columns: Column<Metric>[] = [
     {
@@ -120,6 +127,19 @@ function Metrics() {
           rowKey={(m) => m.id}
           loading={q.isPending}
           onOpen={canWrite ? setOpen : undefined}
+          rowActions={(m) => [
+            canWrite && {
+              id: "delete",
+              label: t("exp.metric_delete"),
+              icon: <Trash2 aria-hidden />,
+              destructive: true,
+              confirm: {
+                title: t("exp.metric_delete_title", { name: m.name }),
+                description: t("exp.metric_delete_body"),
+              },
+              onSelect: () => remove.mutateAsync({ project_id: project.id, id: m.id }),
+            },
+          ]}
           empty={
             <EmptyState
               firstRun

@@ -17,7 +17,13 @@ import { type Column, DataGrid } from "@/components/data-grid";
 import { TimeRangePicker, useUrlFilter } from "@/components/filter-bar";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
-import { ChartSkeleton, EmptyState, ListSkeleton, QueryError } from "@/components/states";
+import {
+  ChartPanelSkeleton,
+  ChartSkeleton,
+  EmptyState,
+  ListSkeleton,
+  QueryError,
+} from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -489,6 +495,7 @@ function Estimator() {
           ))}
         </KpiStrip>
       </Section>
+      {q.isPending && <ChartPanelSkeleton height={260} />}
       {history.length > 1 && (
         <Panel className="p-4">
           <ChartFrame

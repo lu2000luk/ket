@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { CliError } from "./errors.ts";
 import type { Model } from "./local/emulator.ts";
 
 export interface KetConfig {
@@ -50,9 +51,19 @@ export async function loadProject(from = process.cwd()): Promise<Project> {
       for (const n of NAMES) {
         const f = join(d, n);
         if (existsSync(f)) {
-          const config = n.endsWith(".json")
-            ? (JSON.parse(readFileSync(f, "utf8")) as KetConfig)
-            : (((await import(pathToFileURL(f).href)) as { default?: KetConfig }).default ?? {});
+          let config: KetConfig;
+          try {
+            config = n.endsWith(".json")
+              ? (JSON.parse(readFileSync(f, "utf8")) as KetConfig)
+              : (((await import(pathToFileURL(f).href)) as { default?: KetConfig }).default ?? {});
+          } catch (e) {
+            throw new CliError(
+              `${f} cannot be loaded: ${(e as Error).message}`,
+              n.endsWith(".json")
+                ? "correct the JSON of the file"
+                : `correct the file; node ${f} shows the line`,
+            );
+          }
           return { root: d, file: f, config, scriptsDir: join(d, config.scripts ?? "scripts") };
         }
       }
@@ -67,10 +78,18 @@ export async function loadProject(from = process.cwd()): Promise<Project> {
 /** The `env_` id of `--env` (slug or id), else the default env. */
 export function envId(p: Project, env?: string): string {
   const e = env ?? p.config.defaultEnv;
-  if (!e) throw new Error("--env <slug> is required (or defaultEnv in ket.config)");
+  if (!e)
+    throw new CliError(
+      "no environment is chosen",
+      "pass --env <slug>, or set defaultEnv in ket.config.ts",
+    );
   if (e.startsWith("env_")) return e;
   const id = p.config.environments?.[e];
-  if (!id) throw new Error(`environment ${JSON.stringify(e)} is not in ket.config environments`);
+  if (!id)
+    throw new CliError(
+      `environment ${JSON.stringify(e)} is not in ket.config`,
+      `add it to environments, or use one of: ${Object.keys(p.config.environments ?? {}).join(", ") || "(none yet)"}`,
+    );
   return id;
 }
 
@@ -123,6 +142,10 @@ export function readToken(url: string): string | undefined {
 
 export function serverUrl(p: Project, flag?: string): string {
   const u = flag ?? process.env.KET_URL ?? p.config.url;
-  if (!u) throw new Error("no server: pass --url, set KET_URL or url in ket.config");
+  if (!u)
+    throw new CliError(
+      "no Ket server is set",
+      "pass --url https://ket.example.com, or set KET_URL or url in ket.config.ts",
+    );
   return u.replace(/\/+$/, "");
 }

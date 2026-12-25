@@ -46,7 +46,11 @@ defmodule Ket.Ops.Git.DeployRequest do
         description:
           "per script slug, the capabilities the deploy adds: approving needs scripts:grant"
       },
-      source: %Schema{type: :string, enum: ["push", "dashboard", "api", "remote", "flag"]},
+      source: %Schema{
+        type: :string,
+        enum: ["push", "dashboard", "api", "remote", "flag", "forge_pr"],
+        description: "forge_pr: a pull request that is not merged yet"
+      },
       status: %Schema{
         type: :string,
         enum: ["pending", "applied", "rejected", "superseded", "failed"]
@@ -63,6 +67,24 @@ defmodule Ket.Ops.Git.DeployRequest do
       },
       created_by: %Schema{type: :string},
       decided_by: %Schema{type: :string, nullable: true},
+      approved_by: %Schema{
+        type: :string,
+        nullable: true,
+        description:
+          "forge_pr: the member whose approval counts; it applies once the pull request is merged"
+      },
+      approved_via: %Schema{
+        type: :string,
+        nullable: true,
+        enum: ["ket", "forge"],
+        description: "where they approved"
+      },
+      approved_at: %Schema{
+        type: :string,
+        format: :"date-time",
+        nullable: true,
+        description: "when"
+      },
       url: %Schema{type: :string, description: "dashboard link"},
       created_at: %Schema{type: :string, format: :"date-time"},
       updated_at: %Schema{type: :string, format: :"date-time"}
@@ -98,8 +120,11 @@ defmodule Ket.Ops.Git.DeployRequest do
           message: nil,
           created_by: "mem_01h455vb4pex5vsknk084sn02q",
           decided_by: nil,
+          approved_by: nil,
+          approved_via: nil,
+          approved_at: nil,
           url:
-            "https://ket.example.com/acme/app/environments/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q",
+            "https://ket.example.com/acme/app/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q",
           created_at: @t,
           updated_at: @t
         },
@@ -120,6 +145,9 @@ defmodule Ket.Ops.Git.DeployRequest do
       message: d.message,
       created_by: d.created_by,
       decided_by: d.decided_by,
+      approved_by: d.approved_by,
+      approved_via: d.approved_via,
+      approved_at: d.approved_at,
       url: DeployRequests.url(d),
       created_at: d.inserted_at,
       updated_at: d.updated_at
@@ -173,7 +201,8 @@ defmodule Ket.Ops.DeployRequests.List do
     summary: "List deploy requests",
     description: """
     Deploys waiting for (or decided by) an environment's approval gate, newest first: pushes to `env/<env>`,
-    dashboard deploys to protected envs, and deploys whose capabilities need scripts:grant the author lacks. Filter by
+    dashboard deploys to protected envs, deploys whose capabilities need scripts:grant the author lacks, and open pull
+    requests on the forge into an environment's branch (source forge_pr, branch `pull/<number>`). Filter by
     env, status (pending, applied, rejected, superseded, failed) or branch; only envs the caller can read. `limit`
     per page (default 50), pass `next` as `after`.
     """,
@@ -273,6 +302,8 @@ end
 defmodule Ket.Ops.DeployRequests.Decide do
   @moduledoc false
   # the shared input of deploy_requests.approve / reject
+  alias Ket.GitSource
+  alias Ket.GitSource.PullRequests
   alias Ket.Ops.Git.DeployRequest
   alias Ket.Ops.Scripts.Schemas
   alias Ket.Scripts.DeployRequests
@@ -290,10 +321,28 @@ defmodule Ket.Ops.DeployRequests.Decide do
       )
 
   def run(fun, actor, input, opts) do
-    with {:ok, d} <- apply(DeployRequests, fun, [actor, opts[:target], input.id, input.reason]) do
+    t = opts[:target]
+
+    with :ok <- allowed(fun, actor, t, input.id),
+         {:ok, d} <- apply(DeployRequests, fun, [actor, t, input.id, input.reason]) do
+      # the forge hears of it (14 §7.5)
+      GitSource.decided(t.project_id, d)
+
       {:ok, DeployRequest.render(d),
-       %{status: ["pending", d.status], deploy_request_id: [nil, d.id], reason: [nil, d.reason]}}
+       %{
+         status: ["pending", d.status],
+         deploy_request_id: [nil, d.id],
+         reason: [nil, d.reason],
+         approved_by: [nil, d.approved_by]
+       }}
     end
+  end
+
+  defp allowed(:reject, _actor, _t, _id), do: :ok
+
+  defp allowed(:approve, actor, t, id) do
+    with {:ok, d} <- DeployRequests.get(t.project_id, id),
+         do: PullRequests.approvable(actor, t.project_id, d)
   end
 end
 
@@ -317,7 +366,9 @@ defmodule Ket.Ops.DeployRequests.Approve do
     Applies a pending deploy request of this environment: its changes go live in one transaction and
     `refs/ket/deployed/<env>` moves. Needs a second member (not the requester) in a dashboard session, scripts:deploy
     on the env and scripts:grant when the request adds capabilities. A script deployed differently since the
-    request was written fails it (status failed, the conflicting scripts in reason); push again to retry.
+    request was written fails it (status failed, the conflicting scripts in reason); push again to retry. One of source
+    forge_pr stays pending with approved_by set: Ket also approves the pull request on the forge, and merging it there
+    or with forge_pull_requests.merge deploys. Not possible when the git source's deploy_approval is forge.
     """,
     permission: "scripts:deploy",
     scope: :environment,
@@ -396,8 +447,12 @@ defmodule Ket.Ops.DeployRequests.Reject do
 end
 
 defmodule Ket.Ops.Git.BranchesPromote do
-  @moduledoc "Op `git_branches.promote` (03 §18, §21.4): moves an env branch to another revision's tree."
+  @moduledoc """
+  Op `git_branches.promote` (03 §18, §21.4): moves an env branch to another revision's tree, on the project's forge
+  first (14 §7.3).
+  """
   alias Ket.Git.{Apply, Object, Store, Walk}
+  alias Ket.GitSource
   alias Ket.Ops.Git.Schemas
   alias Ket.Scripts.GitDeploy
   alias OpenApiSpex.Schema
@@ -436,7 +491,8 @@ defmodule Ket.Ops.Git.BranchesPromote do
     Moves `env/<env>` of this environment to the tree of `from` (e.g. `env/staging`): a fast-forward when the env
     branch is an ancestor, otherwise a merge commit with `from`'s tree. Then the usual push pipeline: builds (cached by
     tree), the deploy of the changed scripts (`canary` for a canary), or a pending deploy request when the env needs
-    approval or the caller lacks scripts:grant for new capabilities.
+    approval or the caller lacks scripts:grant for new capabilities. With a forge as primary repository the branch
+    moves there first; a protected one gets a pull request (`forge.pull_request`) and deploys when it is merged.
     """,
     permission: "scripts:deploy",
     resource_key: {:branch, :list},
@@ -467,11 +523,21 @@ defmodule Ket.Ops.Git.BranchesPromote do
   def prepare(actor, input, opts) do
     t = opts[:target]
 
-    with {:ok, sha} <- Schemas.resolve(actor, t, GitDeploy.repo(t.project_id), input.from) do
-      GitDeploy.prebuild(actor, Schemas.project(t), [sha])
-      {:ok, opts}
+    with {:ok, sha} <- Schemas.resolve(actor, t, GitDeploy.repo(t.project_id), input.from),
+         {:ok, f} <- forward(actor, input, t, sha) do
+      if f == nil, do: GitDeploy.prebuild(actor, Schemas.project(t), [sha])
+      {:ok, Keyword.put(opts, :forward, f)}
     end
   end
+
+  defp forward(actor, input, t, from) do
+    opts = [message: message(t, input.from), options: options(input)]
+    build = &target(actor, t, &1, from, input.from)
+    GitSource.write(actor, Schemas.project(t), "env/" <> t.env.slug, opts, build)
+  end
+
+  defp options(input), do: %{message: input.message, canary: input.canary}
+  defp message(t, rev), do: "promote #{rev} to env/#{t.env.slug}"
 
   @impl true
   def run(actor, input, opts) do
@@ -481,39 +547,68 @@ defmodule Ket.Ops.Git.BranchesPromote do
     head = Store.ref(repo, GitDeploy.env_ref(t.env.slug))
 
     with {:ok, from} <- Schemas.resolve(actor, t, repo, input.from),
-         {:ok, fc} <- Schemas.commit(pid, from),
-         {:ok, hc} <- Schemas.commit(pid, head.sha),
-         new = target(actor, t, head.sha, hc, from, fc, input.from),
-         {:ok, r} <-
+         {:ok, f} <- Schemas.forwarded(opts, fn -> forward(actor, input, t, from) end),
+         {:ok, r} <- move(actor, t, input, head, from, f) do
+      changes = %{ref: [Object.hex(head.sha), r.new], from: [nil, input.from]}
+      out = r |> Map.put(:forge, Schemas.render_forge(f))
+      {:ok, out, Schemas.forge_changes(changes, f)}
+    end
+  end
+
+  defp move(actor, t, input, head, from, nil) do
+    with {:ok, new} <- target(actor, t, head.sha, from, input.from),
+         do:
            Schemas.single(
              Apply.ref_update(
                actor,
                Schemas.project(t),
                [%{name: head.name, old: head.sha, new: new}],
                effects: GitDeploy,
-               options: %{message: input.message, canary: input.canary}
+               options: options(input)
              )
-           ) do
-      {:ok, r, %{ref: [Object.hex(head.sha), r.new], from: [nil, input.from]}}
-    end
+           )
   end
 
-  defp target(actor, t, head, hc, from, fc, rev) do
-    cond do
-      hc.tree == fc.tree ->
-        head
+  # the change waits in a pull request
+  defp move(_actor, _t, _input, head, _from, %{pull_request: %{}} = f) do
+    hex = Object.hex(head.sha)
 
-      Walk.ancestor?(&Store.bodies(t.project_id, &1), head, from) ->
-        from
+    {:ok,
+     %{
+       name: head.name,
+       old: hex,
+       new: hex,
+       status: "ok",
+       reason: nil,
+       messages: f.messages,
+       deploy_request_id: nil
+     }}
+  end
 
-      true ->
-        GitDeploy.write_commit(
-          t.project_id,
-          fc.tree,
-          [head, from],
-          actor.id,
-          "promote #{rev} to env/#{t.env.slug}"
-        )
+  defp move(actor, t, input, _head, _from, f) do
+    with {:ok, r} <-
+           GitSource.land(actor, Schemas.project(t), f,
+             effects: GitDeploy,
+             options: options(input)
+           ),
+         do: {:ok, %{r | messages: f.messages ++ r.messages}}
+  end
+
+  defp target(actor, t, head, from, rev) do
+    pid = t.project_id
+
+    with {:ok, fc} <- Schemas.commit(pid, from),
+         {:ok, hc} <- Schemas.commit(pid, head) do
+      cond do
+        hc.tree == fc.tree ->
+          {:ok, head}
+
+        Walk.ancestor?(&Store.bodies(pid, &1), head, from) ->
+          {:ok, from}
+
+        true ->
+          {:ok, GitDeploy.write_commit(pid, fc.tree, [head, from], actor.id, message(t, rev))}
+      end
     end
   end
 end

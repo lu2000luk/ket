@@ -3,7 +3,7 @@
 // confirm button for destructive or egress Ops.
 
 import { type UseQueryResult, useQueryClient } from "@tanstack/react-query";
-import { Code, Ellipsis, FlaskConical, Globe, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Code, FlaskConical, Globe, SlidersHorizontal, Trash2 } from "lucide-react";
 import {
   type ComponentProps,
   type FormEvent,
@@ -28,22 +28,15 @@ import {
 import type { EditorHandle } from "@/components/sql/sql-editor";
 import { QueryError, useDelayed } from "@/components/states";
 import { StatusBadge as SharedStatusBadge } from "@/components/status-badge";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
+import { CodeBlock } from "@/components/ui/code-block";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CopyValue } from "@/components/ui/copy-value";
 import { DialogClose, DialogFooter, DialogPanel } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { JsonInspector, parseJsonish } from "@/components/ui/json-inspector";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Picker } from "@/components/ui/picker";
 import {
   Select,
@@ -64,6 +57,8 @@ import { activeDialect, type SqlSchema } from "@/lib/sql";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
+export { CodeBlock, ConfirmDialog };
+
 // Monaco stays out of every settings chunk until a form has a SQL field
 const SqlEditor = lazy(() => import("@/components/sql/sql-editor"));
 
@@ -80,6 +75,7 @@ export function SettingsPage({
   breadcrumb,
   tabs,
   agentChange,
+  loading,
   children,
 }: {
   title: ReactNode;
@@ -90,6 +86,8 @@ export function SettingsPage({
   tabs?: PageTab[];
   /** the object (or settings singleton) whose latest agent change shows under the header; env pages only */
   agentChange?: ComponentProps<typeof AgentChangeLine>;
+  /** the header's facts are still loading (`PageHeader`) */
+  loading?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -101,6 +99,7 @@ export function SettingsPage({
         meta={meta}
         breadcrumb={breadcrumb}
         tabs={tabs}
+        loading={loading}
       />
       {agentChange && <AgentChangeLine {...agentChange} />}
       <SettingsGrid>{children}</SettingsGrid>
@@ -114,7 +113,7 @@ export function SettingsPage({
  */
 export function SettingsGrid({ children }: { children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,28rem),1fr))] items-start gap-6 [&>*:not([data-slot=settings-section])]:col-span-full">
+    <div className="shows-in-order grid grid-cols-[repeat(auto-fit,minmax(min(100%,28rem),1fr))] items-start gap-6 [&>*:not([data-slot=settings-section])]:col-span-full">
       {children}
     </div>
   );
@@ -225,17 +224,16 @@ export function Loaded<T>({
   if (q.isPending)
     return (
       <div role="status" aria-busy="true" aria-label={t("state.loading")}>
-        {show && (
-          <div className="flex flex-col gap-4 p-1">
-            {Array.from({ length: rows }, (_, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows
-              <div key={i} className="flex flex-col gap-2">
-                <Skeleton className="h-3 w-24" />
-                <Skeleton className="h-8 w-full max-w-md" />
-              </div>
-            ))}
-          </div>
-        )}
+        {/* holds its place from the start, shows after the delay */}
+        <div className={cn("flex flex-col gap-4 p-1", !show && "invisible")}>
+          {Array.from({ length: rows }, (_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows
+            <div key={i} className="flex flex-col gap-2">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-8 w-full max-w-md" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   if (q.isError && q.data === undefined)
@@ -286,6 +284,20 @@ export function EnvKind({ kind }: { kind: string | null | undefined }) {
       <span aria-hidden className="size-2 shrink-0 rounded-full bg-(--env-accent)" />
       {t(`env.${kind}` as "env.production")}
     </span>
+  );
+}
+
+/** Text with its `code` set as code (schema descriptions are written that way). */
+export function Coded({ children }: { children: string }) {
+  return children.split(/`([^`\n]+)`/).map((part, i) =>
+    i % 2 ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed text
+      <code key={i} className="font-mono">
+        {part}
+      </code>
+    ) : (
+      part
+    ),
   );
 }
 
@@ -463,7 +475,10 @@ export function SettingsForm({
   layout = "panel",
   hint,
   dialog,
+  action,
+  onReset,
   children,
+  after,
 }: {
   fields: FieldSpec[];
   value: Record<string, unknown>;
@@ -479,8 +494,14 @@ export function SettingsForm({
   hint?: ReactNode;
   /** inside a `DialogPopup`: the fields in its panel, Cancel and the save button in its footer (DESIGN.md "Dialogs") */
   dialog?: boolean;
+  /** the button runs something instead of saving: it also works with nothing filled in */
+  action?: boolean;
+  /** Reset was pressed: put back what `extra` changed */
+  onReset?: () => void;
   /** content above the fields (dialog mode), e.g. a picker whose value goes in `extra` */
   children?: ReactNode;
+  /** the same below the fields */
+  after?: ReactNode;
 }) {
   const [initial] = useState<Draft>(() => toDraft(fields, value));
   const [draft, setDraft] = useState<Draft>(initial);
@@ -497,7 +518,7 @@ export function SettingsForm({
     setErrors(r.errors);
     if (Object.keys(r.errors).length) return;
     const changes = { ...r.changes, ...extra };
-    if (Object.keys(changes).length === 0) {
+    if (!action && Object.keys(changes).length === 0) {
       toast.success(t("settings.no_changes"));
       return;
     }
@@ -544,6 +565,7 @@ export function SettingsForm({
           </OptionalFields>
         </div>
       )}
+      {after}
     </>
   );
   const save = (
@@ -590,6 +612,7 @@ export function SettingsForm({
                     setDraft(initial);
                     setErrors({});
                     setResets((n) => n + 1);
+                    onReset?.();
                   }}
                 >
                   {t("settings.reset")}
@@ -661,7 +684,11 @@ function SqlField({
           />
         </Suspense>
       </div>
-      {f.help && <FieldDescription>{f.help}</FieldDescription>}
+      {f.help && (
+        <FieldDescription>
+          <Coded>{f.help}</Coded>
+        </FieldDescription>
+      )}
       {err}
     </Field>
   );
@@ -699,7 +726,11 @@ function FieldInput({
         />
         <div className="flex flex-col gap-1">
           <FieldLabel htmlFor={id}>{f.label}</FieldLabel>
-          {f.help && <FieldDescription>{f.help}</FieldDescription>}
+          {f.help && (
+            <FieldDescription>
+              <Coded>{f.help}</Coded>
+            </FieldDescription>
+          )}
         </div>
       </Field>
     );
@@ -728,7 +759,11 @@ function FieldInput({
             ))}
           </SelectPopup>
         </Select>
-        {f.help && <FieldDescription>{f.help}</FieldDescription>}
+        {f.help && (
+          <FieldDescription>
+            <Coded>{f.help}</Coded>
+          </FieldDescription>
+        )}
         {err}
       </Field>
     );
@@ -747,7 +782,11 @@ function FieldInput({
           value={text.split("\n").filter(Boolean)}
           onChange={(v) => onChange(v.join("\n"))}
         />
-        {f.help && <FieldDescription>{f.help}</FieldDescription>}
+        {f.help && (
+          <FieldDescription>
+            <Coded>{f.help}</Coded>
+          </FieldDescription>
+        )}
         {err}
       </Field>
     );
@@ -793,7 +832,11 @@ function FieldInput({
           onChange={(e) => onChange(e.target.value)}
         />
       )}
-      {f.help && <FieldDescription>{f.help}</FieldDescription>}
+      {f.help && (
+        <FieldDescription>
+          <Coded>{f.help}</Coded>
+        </FieldDescription>
+      )}
       {err}
     </Field>
   );
@@ -831,85 +874,6 @@ export function OpSettings({
 
 // --- confirm ----------------------------------------------------------------------------------------------------
 
-/**
- * A controlled confirmation (opened from a button or a row menu). `typed`: irreversible actions wait until that
- * text is typed (DESIGN.md "States").
- */
-export function ConfirmDialog({
-  open,
-  onOpenChange,
-  title,
-  description,
-  confirmLabel,
-  onConfirm,
-  pending,
-  destructive = true,
-  typed,
-  extra,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  title: string;
-  description: string;
-  confirmLabel?: string;
-  onConfirm: () => void;
-  pending?: boolean;
-  destructive?: boolean;
-  typed?: string;
-  /** a field the action takes (a reason), above the typed confirmation */
-  extra?: ReactNode;
-}) {
-  const [text, setText] = useState("");
-  const typedId = useId();
-  return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(o) => {
-        if (o) setText("");
-        onOpenChange(o);
-      }}
-    >
-      <AlertDialogPopup>
-        <AlertDialogHeader>
-          <AlertDialogTitle className="[overflow-wrap:anywhere]">{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        {extra && <div className="px-6 pb-2">{extra}</div>}
-        {typed && (
-          <div className="flex flex-col gap-2 px-6 pb-2">
-            <label htmlFor={typedId} className="text-body">
-              {t("settings.type_to_confirm", { text: typed })}
-            </label>
-            <Input
-              id={typedId}
-              value={text}
-              autoComplete="off"
-              className="font-mono"
-              onChange={(e) => setText(e.target.value)}
-            />
-          </div>
-        )}
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline" />}>
-            {t("common.cancel")}
-          </AlertDialogClose>
-          <Button
-            variant={destructive ? "destructive" : "default"}
-            loading={pending}
-            disabled={typed !== undefined && text !== typed}
-            onClick={() => {
-              onOpenChange(false);
-              onConfirm();
-            }}
-          >
-            {confirmLabel ?? t("common.confirm")}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogPopup>
-    </AlertDialog>
-  );
-}
-
 /** A button that asks first, then runs `onConfirm` (destructive, egress or production changes). */
 export function ConfirmButton({
   label,
@@ -924,7 +888,7 @@ export function ConfirmButton({
   typed,
   size = "sm",
 }: {
-  label: string;
+  label: ReactNode;
   title: string;
   description: string;
   confirmLabel?: string;
@@ -935,7 +899,7 @@ export function ConfirmButton({
   ariaLabel?: string;
   /** irreversible actions: the confirm button waits until this text is typed */
   typed?: string;
-  size?: "sm" | "default";
+  size?: "xs" | "sm" | "default";
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -955,7 +919,7 @@ export function ConfirmButton({
         onOpenChange={setOpen}
         title={title}
         description={description}
-        confirmLabel={confirmLabel}
+        confirmLabel={confirmLabel ?? (typeof label === "string" ? label : title)}
         onConfirm={onConfirm}
         destructive={!(variant === "outline" || variant === "default" || variant === "ghost")}
         typed={typed}
@@ -983,41 +947,20 @@ export function DangerMenu({
   pending?: boolean;
   typed?: string;
 }) {
-  const [open, setOpen] = useState(false);
   return (
-    <>
-      <Menu>
-        <MenuTrigger
-          render={
-            <Button
-              size="icon"
-              variant="ghost"
-              loading={pending}
-              aria-label={t("settings.more_actions")}
-              title={t("settings.more_actions")}
-            />
-          }
-        >
-          <Ellipsis aria-hidden />
-        </MenuTrigger>
-        <MenuPopup align="end">
-          <MenuItem variant="destructive" onClick={() => setOpen(true)}>
-            <Trash2 aria-hidden />
-            {label}
-          </MenuItem>
-        </MenuPopup>
-      </Menu>
-      <ConfirmDialog
-        open={open}
-        onOpenChange={setOpen}
-        title={title}
-        description={description}
-        confirmLabel={label}
-        onConfirm={onConfirm}
-        destructive
-        typed={typed}
-      />
-    </>
+    <ActionMenu
+      disabled={pending}
+      actions={[
+        {
+          id: "danger",
+          label,
+          icon: <Trash2 aria-hidden />,
+          destructive: true,
+          confirm: { title, description, typed },
+          onSelect: onConfirm,
+        },
+      ]}
+    />
   );
 }
 
@@ -1050,19 +993,4 @@ export function ShownOnce({ label, secret }: { label: string; secret: string }) 
 /** JSON as a tree, read-only (a body stored as JSON text is parsed first). */
 export function JsonView({ value, label }: { value: unknown; label: string }) {
   return <JsonInspector value={parseJsonish(value)} label={label} />;
-}
-
-/** Read-only code or data, keyboard-scrollable. */
-export function CodeBlock({ label, text }: { label: string; text: string }) {
-  return (
-    <figure aria-label={label}>
-      <pre
-        className="max-h-96 overflow-auto rounded-lg border bg-muted/50 p-3 font-mono text-mono"
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard
-        tabIndex={0}
-      >
-        {text}
-      </pre>
-    </figure>
-  );
 }

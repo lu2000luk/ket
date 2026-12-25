@@ -24,7 +24,8 @@ logs, fetches, triggered events and every bridge call.
   build. When you are signed in, `ket dev` asks the server for its workerd version and warns on a mismatch. Set
   `WORKERD` to use another binary.
 - **Your scripts**: every script under `scripts/`, built like the server builds them. A change to any file
-  rebuilds them all within about 100 ms; test files do not trigger a rebuild.
+  rebuilds them all within about 100 ms; test files do not trigger a rebuild. [External
+  scripts](external-scripts.md) are skipped: their workflow runs in the other tool.
 - **A bridge emulator** instead of Ket's data (below), unless you pass `--remote`.
 
 ## Local data

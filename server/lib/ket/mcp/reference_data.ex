@@ -98,8 +98,8 @@ defmodule Ket.MCP.ReferenceData do
     %{
       protocol_versions: Ket.MCP.supported(),
       server_info: Ket.MCP.server_info(),
-      # exactly what `tools/list` answers with `?toolsets=all` (toolset, Op, permission, risk in `_meta`)
-      tools: Catalog.tools(),
+      # what `tools/list` answers, minus plan citations, with `?toolsets=all` (toolset, Op, permission, risk in `_meta`)
+      tools: unplan(Catalog.tools()),
       resources: Resources.list(ctx),
       resource_templates: Resources.templates(ctx),
       prompts: Prompts.list(),
@@ -122,7 +122,13 @@ defmodule Ket.MCP.ReferenceData do
   defp op_result({:ok, out}), do: %{ok: out}
 
   defp op_result({:error, e}),
-    do: %{error: %{code: Atom.to_string(e.code), message: e.message, details: e.details}}
+    do: %{
+      error:
+        Map.merge(
+          %{code: Atom.to_string(e.code), message: e.message, details: e.details},
+          Ket.Error.explain(e)
+        )
+    }
 
   # -- env vars ---------------------------------------------------------------------------------------------------
 
@@ -209,24 +215,40 @@ defmodule Ket.MCP.ReferenceData do
     })
   end
 
-  @cite ~S"\d{2} §[\d.]+(?:, (?:\d{2} §[\d.]+|§[\d.]+|OD-\d+|ADR-\d+|R-\d+))*"
+  @ref ~S"(?:(?:\d{2} )?§\d+(?:\.\d+)*(?: level \d+)?|(?:OD|ADR|R)-\d+)"
+  @cite @ref <> "(?:[,;] " <> @ref <> ")*"
 
   @doc """
   Drops plan citations such as "(01 §13)", "(05 §8.4, OD-48)", "…, 19 §12)" or a leading "05 §8.2, " from text the docs show
-  (`.env.example` comments, Op and tool descriptions): readers do not have the plan.
+  (`.env.example` comments, Op and tool descriptions): readers do not have the plan. In a map or list, every
+  `description` and `summary` inside it; examples and other values stay as they are.
   """
-  @spec unplan(String.t()) :: String.t()
+  @spec unplan(term()) :: term()
   # the patterns are built only from the constant @cite, never from input
   # sobelow_skip ["DOS.Regex"]
-  def unplan(text) do
+  def unplan(text) when is_binary(text) do
     text
     |> String.replace(Regex.compile!("^" <> @cite <> "[:,]? (.)", "u"), fn m ->
       m |> String.last() |> String.upcase()
     end)
     |> String.replace(Regex.compile!("\\s\\(" <> @cite <> "\\)", "u"), "")
-    |> String.replace(Regex.compile!("\\(" <> @cite <> "[:,] ", "u"), "(")
-    |> String.replace(Regex.compile!(", " <> @cite <> "\\)", "u"), ")")
+    |> String.replace(Regex.compile!("\\(" <> @cite <> "[:,;]? ", "u"), "(")
+    |> String.replace(Regex.compile!("[,;]\\s+" <> @cite <> "(?=[;:)])", "u"), "")
+    |> String.replace(Regex.compile!("\\b(the|its) " <> @cite <> " ", "u"), "\\1 ")
   end
+
+  def unplan(m) when is_map(m) do
+    Map.new(m, fn
+      {k, v} when k in ["description", "summary"] -> {k, unplan(v)}
+      {k, v} when is_map(v) or is_list(v) -> {k, unplan(v)}
+      kv -> kv
+    end)
+  end
+
+  def unplan(l) when is_list(l),
+    do: Enum.map(l, &if(is_map(&1) or is_list(&1), do: unplan(&1), else: &1))
+
+  def unplan(v), do: v
 
   defp blank(""), do: nil
   defp blank(v), do: v
@@ -360,8 +382,27 @@ defmodule Ket.MCP.ReferenceData do
 
     rows =
       Enum.map_join(Ket.Error.reference(), "\n", fn e ->
-        "| <a id=\"#{e.code}\"></a>`#{e.code}` | #{e.status} | #{cell(e.meaning)} | #{count[e.code] || 0} |"
+        "| <a id=\"#{e.code}\"></a>`#{e.code}` | #{e.status} | #{cell(e.meaning)} | #{cell(e.cause)} | " <>
+          "#{cell(error_fix(e.fix))} | #{count[e.code] || 0} |"
       end)
+
+    cases =
+      for e <- Ket.Error.reference(), c <- e[:cases] || [], into: "" do
+        "| `#{e.code}` | #{cell(c.cause)} | #{cell(error_fix(c.fix))} |\n"
+      end
+
+    problem =
+      %{
+        type: "urn:ket:error:invalid_input",
+        title: "invalid input",
+        status: 400,
+        code: "invalid_input",
+        details: %{errors: [%{path: "/key", message: "is required"}]},
+        request_id: "req_01jq3v6y0bfq8t2xk7m5n4c9de"
+      }
+      |> Map.merge(Ket.Error.explain(Ket.Error.new(:invalid_input, "invalid input")))
+      |> json()
+      |> String.trim_trailing()
 
     """
     #{@gen} from Ket.Error and server/priv/openapi/ket.json; do not edit -->
@@ -370,17 +411,10 @@ defmodule Ket.MCP.ReferenceData do
     Every error of the app API is an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details body
     (`application/problem+json`) whose `code` is stable and snake_case; branch on `code`, not on `title` or the
     HTTP status. MCP tools answer the same error as a result with `isError: true` and `structuredContent`
-    `{code, message, ...details}`; scripts see it as a thrown error with the same `code`.
+    `{code, message, cause, fix, ...details}`; scripts see it as a thrown error with the same `code`.
 
     ```json
-    {
-      "type": "urn:ket:error:invalid_input",
-      "title": "invalid input",
-      "status": 400,
-      "code": "invalid_input",
-      "request_id": "req_01jq3v6y0bfq8t2xk7m5n4c9de",
-      "details": {"errors": [{"path": "/key", "message": "is required"}]}
-    }
+    #{problem}
     ```
 
     #{errors_guide()}
@@ -388,10 +422,31 @@ defmodule Ket.MCP.ReferenceData do
 
     Each Op page lists the codes it can return. *Ops* counts the Ops that list a code.
 
-    | Code | HTTP | Meaning | Ops |
-    |---|---|---|---|
+    | Code | HTTP | Meaning | Why | Fix | Ops |
+    |---|---|---|---|---|---|
     #{rows}
+
+    ## Sharper cases
+
+    Codes with many causes answer the cause and fix of the case at hand.
+
+    | Code | Why | Fix |
+    |---|---|---|
+    #{String.trim_trailing(cases)}
     """
+  end
+
+  # the text of a fix and what to act with, as one table cell
+  defp error_fix(fix) do
+    [
+      fix.text,
+      fix[:command] && "`#{fix.command}`",
+      fix[:setting] && "Setting: `#{fix.setting}`.",
+      fix[:page] && "Page: #{fix.page.label}.",
+      fix[:docs] && "[Docs](../#{fix.docs})."
+    ]
+    |> Enum.filter(& &1)
+    |> Enum.join(" ")
   end
 
   defp errors_guide,
@@ -401,6 +456,8 @@ defmodule Ket.MCP.ReferenceData do
     | `code` | the stable error code; the table below lists every one |
     | `status` | the HTTP status, also the response's status |
     | `title` | a short human message; it may change between versions |
+    | `cause` | why it happened, for a person |
+    | `fix` | how to fix it: `text`, and when they help `command` (a command for the server), `setting` (an env var), `page` (a dashboard page as `{path, label}`) and `docs` (a page of these docs) |
     | `details` | facts for this code: `errors` for `invalid_input`, `permission` for `forbidden`, `approval_request` for `approval_required` |
     | `request_id` | the request's `req_` id, also in the `ket-request-id` header, Ket's logs and the audit log |
 
@@ -409,7 +466,7 @@ defmodule Ket.MCP.ReferenceData do
     | Surface | Shape |
     |---|---|
     | App API `/api/v1` and the edge routes (`/i`, `/f`, `/c`) | the problem body above, with `retry-after` when waiting helps |
-    | MCP tools | a tool result with `isError: true` and `structuredContent` `{code, message, ...details}` |
+    | MCP tools | a tool result with `isError: true` and `structuredContent` `{code, message, cause, fix, ...details}` |
     | Scripts | a thrown `KetError` with `code` and `details` |
     | AI proxy `/ai/v1` | the error envelope of the API format you called (OpenAI, Anthropic or Gemini), with the Ket code in it |
     | `POST /api/v1/batch` | per call: `{"ok": false, "error": <problem body>}` |

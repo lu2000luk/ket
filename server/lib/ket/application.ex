@@ -20,6 +20,7 @@ defmodule Ket.Application do
       Ket.Behavior,
       Ket.Boot,
       Ket.CLI,
+      Ket.Cloudflare,
       Ket.Cluster,
       Ket.Cohorts,
       Ket.Compliance,
@@ -27,12 +28,14 @@ defmodule Ket.Application do
       Ket.ConfigVars,
       Ket.Connectors,
       Ket.Crashes,
+      Ket.DataRequests,
       Ket.Docs,
       Ket.Experiments,
       Ket.Feedback,
       Ket.Flags,
       Ket.Forges,
       Ket.Git,
+      Ket.GitSource,
       Ket.Grafana,
       Ket.Growth,
       Ket.Idempotency,
@@ -42,6 +45,7 @@ defmodule Ket.Application do
       Ket.Jobs,
       Ket.Keys,
       Ket.Krm,
+      Ket.Legal,
       Ket.Live,
       Ket.Maintenance,
       Ket.Messaging,
@@ -50,6 +54,7 @@ defmodule Ket.Application do
       Ket.Obs.Federation,
       Ket.Ops,
       Ket.Otel,
+      Ket.Peering,
       Ket.Pipelines,
       Ket.Policies,
       Ket.Proxy,
@@ -254,6 +259,7 @@ defmodule Ket.Application do
       # reads `config :ket, :boot` at init: the stored instance settings are merged by then
       {Ket.Scripts.ElixirHooks, load: boot[:app_db_url] != nil}
     ] ++
+      Ket.Peering.child_specs() ++
       Ket.Krm.child_specs(load: boot[:app_db_url] != nil) ++
       Ket.Grafana.child_specs(load: boot[:app_db_url] != nil) ++
       Ket.Scripts.child_specs() ++
@@ -274,6 +280,7 @@ defmodule Ket.Application do
       ObsFederation.child_specs() ++
       Ket.AlertRules.child_specs() ++
       Ket.Integrations.child_specs() ++
+      Ket.Cloudflare.child_specs() ++
       Ket.Annotations.child_specs() ++
       MessagingLog.child_specs() ++
       MessagingTemplates.child_specs() ++
@@ -319,10 +326,15 @@ defmodule Ket.Application do
       Ket.Obs.jobs(),
       Ket.Krm.jobs(),
       Ket.Railway.jobs(),
+      Ket.Cloudflare.jobs(),
       Ket.Grafana.jobs(),
       Ket.Feedback.jobs(),
       Ket.Forges.jobs(),
-      Ket.Docs.jobs()
+      Ket.GitSource.jobs(),
+      Ket.Docs.jobs(),
+      Ket.DataRequests.jobs(),
+      Ket.Peering.jobs(),
+      Ket.Legal.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

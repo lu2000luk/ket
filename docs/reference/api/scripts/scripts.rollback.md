@@ -21,7 +21,8 @@ POST /api/v1/environments/{env_id}/scripts/{script_id}/rollback
 Stable track: deploys an earlier version again (to_version_id, default the one the current deployment
 replaced) and marks the current deployment rolled_back. No build runs: the version's stored bundle is reused,
 so it is live on every node within about 2 s. Canary track: ends the canary (rolled_back); all users get the
-stable version. A version with more capabilities than the current grant needs scripts:grant.
+stable version. A version with more capabilities than the current grant needs scripts:grant. With a forge as
+primary repository the rollback is live at once and its commit follows there.
 
 ## Parameters
 

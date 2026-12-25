@@ -7,7 +7,7 @@ import {
   type OpOutput,
   type StreamOpName,
 } from "./client.ts";
-import { KetApiError } from "./errors.ts";
+import { type Fix, KetApiError } from "./errors.ts";
 import { type Route, routes } from "./generated.ts";
 import { formatSse } from "./sse.ts";
 
@@ -69,7 +69,14 @@ export interface MockClient extends Client {
 export function mockError(
   code: string,
   message = code,
-  init: { status?: number; details?: Record<string, unknown>; retryAfter?: number } = {},
+  init: {
+    status?: number;
+    details?: Record<string, unknown>;
+    retryAfter?: number;
+    /** as the server's `Ket.Error.Fixes` sends them (docs/reference/data/errors.json) */
+    cause?: string | null;
+    fix?: Fix | null;
+  } = {},
 ): KetApiError {
   return new KetApiError({
     code,
@@ -77,6 +84,8 @@ export function mockError(
     status: init.status ?? statusFor(code),
     details: init.details,
     retryAfter: init.retryAfter,
+    cause: init.cause,
+    fix: init.fix,
   });
 }
 
@@ -97,6 +106,7 @@ const STATUS: Record<string, number> = {
   not_found: 404,
   conflict: 409,
   confirmation_required: 409,
+  migrating: 423,
   rate_limited: 429,
   unavailable: 503,
 };

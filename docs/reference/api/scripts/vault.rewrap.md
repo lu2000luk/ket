@@ -20,8 +20,8 @@ POST /api/v1/orgs/{org_id}/vault/rewrap
 | MCP tool | [`vault_rewrap`](../../mcp/scripts.md#vault_rewrap) |
 
 Queues the vault.rewrap jobs at once (they also run daily): they erase revoked secret versions, seal connector
-credentials still stored unencrypted, then re-wrap the data key of every secret value and connector credential
-still on a non-active keyring key under the active backend (the new first key of KET_ENCRYPTION_KEYS, or
+credentials still stored unencrypted, then re-wrap the data key of every secret value, connector credential
+and legal text still on a non-active keyring key under the active backend (the new first key of KET_ENCRYPTION_KEYS, or
 KET_KMS_URI); payloads are untouched. Keyring rotation: prepend a new key, restart,
 call this, wait until vault.status shows rewrap_pending 0, then drop the old key. Only one job runs at a time.
 
@@ -47,6 +47,7 @@ Response `200`:
 {
   "connectors_job_id": 4212,
   "job_id": 4211,
+  "legal_job_id": 4213,
   "rewrap_pending": 3
 }
 ```

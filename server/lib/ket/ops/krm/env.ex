@@ -46,7 +46,7 @@ end
 
 defmodule Ket.Ops.Krm.SettingsUpdate do
   @moduledoc "Op `krm_settings.update` (26 §5.2)."
-  alias Ket.Ops.Krm.{Schemas, SettingsView}
+  alias Ket.Ops.Krm.{Schemas, SettingsView, VaultRefs}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -73,7 +73,8 @@ defmodule Ket.Ops.Krm.SettingsUpdate do
     the env's partial default config (level 2, below profiles and monitor overrides), e.g.
     {"retention": {"raw": "48h"}, "flush_interval": "15s"}; every monitor whose resolved config changes gets a new
     version, pushed live, and the change is refused when one would turn invalid. Caps: max_monitors,
-    max_profiles, max_series_per_env.
+    max_profiles, max_series_per_env. Adding a vault:<secret name> reference to defaults, or changing where a target
+    with one connects, needs secrets:reveal (never a model).
     """,
     permission: "monitors:admin",
     scope: :environment,
@@ -110,7 +111,10 @@ defmodule Ket.Ops.Krm.SettingsUpdate do
       |> Map.drop([:env_id])
       |> Map.new(fn {k, v} -> {to_string(k), v} end)
 
-    with {:ok, new} <- Ket.Krm.update_settings(env, attrs, actor.id) do
+    seen = VaultRefs.seen(opts[:target], :all)
+
+    with {:ok, new} <- Ket.Krm.update_settings(env, attrs, actor.id),
+         :ok <- VaultRefs.allowed(actor, opts[:target], :all, seen) do
       changes = for {k, v} <- attrs, old[k] != v, into: %{}, do: {k, [old[k], v]}
       {:ok, SettingsView.view(env.id, new), changes}
     end
@@ -174,7 +178,7 @@ end
 
 defmodule Ket.Ops.Krm.EnrollmentCreate do
   @moduledoc "Op `krm_enrollment.create` (26 §9.2)."
-  alias Ket.Ops.Krm.{EnrollmentView, Schemas}
+  alias Ket.Ops.Krm.{EnrollmentView, Schemas, VaultRefs}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -249,8 +253,10 @@ defmodule Ket.Ops.Krm.EnrollmentCreate do
   @impl true
   def run(actor, input, opts) do
     attrs = Ket.Op.params(input)
+    refs = Ket.Krm.enrollment_secrets(opts[:target], attrs)
 
-    with {:ok, token, key} <- Ket.Krm.create_enrollment(opts[:target], attrs, actor.id),
+    with :ok <- VaultRefs.token_allowed(actor, opts[:target], refs),
+         {:ok, token, key} <- Ket.Krm.create_enrollment(opts[:target], attrs, actor.id),
          do: {:ok, Map.put(Schemas.enrollment(key), :token, token), %{key: [nil, key.id]}}
   end
 end
@@ -338,10 +344,15 @@ defmodule Ket.Ops.Krm.RuntimesDetected do
               monitor: %Schema{type: :string, description: "the monitor's name"},
               runtime:
                 Schemas.json(
-                  "as the agent reported it: runtime, process.pid, exe, version, attach methods"
+                  "as the agent reported it: runtime, process.pid, exe, version, methods (how its runtime can be read)"
                 )
             }
           }
+        },
+        total: %Schema{
+          type: :integer,
+          description:
+            "how many were found; more than listed when a host runs too many for one report"
         }
       }
     })
@@ -353,8 +364,9 @@ defmodule Ket.Ops.Krm.RuntimesDetected do
     description: """
     The language runtimes (java, node, python, beam, dotnet, go, ruby, php, bun, deno) the KRM agents of the
     environment detected on their hosts in their newest status report, optionally of one monitor (`krm_` id or
-    name). Nothing is attached without configuration: add a runtimes[] target to a profile or the monitor's
-    overrides (krm_config.update) to collect its metrics.
+    name). Nothing is attached without configuration: add a runtimes[] target ({"name": "api", "runtime": "node",
+    "match": {"exe": "/usr/bin/node"}}) to a profile or the monitor's overrides (krm_config.update) to collect its
+    metrics. An agent lists about 500 at most, every program at least once; total counts all.
     """,
     permission: "monitors:read",
     scope: :environment,
@@ -375,10 +387,12 @@ defmodule Ket.Ops.Krm.RuntimesDetected do
                 "runtime" => "node",
                 "process.pid" => 4121,
                 "exe" => "/usr/bin/node",
-                "version" => "24.2.0"
+                "version" => "24.2.0",
+                "methods" => ["prometheus", "inspector"]
               }
             }
-          ]
+          ],
+          total: 1
         },
         note: "one Node.js process"
       }
@@ -388,8 +402,10 @@ defmodule Ket.Ops.Krm.RuntimesDetected do
   def run(_actor, input, opts) do
     target = opts[:target]
 
-    with {:ok, id} <- monitor_id(target, input.monitor),
-         do: {:ok, %{runtimes: Ket.Krm.runtimes_detected([target.env_id], id)}}
+    with {:ok, id} <- monitor_id(target, input.monitor) do
+      {runtimes, total} = Ket.Krm.runtimes_detected([target.env_id], id)
+      {:ok, %{runtimes: runtimes, total: total}}
+    end
   end
 
   defp monitor_id(_target, nil), do: {:ok, nil}

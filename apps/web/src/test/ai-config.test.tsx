@@ -138,7 +138,7 @@ describe("/ai/providers", () => {
       "ai_providers.templates": () => ({ templates: [] }),
       "ai_providers.create": (i) => provider({ slug: i.slug, name: "Groq" }),
     });
-    const { findAllByRole, findByRole, user } = renderRoute(`${BASE}/providers`, { api: a });
+    const { findByRole, user } = renderRoute(`${BASE}/providers`, { api: a });
     await user.click(await oneButton("Add provider"));
     const sheet = await findByRole("dialog");
     await user.type(within(sheet).getByLabelText(/^Name/), "Groq");
@@ -445,7 +445,7 @@ describe("/ai/routing", () => {
         });
       },
     });
-    const { findAllByRole, findByRole, user } = renderRoute(`${BASE}/routing`, { api: a });
+    const { findByRole, user } = renderRoute(`${BASE}/routing`, { api: a });
     await user.click(await oneButton("New rule"));
     const sheet = await findByRole("dialog");
     await user.type(within(sheet).getByLabelText("Name"), "Big");
@@ -469,7 +469,7 @@ describe("/ai/guardrails", () => {
       "ai_guardrails.list": () => ({ guardrails: [], next: null }),
       "ai_guardrails.create": (i) => ({ ...i, id: "grd_1" }),
     });
-    const { findAllByRole, findByRole, findByText, user } = renderRoute(`${BASE}/guardrails`, {
+    const { findByRole, findByText, user } = renderRoute(`${BASE}/guardrails`, {
       api: a,
     });
     await user.click(await oneButton("New guardrail"));
@@ -553,7 +553,7 @@ describe("/ai/keys", () => {
       "ai_budgets.list": () => ({ budgets: [], next: null }),
       "ai_virtual_keys.create": () => ({ token: "ket_vk_secret_token", virtual_key: vk }),
     });
-    const { findAllByRole, findByRole, findByText, user } = renderRoute(`${BASE}/keys`, { api: a });
+    const { findByRole, findByText, user } = renderRoute(`${BASE}/keys`, { api: a });
     await user.click(await oneButton("New virtual key"));
     const sheet = await findByRole("dialog");
     await user.type(within(sheet).getByLabelText("Name"), "iOS app");
@@ -603,7 +603,7 @@ describe("/ai/keys", () => {
     const confirm = await findByRole("alertdialog");
     const go = within(confirm).getByRole("button", { name: "Revoke" });
     expect(go.hasAttribute("disabled")).toBe(true);
-    await user.type(within(confirm).getByLabelText("Type iOS app to confirm"), "iOS app");
+    await user.type(within(confirm).getByLabelText(/^Type iOS app/), "iOS app");
     await user.click(go);
     await waitFor(() =>
       expect(sent(a, "ai_virtual_keys.revoke")[0]).toEqual({

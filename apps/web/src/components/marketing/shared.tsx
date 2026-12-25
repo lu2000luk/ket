@@ -1,14 +1,12 @@
 // Parts the marketing pages share (08 "Marketing", #216): provider and CRM labels, the cohort/template pickers, the
 // key field derived from a name, and the row ⋯ menu.
-import { Code, Ellipsis } from "lucide-react";
+import { Code } from "lucide-react";
 import type { ReactNode } from "react";
 import { kindIcon } from "@/components/brand-icons";
 import { KindLabel } from "@/components/kind-label";
 import { useScope } from "@/components/scripts/parts";
-import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Picker, type PickerOption } from "@/components/ui/picker";
 import { useOpQuery } from "@/lib/api";
 import { type MessageKey, t } from "@/lib/i18n";
@@ -219,21 +217,6 @@ export function NameKeyFields({
 /** The derived or typed key of a NameKeyFields pair. */
 export const derivedKey = (name: string, key: string, touched: boolean) =>
   touched ? key : keyOf(name);
-
-/** A row's ⋯ menu (actions of one row; destructive ones last). */
-export function RowMenu({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <Menu>
-      <MenuTrigger
-        render={<Button size="icon-xs" variant="ghost" aria-label={label} />}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <Ellipsis aria-hidden />
-      </MenuTrigger>
-      <MenuPopup align="end">{children}</MenuPopup>
-    </Menu>
-  );
-}
 
 /** A translated enum value (`mk.<prefix>_<value>`), the raw value when no message exists. */
 export function label(prefix: string, value: string | null | undefined): string {

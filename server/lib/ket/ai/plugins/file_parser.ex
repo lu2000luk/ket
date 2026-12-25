@@ -168,10 +168,35 @@ defmodule Ket.AI.Plugins.FileParser do
     end)
   end
 
+  @doc """
+  The text of a PDF without the cache, for a file that must not be kept (22 §17): `cut` is `:pages` when it has more
+  than `max_pages`, `:text` when it has more than `max_bytes` of text, else nil.
+  """
+  @spec extract(binary(), pos_integer(), pos_integer()) ::
+          {:ok, String.t(), :pages | :text | nil} | {:error, Error.t()}
+  def extract(bytes, max_pages, max_bytes) do
+    case native_pdf_text(bytes, max_pages, max_bytes) do
+      {:ok, text, pages, _read, truncated} ->
+        {:ok, text, cut_by(pages > max_pages, truncated)}
+
+      {:error, _} ->
+        {:error,
+         Error.new(
+           :invalid_input,
+           "the PDF could not be read: it is damaged or password-protected; export it again",
+           %{reason: "file_unparseable"}
+         )}
+    end
+  end
+
+  defp cut_by(true, _truncated), do: :pages
+  defp cut_by(_, true), do: :text
+  defp cut_by(_, _), do: nil
+
   # a NIF panic (lopdf on a hostile file) is raised as an ErlangError: that file is unparseable, not a 500.
   # shortcut: no inflate-size or time bound inside lopdf; move the parse to a bounded Port if bombs become an issue
-  defp native_pdf_text(bytes, max_pages) do
-    Ket.Native.pdf_text(bytes, max_pages, @max_text)
+  defp native_pdf_text(bytes, max_pages, max_bytes \\ @max_text) do
+    Ket.Native.pdf_text(bytes, max_pages, max_bytes)
   rescue
     _ -> {:error, :panic}
   end

@@ -4,6 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { CheckCheck, Sparkles } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { loadMarkdown } from "@/components/git/highlight";
 import { EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
@@ -92,6 +93,8 @@ export function Conversation({
   useEffect(() => {
     onRun?.(run);
   }, [run]);
+  // before the first answer: its text is never shown as plain first
+  useEffect(() => void loadMarkdown().catch(() => {}), []);
   const settings = useQuery({
     ...opQuery<AgentSettings>(api, "agent.settings_get", { env_id: env.id }),
     retry: false,
@@ -292,6 +295,11 @@ export function Conversation({
     });
   }, [seed]);
 
+  // a past run that is opening: its bar has its final height (approvals or not) from the first paint
+  const [openedWith] = useState(runId);
+  const opening =
+    !!runId && runId === openedWith && !live.error && (!run || live.events.length === 0);
+
   const composer = (
     <Composer
       kind={runId ? "reply" : "new"}
@@ -393,7 +401,7 @@ export function Conversation({
             </Button>
           </div>
         )}
-        {(own || !run) && composer}
+        {opening ? <div aria-busy="true" className="h-28" /> : (own || !run) && composer}
       </div>
     </div>
   );

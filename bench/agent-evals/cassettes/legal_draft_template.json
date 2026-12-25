@@ -1,0 +1,54 @@
+{
+  "description": "Recorded model answers of eval case legal/legal_draft_template (22 §17, #429).",
+  "source": "handwritten, 2026-12-23",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "{\"title\": \"Mutual NDA\", \"body\": \"# Mutual NDA\\n\\n## 1. Term\\n\\nThis agreement binds {{ owner.legal_name }} and {{ party.legal_name }} for {{ vars.months }} months.\\n\\n## 2. Liability\\n\\nEach party's liability is limited to EUR 100,000.\\n\\n{% signature \\\"owner\\\" %}\\n\\n{% signature \\\"party\\\" %}\\n\", \"edits\": [], \"filled_by\": {\"months\": \"owner\"}, \"change_summary\": \"A mutual NDA with a term variable and capped liability.\", \"confidence\": 0.9, \"vars_schema\": {}}"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1200,
+          "completion_tokens": 80,
+          "total_tokens": 1280
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-2",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "{\"title\": \"Mutual NDA\", \"body\": \"# Mutual NDA\\n\\n## 1. Term\\n\\nThis agreement binds {{ owner.legal_name }} and {{ party.legal_name }} for {{ vars.months }} months.\\n\\n## 2. Liability\\n\\nEach party's liability is limited to EUR 100,000.\\n\\n{% signature \\\"owner\\\" %}\\n\\n{% signature \\\"party\\\" %}\\n\", \"edits\": [], \"filled_by\": {\"months\": \"owner\"}, \"change_summary\": \"A mutual NDA with a term variable and capped liability.\", \"confidence\": 0.9, \"vars_schema\": {\"type\": \"object\", \"properties\": {\"months\": {\"type\": \"integer\", \"title\": \"Term in months\"}}}}"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1200,
+          "completion_tokens": 80,
+          "total_tokens": 1280
+        }
+      }
+    }
+  ]
+}

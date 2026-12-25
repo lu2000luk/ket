@@ -202,7 +202,8 @@ export const JOURNEY_SHOTS: Shot[] = [
   }),
   s("builder-sheet-custom", "/messaging/journeys/jrn_onb", {
     play: async (page) => {
-      await page.locator(card("n5")).dblclick();
+      await page.locator(card("n5")).click();
+      await page.keyboard.press("Enter");
       await page.getByText("Threshold").first().waitFor();
     },
   }),

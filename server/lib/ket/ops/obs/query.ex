@@ -31,8 +31,9 @@ defmodule Ket.Ops.Obs.Query do
         sources: %Schema{
           type: :array,
           maxItems: 32,
-          items: %Schema{type: :string, maxLength: 64},
-          description: "source names from obs.sources (default: all)"
+          items: %Schema{type: :string, maxLength: 200},
+          description:
+            "source names from obs.sources (default: all; another environment of a Ket peer only by name)"
         },
         timeout_ms: %Schema{
           type: :integer,

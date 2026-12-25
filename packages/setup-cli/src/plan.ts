@@ -10,6 +10,8 @@ export type Step =
       input?: string;
       /** The secrets-volume file this step writes. */
       secret?: string;
+      /** What `input` is when it is no secret (shown by --dry-run). */
+      note?: string;
     }
   | { kind: "healthy"; label: string; container: string };
 
@@ -32,7 +34,7 @@ export const billHeader = (a: Answers, setupVersion: string, dryRun: boolean): s
 export const planLines = (steps: Step[]): string[] =>
   steps.map((s) =>
     s.kind === "docker"
-      ? `${commandLine(s.args)}${s.input === undefined ? "" : "   # stdin: secret, not shown"}`
+      ? `${commandLine(s.args)}${s.input === undefined ? "" : `   # stdin: ${s.note ?? "secret, not shown"}`}`
       : `# wait until ${s.container} is healthy (docker inspect -f '{{.State.Health.Status}}')`,
   );
 

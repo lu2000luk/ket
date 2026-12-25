@@ -17,13 +17,19 @@ defmodule Ket.Insights.Dashboards do
   (`op`: `query_range`, `query`, `logs`, `search` or `trace`), drawn by the dashboard from `connectors.query` under
   the dashboard's range with `$__interval`, `$__range` and `${param}` interpolated. The observability tiles
   (`trace_stats`, `trace_list`, `log_volume`, `log_stream`, `metric`, `web_vitals`; 21 §7) hold their query in
-  `config` (`Ket.Insights.ObsTiles`) and are drawn from Op `obs.tile`. `lock` pins a tile's `range`/`interval` over the
+  `config` (`Ket.Insights.ObsTiles`) and are drawn from Op `obs.tile`. `unsupported` (26 §19.2) is a panel of an
+  imported Grafana dashboard Ket cannot run: `config` `{reason, construct?, language?, query?, tile?}` keeps its query
+  and the tile type it becomes once the query is fixed. `lock` pins a tile's `range`/`interval` over the
   dashboard variables (15 §5.1). `w` is the width in twelfths of the grid, `h` the height in rows; the list order is
   the layout order. `variables` (`range`, `date_from`, `date_to`, `interval`, `filters`, `params`) apply to every
   tile: AST insights take the date range and interval, SQL insights get them as `{date_from}`/`{date_to}`/
   `{interval}`/`{filters}` and `params` as their declared params. `param_sources` (26 §16.2) says where a param's
   values come from: `krm_monitor` (the `$monitor` variable: monitor ids) or `krm_label` (values of a label of a KRM
-  metric), with `multi` for several values joined as `a|b`.
+  metric), `prom_label` and `loki_label` (values of `label`, of the series `query` selects) or `options` (a fixed
+  list), with `multi` for several values joined as `a|b`.
+
+  `grafana` (26 §19, #560) is set on a dashboard `Ket.Grafana.Import` made: `{"dashboard", "order", "panels", ...}`,
+  the parts of the Grafana JSON Ket has no field for and the panels its tiles came from, so an export gives them back.
 
   Live boards (26 §16.2, #558): `live` streams the dashboard's `metric` (non-PromQL), `node_status` and
   `top_processes` tiles over `live_metrics.stream` every `live_step` seconds (1..60) over the last `live_window_s`
@@ -48,7 +54,7 @@ defmodule Ket.Insights.Dashboards do
 
   @type t :: %__MODULE__{}
 
-  @types ~w(insight text stat view query widget action external) ++ ObsTiles.types()
+  @types ~w(insight text stat view query widget action external unsupported) ++ ObsTiles.types()
   @obs ObsTiles.types()
   @external_keys ~w(connector op query step limit)
   @external_ops ~w(query_range query logs search trace)
@@ -56,7 +62,8 @@ defmodule Ket.Insights.Dashboards do
   @tile_keys ~w(id type insight_id text title w h viz query widget config lock action)
   @compared ~w(type insight_id text query widget config action)
   @variable_keys ~w(range date_from date_to interval filters params param_sources)
-  @source_kinds ~w(krm_monitor krm_label)
+  @source_kinds ~w(krm_monitor krm_label prom_label loki_label options)
+  @unsupported_keys ~w(reason construct language query tile)
   @intervals ~w(minute hour day week month year)
   @max_tiles 50
   @max_text 10_000
@@ -78,6 +85,8 @@ defmodule Ket.Insights.Dashboards do
     field :live, :boolean, default: false
     field :live_step, :integer, default: 5
     field :live_window_s, :integer, default: 900
+    # up to megabytes (whole Grafana panels): read with grafana/1 only
+    field :grafana, Ket.Types.JSON, load_in_query: false
     timestamps()
     field :deleted_at, :utc_datetime_usec
   end
@@ -95,7 +104,8 @@ defmodule Ket.Insights.Dashboards do
       :owner_id,
       :live,
       :live_step,
-      :live_window_s
+      :live_window_s,
+      :grafana
     ])
     |> validate_required([:name])
     |> validate_length(:name, min: 1, max: 200)
@@ -183,6 +193,11 @@ defmodule Ket.Insights.Dashboards do
       _ -> {:error, Error.new(:not_found, "dashboard not found")}
     end
   end
+
+  @doc "What the import of a Grafana dashboard kept of it (`grafana`), nil for any other dashboard."
+  @spec grafana(t) :: map | nil
+  def grafana(%__MODULE__{id: id}),
+    do: Repo.one(from d in __MODULE__, where: d.id == ^id, select: d.grafana)
 
   @doc """
   One page of the project's live dashboards, newest first, and their count (`Ket.Repo.Page.counted/4`): `opts`
@@ -428,6 +443,12 @@ defmodule Ket.Insights.Dashboards do
     end
   end
 
+  @doc "Whether `tile` could be saved on a dashboard of the project."
+  @spec check_tile(String.t(), map()) :: :ok | {:error, Error.t()}
+  def check_tile(project_id, tile) do
+    with {:ok, _} <- tile(project_id, tile, %{}, MapSet.new()), do: :ok
+  end
+
   defp tile(project_id, t, taken, seen) when is_map(t) do
     t =
       t
@@ -543,6 +564,20 @@ defmodule Ket.Insights.Dashboards do
           "an #{type} tile holds its query in config and no insight_id, text, query, widget or action"
         ),
       else: ObsTiles.check(type, Map.get(t, "config", %{}))
+  end
+
+  defp target(_project_id, %{"type" => "unsupported"} = t) do
+    c = t["config"]
+
+    if is_map(c) and map_size(Map.drop(c, @unsupported_keys)) == 0 and
+         is_binary(c["reason"]) and Enum.all?(Map.values(c), &is_binary/1) and
+         byte_size(Jason.encode!(c)) <= @max_json and
+         not Enum.any?(~w(insight_id text query widget action), &Map.has_key?(t, &1)),
+       do: :ok,
+       else:
+         bad(
+           "an unsupported tile's config is {reason, construct?, language?, query?, tile?}, strings of at most #{@max_json} bytes together"
+         )
   end
 
   defp target(_project_id, %{"type" => "query"} = t) do
@@ -683,7 +718,7 @@ defmodule Ket.Insights.Dashboards do
       do: :ok,
       else:
         bad(
-          ~s(param_sources maps a param to {"kind": "krm_monitor" | "krm_label", "metric"?, "label"?, "multi"?, "title"?})
+          ~s(param_sources maps a param to {"kind": "krm_monitor" | "krm_label" | "prom_label" | "loki_label" | "options", "metric"?, "label"?, "query"?, "options"?, "multi"?, "title"?})
         )
   end
 
@@ -692,13 +727,26 @@ defmodule Ket.Insights.Dashboards do
   defp param_name?(n), do: Regex.match?(~r/\A\w{1,64}\z/, n)
 
   defp param_source?(%{"kind" => kind} = src) when kind in @source_kinds do
-    map_size(Map.drop(src, ~w(kind metric label multi title))) == 0 and
+    map_size(Map.drop(src, ~w(kind metric label multi title query options))) == 0 and
       src["multi"] in [nil, true, false] and
       (src["title"] == nil or (is_binary(src["title"]) and String.length(src["title"]) <= 64)) and
-      (kind == "krm_monitor" or (label_name?(src["metric"]) and label_name?(src["label"])))
+      source_of?(kind, src)
   end
 
   defp param_source?(_src), do: false
+
+  defp source_of?("krm_monitor", _src), do: true
+
+  defp source_of?("krm_label", src),
+    do: label_name?(src["metric"]) and label_name?(src["label"])
+
+  defp source_of?("options", src),
+    do:
+      is_list(src["options"]) and length(src["options"]) <= 200 and
+        Enum.all?(src["options"], &(is_binary(&1) and byte_size(&1) <= 256))
+
+  defp source_of?(_label, src),
+    do: label_name?(src["label"]) and optional_string?(src["query"], 4096)
 
   defp label_name?(s), do: is_binary(s) and byte_size(s) in 1..256
 

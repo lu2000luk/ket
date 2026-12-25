@@ -1,0 +1,66 @@
+{
+  "id": "legal_explain_document",
+  "category": "legal",
+  "op": "legal_assist.run",
+  "input": {
+    "task": "explain",
+    "document_id": "$document",
+    "reader": "an engineer"
+  },
+  "template": {
+    "default_locale": "en",
+    "locales": {
+      "en": {
+        "title": "Mutual NDA",
+        "body": "# Mutual NDA\n\n## 1. Term\n\nThis agreement binds {{ owner.legal_name }} and {{ party.legal_name }} for {{ vars.months }} months.\n\nSigned for the customer by {{ party.signatory_name }}.\n\n## 2. Liability\n\nEach party's liability is limited to EUR 100,000.\n\n{% signature \"owner\" %}\n\n{% signature \"party\" %}\n"
+      }
+    },
+    "vars_schema": {
+      "type": "object",
+      "properties": {
+        "months": {
+          "type": "integer",
+          "title": "Term in months"
+        }
+      }
+    },
+    "filled_by": {
+      "months": "owner"
+    }
+  },
+  "party": {
+    "legal_name": "Example GmbH",
+    "address": "Berlin",
+    "country": "DE",
+    "signatory": {
+      "name": "Max Muster",
+      "title": "CEO",
+      "email": "max@example.com"
+    }
+  },
+  "document": {
+    "vars": {
+      "months": 12
+    }
+  },
+  "expect": {
+    "output": {
+      "status": "ok",
+      "summary": "Both sides keep each other's secrets for a year and owe at most EUR 100,000.",
+      "explanation": [
+        {
+          "clause": "1. Term",
+          "verified": true
+        },
+        {
+          "clause": "2. Liability",
+          "verified": true
+        }
+      ],
+      "masked": true
+    },
+    "model_calls": 1,
+    "prompt_contains": ["an engineer", "•••"],
+    "prompt_excludes": ["Max Muster", "max@example.com"]
+  }
+}

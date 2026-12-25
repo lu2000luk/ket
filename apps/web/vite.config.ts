@@ -21,6 +21,7 @@ export default defineConfig({
             "/c",
             "/ofrep",
             "/otlp",
+            "/logpush",
             "/ai",
             "/mcp",
             "^/docs(/|$)",
@@ -32,6 +33,8 @@ export default defineConfig({
             "^/(l|r)/[^/]+$",
             "^/l/v1/",
             "^/u/v1/",
+            // the signature hands of the public signing pages, drawn by the countersign pad too
+            "^/p/v1/",
           ].map((p) => [p, { target: process.env.KET_DEV_API, ws: true }]),
         ),
       }

@@ -9,12 +9,13 @@ import { join, relative } from "node:path";
 import type { Api } from "./api.ts";
 import type { Io } from "./cli.ts";
 import type { Project } from "./config.ts";
+import { errorText } from "./errors.ts";
 import { scanImports } from "./local/bundle.ts";
 import { remoteBridge, World } from "./local/emulator.ts";
 import { readEnv } from "./local/env.ts";
 import { event as eventFixture, forHook } from "./local/fixtures.ts";
 import { hooks, type Loaded, LocalRuntime, type Result } from "./local/runtime.ts";
-import { findScripts } from "./scripts.ts";
+import { findScripts, localScripts } from "./scripts.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -96,6 +97,10 @@ export async function startDev(p: Project, o: DevOptions, io: Io): Promise<DevSe
   const reload = async () => {
     const t0 = Date.now();
     for (const s of findScripts(p.scriptsDir)) {
+      if (s.external) {
+        io.out(`${s.slug}: runs in another tool, ket dev does not call it\n`);
+        continue;
+      }
       try {
         const missing = (await scanImports(s.entry)).filter((x) => !resolvable(x));
         const aliases = missing.length && o.deps ? (await o.deps(missing)).aliases : {};
@@ -103,7 +108,9 @@ export async function startDev(p: Project, o: DevOptions, io: Io): Promise<DevSe
         io.out(`${s.slug}: ${l.manifest.hooks.map((h) => h.id).join(", ") || "(no hooks)"}\n`);
         for (const w of l.warnings) io.err(`${s.slug}: warning: ${w}\n`);
       } catch (e) {
-        io.err(`${s.slug}: ${(e as Error).message}\n`);
+        io.err(
+          `${s.slug}: ${(e as Error).message}\n  Fix: correct ${s.entry} and save; it reloads by itself\n`,
+        );
       }
     }
     io.out(`built in ${Date.now() - t0} ms\n`);
@@ -237,7 +244,7 @@ async function listen(p: Project, rt: LocalRuntime, o: DevOptions, io: Io): Prom
 }
 
 async function reloadVia(rt: LocalRuntime, p: Project, io: Io) {
-  for (const s of findScripts(p.scriptsDir)) {
+  for (const s of localScripts(p.scriptsDir)) {
     try {
       await rt.load(s.slug, s.entry);
     } catch (e) {
@@ -291,7 +298,7 @@ async function shadow(rt: LocalRuntime, api: Api, envId: string, signal: AbortSi
       }
     }
   } catch (e) {
-    if (!signal.aborted) io.err(`shadow: ${(e as Error).message}\n`);
+    if (!signal.aborted) io.err(`shadow: ${errorText(e)}`);
   }
 }
 

@@ -5,11 +5,16 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   FileCode2,
   GitBranch,
+  History,
+  Pause,
+  Play,
   Plus,
   Search,
   Settings2,
   SquareTerminal,
+  Trash2,
   TriangleAlert,
+  Workflow,
 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -35,11 +40,12 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
-import { bpToPercent, type Deployment, type Out, type Script } from "@/lib/scripts";
+import { bpToPercent, type Deployment, type Out, runtimeLabel, type Script } from "@/lib/scripts";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { useDebounced } from "@/lib/use-debounced";
@@ -113,6 +119,19 @@ function ScriptsPage() {
   const liveCount = new Set(deployments.map((d) => d.script_id)).size;
   const canaryCount = canary.size;
   const writable = can(project, "scripts:write");
+  const deploy = can(project, "scripts:deploy");
+  const pause = useOpMutation("scripts.pause", {
+    onSuccess: () => toast.success(t("scripts.paused")),
+    onError: (e) => toast.error(e),
+  });
+  const resume = useOpMutation("scripts.resume", {
+    onSuccess: () => toast.success(t("scripts.resumed")),
+    onError: (e) => toast.error(e),
+  });
+  const remove = useOpMutation("scripts.delete", {
+    onSuccess: () => toast.success(t("scripts.deleted")),
+    onError: (e) => toast.error(e),
+  });
 
   const filters: FilterDef[] = [
     {
@@ -129,6 +148,7 @@ function ScriptsPage() {
       options: [
         { value: "js", label: "JavaScript / TypeScript" },
         { value: "elixir", label: "Elixir" },
+        { value: "external", label: t("scripts.external") },
       ],
     },
     {
@@ -200,9 +220,7 @@ function ScriptsPage() {
       id: "runtime",
       header: t("scripts.runtime"),
       className: "w-28",
-      cell: (r) => (
-        <Badge variant="outline">{r.script.runtime === "elixir" ? "Elixir" : "JS"}</Badge>
-      ),
+      cell: (r) => <Badge variant="outline">{runtimeLabel(r.script.runtime)}</Badge>,
     },
     {
       id: "origin",
@@ -222,6 +240,7 @@ function ScriptsPage() {
   return (
     <Page>
       <PageHeader
+        loading={scripts.isPending}
         title={t("scripts.title")}
         meta={
           all &&
@@ -303,6 +322,37 @@ function ScriptsPage() {
           paging={scripts}
           rowKey={(r) => r.script.id ?? r.script.slug ?? ""}
           onOpen={(r) => void navigate({ href: `${base}/scripts/${r.script.slug ?? r.script.id}` })}
+          rowActions={(r) => [
+            {
+              id: "invocations",
+              label: t("scripts.tab_invocations"),
+              icon: <History aria-hidden />,
+              href: `${base}/scripts/${r.script.slug ?? r.script.id}/invocations`,
+            },
+            deploy &&
+              !!r.stable && {
+                id: "pause",
+                label: r.stable.status === "paused" ? t("scripts.resume") : t("scripts.pause"),
+                icon: r.stable.status === "paused" ? <Play aria-hidden /> : <Pause aria-hidden />,
+                onSelect: () =>
+                  (r.stable?.status === "paused" ? resume : pause).mutate({
+                    env_id: env.id,
+                    script_id: r.script.id,
+                  }),
+              },
+            writable && {
+              id: "delete",
+              label: t("scripts.delete"),
+              icon: <Trash2 aria-hidden />,
+              destructive: true,
+              confirm: {
+                title: t("scripts.delete_title", { name: r.script.name ?? "" }),
+                description: t("scripts.delete_body"),
+                typed: r.script.name ?? "",
+              },
+              onSelect: () => remove.mutateAsync({ project_id: project.id, id: r.script.id }),
+            },
+          ]}
           toolbar={
             <FilterBar filters={filters}>
               <div className="relative w-full sm:w-64">
@@ -556,6 +606,7 @@ function NewScript({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
+  const [runtime, setRuntime] = useState<"js" | "external">("js");
   const create = useOpMutation<Script>("scripts.create", {
     onSuccess: (s) => {
       onOpenChange(false);
@@ -575,6 +626,7 @@ function NewScript({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
       name,
       slug: slug || autoSlug,
       ...(description ? { description } : {}),
+      ...(runtime === "external" ? { runtime } : {}),
     });
   }
 
@@ -592,6 +644,24 @@ function NewScript({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
               {slug === "" && autoSlug !== "" && (
                 <FieldDescription className="font-mono">{autoSlug}</FieldDescription>
               )}
+            </Field>
+            <Field>
+              <FieldLabel>{t("scripts.runs")}</FieldLabel>
+              <Tabs
+                value={runtime}
+                onValueChange={(v) => setRuntime(v === "external" ? "external" : "js")}
+              >
+                <TabsList variant="segmented" aria-label={t("scripts.runs")}>
+                  <TabsTab value="js">
+                    <FileCode2 aria-hidden />
+                    {t("scripts.runs_js")}
+                  </TabsTab>
+                  <TabsTab value="external">
+                    <Workflow aria-hidden />
+                    {t("scripts.runs_external")}
+                  </TabsTab>
+                </TabsList>
+              </Tabs>
             </Field>
             <OptionalFields>
               <OptionalField label={t("scripts.slug")}>

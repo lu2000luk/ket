@@ -4,7 +4,7 @@ defmodule Ket.Keys.Key do
 
   alias Ket.Keys.Grants
 
-  @kinds [:pk, :sk, :vk, :pat, :sat, :mcp, :mcr, :agt, :krm]
+  @kinds [:pk, :sk, :vk, :pat, :sat, :mcp, :mcr, :agt, :krm, :shr]
   @env_kinds [:pk, :sk, :vk, :krm]
   # 26 §9.2: a monitor token's scopes, or an enrollment key's single `enroll` scope
   @krm_scopes ~w(ingest logs config otlp)
@@ -25,6 +25,8 @@ defmodule Ket.Keys.Key do
     field :monitor_id, Ket.ID.Type, prefix: "krm"
     field :krm_enroll, Ket.Types.JSON
     field :enroll_uses, :integer, default: 0
+    # `shr` keys (21 §8.2): the Ket share whose scope is the key's whole authority
+    field :share_id, Ket.ID.Type, prefix: "ksh"
     field :kind, Ecto.Enum, values: @kinds
     field :name, :string
     field :display_prefix, :string
@@ -43,6 +45,9 @@ defmodule Ket.Keys.Key do
     field :rotated_from, Ket.ID.Type, prefix: "key"
     # an OAuth access token's grant family (07 §4.10, `Ket.OAuth`)
     field :oauth_grant_id, Ket.ID.Type, prefix: "aut"
+    # 28 §6.1: a bound `sk` key works only on the ingest path of the one resource it names
+    # (`%{"kind" => "cloudflare_destination" | "cloudflare_logpush", "id" => ...}`, `Ket.Keys.authenticate_bound/2`)
+    field :binding, Ket.Types.JSON
     field :description, :string
     field :expires_at, :utc_datetime_usec
     field :last_used_at, :utc_datetime_usec
@@ -85,7 +90,9 @@ defmodule Ket.Keys.Key do
       :rotated_from,
       :oauth_grant_id,
       :monitor_id,
-      :krm_enroll
+      :krm_enroll,
+      :share_id,
+      :binding
     ])
     |> validate_required([:org_id, :kind, :name])
     |> validate_length(:name, max: 200)
@@ -96,6 +103,8 @@ defmodule Ket.Keys.Key do
     |> validate_surfaces()
     |> validate_member()
     |> validate_krm()
+    |> validate_share()
+    |> validate_binding()
     |> validate_expiry()
     |> foreign_key_constraint(:org_id)
     |> foreign_key_constraint(:env_id)
@@ -117,6 +126,7 @@ defmodule Ket.Keys.Key do
     |> validate_grants()
     |> validate_ip_allow()
     |> validate_surfaces()
+    |> validate_binding()
     |> put_change(:updated_at, DateTime.utc_now())
   end
 
@@ -199,6 +209,51 @@ defmodule Ket.Keys.Key do
 
       true ->
         add_error(cs, :scopes, "must be a non-empty subset of ingest, logs, config, otlp")
+    end
+  end
+
+  # a share key and its share go together
+  defp validate_share(cs) do
+    case {get_field(cs, :kind), get_field(cs, :share_id)} do
+      {:shr, nil} ->
+        add_error(cs, :share_id, "is required for a share key")
+
+      {kind, id} when kind != :shr and id != nil ->
+        add_error(cs, :share_id, "is only for shr keys")
+
+      _ ->
+        cs
+    end
+  end
+
+  @bindings ~w(cloudflare_destination cloudflare_logpush)
+
+  @doc "The kinds of resource a key can be bound to (28 §6.1)."
+  def bindings, do: @bindings
+
+  # a bound key is an `sk` key with surface `sdk` only and no grants: it is no general credential
+  defp validate_binding(cs) do
+    case get_field(cs, :binding) do
+      nil ->
+        cs
+
+      %{"kind" => kind, "id" => id} when kind in @bindings and is_binary(id) ->
+        cond do
+          get_field(cs, :kind) != :sk ->
+            add_error(cs, :binding, "is only for sk keys")
+
+          get_field(cs, :surfaces) != ["sdk"] ->
+            add_error(cs, :surfaces, "of a bound key must be [\"sdk\"]")
+
+          get_field(cs, :grants) != nil ->
+            add_error(cs, :grants, "are not supported for a bound key")
+
+          true ->
+            cs
+        end
+
+      _ ->
+        add_error(cs, :binding, "must be a kind (#{Enum.join(@bindings, ", ")}) and an id")
     end
   end
 

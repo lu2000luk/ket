@@ -1,0 +1,18 @@
+# Ket as a Grafana data source through the Ket plugin (docs/admin/integrations/grafana.md). Needs Grafana 11.6+ and
+# GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS=ket-ket-datasource (or your own signed build, whose id goes in `type`).
+# Copy to <grafana>/provisioning/datasources/ and set KET_URL (https://ket.example.com), KET_ENV_ID (env_…; leave it
+# empty for a key bound to one environment) and KET_API_KEY (insights:read; KetQL also needs sql:read and pii:read).
+apiVersion: 1
+
+datasources:
+  - name: Ket
+    uid: ket
+    type: ket-ket-datasource
+    access: proxy
+    url: $KET_URL
+    editable: true
+    jsonData:
+      envId: $KET_ENV_ID
+      timeout: 60
+    secureJsonData:
+      apiKey: $KET_API_KEY

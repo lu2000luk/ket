@@ -8,16 +8,22 @@ defmodule Ket.Compliance.Suppression do
     * `object` / `restrict` (objection to processing, restriction): every new event is dropped until the request
       is canceled (withdrawn). As built (Milestone E): restrict drops at the edge like object (no new processing
       of the person's data), and `DSR.Store.restrict/2` is offered to every store.
+    * `marketing_opt_out` (opt out of sale or sharing, 14 §14.1): the person's events are kept without the marketing
+      purpose, like a Global Privacy Control request (`Ket.Compliance.Consent.deny_marketing/1`), whatever the SDK or
+      `trust_sdk` said. `opted_out/2` tells audience syncs who to leave out (hashes of the `usr_` ids too).
+    * `limit_sensitive` (limit the use of sensitive information): properties whose definition is tagged `special` or
+      `sensitive` (06 §5.2) are dropped from the person's events, `set` and `set_once`.
 
-  Per-node snapshot (ETS, owned by `Ket.Ingest.Tables`): `%{any?: boolean, pepper, entries: %{hash => {kind,
-  watermark_ms}}}` per env, 10 s TTL, cleared on every node by `{:suppression, env_id}` on `topic/0` after a change.
+  Per-node snapshot (ETS, owned by `Ket.Ingest.Tables`): `%{any?: boolean, pepper, entries: %{hash => %{kind =>
+  watermark_ms}}, sensitive: [key]}` per env, 10 s TTL, cleared on every node by `{:suppression, env_id}` on `topic/0`
+  after a change.
   When `any?` is false `filter/2` costs one map read; otherwise two HMACs per distinct id, cached per batch.
   An unreadable app DB keeps the last snapshot (an empty one when there is none, retried after 2 s).
   """
   import Ecto.Query, only: [from: 2]
   require Logger
 
-  alias Ket.Compliance.Subject
+  alias Ket.Compliance.{Consent, Subject}
   alias Ket.Repo
 
   defmodule Entry do
@@ -49,6 +55,7 @@ defmodule Ket.Compliance.Suppression do
   @ttl_ms 10_000
   @fail_ttl_ms 2_000
   @watermark_days 30
+  @sensitive_tags ~w(special sensitive)
 
   @doc "The PubSub topic of suppression changes (`{:suppression, env_id}`)."
   def topic, do: @topic
@@ -59,9 +66,10 @@ defmodule Ket.Compliance.Suppression do
 
   @doc """
   Records suppressions for every id of `subject`: `kind` `:erasure_watermark` (with `watermark_ms`, expiring
-  #{@watermark_days} days after it), `:object` or `:restrict` (no expiry). A newer watermark replaces an older one.
+  #{@watermark_days} days after it), `:object`, `:restrict`, `:marketing_opt_out` or `:limit_sensitive` (no
+  expiry). A newer watermark replaces an older one.
   """
-  @spec put(Subject.t(), :erasure_watermark | :object | :restrict, String.t(), integer()) :: :ok
+  @spec put(Subject.t(), atom(), String.t(), integer()) :: :ok
   def put(%Subject{} = s, kind, dsr_id, watermark_ms) do
     now = DateTime.utc_now()
 
@@ -75,7 +83,7 @@ defmodule Ket.Compliance.Suppression do
           )
 
     rows =
-      for h <- Subject.edge_hashes(s),
+      for h <- hashes(s, kind),
           do: %{
             env_id: s.env_id,
             subject_hash: h,
@@ -96,6 +104,12 @@ defmodule Ket.Compliance.Suppression do
     changed(s.env_id)
   end
 
+  # an audience sync knows its members by `usr_` id only
+  defp hashes(s, :marketing_opt_out),
+    do: Subject.edge_hashes(s) ++ Enum.map(s.user_ids, &Subject.hash(s.env_id, "usr:", &1))
+
+  defp hashes(s, _kind), do: Subject.edge_hashes(s)
+
   @doc "Withdraws the suppressions a request created (`dsr.cancel` of an object / restrict request)."
   @spec remove(String.t(), String.t()) :: non_neg_integer()
   def remove(env_id, dsr_id) do
@@ -115,7 +129,8 @@ defmodule Ket.Compliance.Suppression do
 
   @doc """
   The edge check (06 §5.6.5) over normalized event tuples (`Ket.Ingest`: element 1 `ts` ms, 2 anonymous id, 3 app
-  user id): returns the kept events and how many were dropped.
+  user id): returns the kept events (rewritten for a marketing opt-out or a limit on sensitive properties) and how
+  many were dropped.
   """
   @spec filter([tuple()], String.t()) :: {[tuple()], non_neg_integer()}
   def filter(events, env_id) do
@@ -126,15 +141,10 @@ defmodule Ket.Compliance.Suppression do
       snap ->
         {kept, _cache} =
           Enum.flat_map_reduce(events, %{}, fn ev, cache ->
-            {drop, cache} =
-              drop_cached?(
-                snap,
-                elem(ev, 1),
-                [{"anon:", elem(ev, 2)}, {"app:", elem(ev, 3)}],
-                cache
-              )
+            {kinds, cache} =
+              lookup_cached(snap, [{"anon:", elem(ev, 2)}, {"app:", elem(ev, 3)}], cache)
 
-            {if(drop, do: [], else: [ev]), cache}
+            {if(dropped?(kinds, elem(ev, 1)), do: [], else: [rewrite(ev, kinds, snap)]), cache}
           end)
 
         {kept, length(events) - length(kept)}
@@ -152,36 +162,83 @@ defmodule Ket.Compliance.Suppression do
         false
 
       snap ->
-        snap
-        |> drop_cached?(ts_ms, [{"anon:", anonymous_id}, {"app:", app_user_id}], %{})
-        |> elem(0)
+        {kinds, _} = lookup_cached(snap, [{"anon:", anonymous_id}, {"app:", app_user_id}], %{})
+        dropped?(kinds, ts_ms)
     end
   end
 
-  defp drop_cached?(snap, ts, ids, cache) do
-    Enum.reduce(ids, {false, cache}, fn
+  # the kinds of any of the ids, merged (the latest watermark wins)
+  defp lookup_cached(snap, ids, cache) do
+    Enum.reduce(ids, {%{}, cache}, fn
       {_, id}, acc when id in [nil, ""] ->
         acc
 
-      {prefix, id}, {drop, cache} ->
-        {entry, cache} =
+      {prefix, id}, {kinds, cache} ->
+        {found, cache} =
           case cache do
             %{{^prefix, ^id} => e} ->
               {e, cache}
 
             _ ->
-              e = Map.get(snap.entries, :crypto.mac(:hmac, :sha256, snap.pepper, [prefix, id]))
+              h = :crypto.mac(:hmac, :sha256, snap.pepper, [prefix, id])
+              e = Map.get(snap.entries, h, %{})
               {e, Map.put(cache, {prefix, id}, e)}
           end
 
-        {drop or dropped?(entry, ts), cache}
+        {Map.merge(kinds, found, fn _k, a, b -> max(a || 0, b || 0) end), cache}
     end)
   end
 
-  defp dropped?(nil, _ts), do: false
-  defp dropped?({kind, _}, _ts) when kind in ["object", "restrict"], do: true
-  defp dropped?({"erasure_watermark", w}, ts) when is_integer(ts), do: ts <= w
+  defp dropped?(kinds, _ts) when is_map_key(kinds, "object") or is_map_key(kinds, "restrict"),
+    do: true
+
+  defp dropped?(%{"erasure_watermark" => w}, ts) when is_integer(ts) and is_integer(w),
+    do: ts <= w
+
   defp dropped?(_, _), do: false
+
+  defp rewrite(ev, kinds, _snap) when kinds == %{}, do: ev
+
+  defp rewrite(ev, kinds, snap) do
+    ev = if kinds["limit_sensitive"], do: drop_keys(ev, snap.sensitive), else: ev
+    if kinds["marketing_opt_out"], do: Consent.deny_marketing(ev), else: ev
+  end
+
+  defp drop_keys(ev, []), do: ev
+
+  defp drop_keys(ev, keys) do
+    Enum.reduce([8, 9, 10], ev, fn i, ev ->
+      with json when is_binary(json) <- elem(ev, i),
+           %{} = map <- :json.decode(json),
+           true <- Enum.any?(keys, &is_map_key(map, &1)) do
+        put_elem(ev, i, map |> Map.drop(keys) |> :json.encode() |> IO.iodata_to_binary())
+      else
+        _ -> ev
+      end
+    end)
+  end
+
+  @doc "The `usr_` ids of `user_ids` that opted out of sale or sharing in `env_id` (audience syncs leave them out)."
+  @spec opted_out(String.t(), [String.t()]) :: MapSet.t(String.t())
+  def opted_out(env_id, user_ids) do
+    snap = snapshot(env_id)
+
+    for id <- user_ids,
+        snap.any?,
+        %{"marketing_opt_out" => _} <-
+          [Map.get(snap.entries, :crypto.mac(:hmac, :sha256, snap.pepper, ["usr:", id]), %{})],
+        into: MapSet.new(),
+        do: id
+  end
+
+  @doc "The property keys of `env_id`'s project whose definition is tagged `special` or `sensitive` (06 §5.2)."
+  @spec sensitive_keys(String.t()) :: [String.t()]
+  def sensitive_keys(env_id) do
+    case Ket.Tenancy.get_environment(env_id) do
+      nil -> []
+      env -> Ket.Events.tagged_properties(env.project_id, @sensitive_tags)
+    end
+  end
 
   @doc "The env's snapshot, cached per node."
   @spec snapshot(String.t()) :: map()
@@ -213,13 +270,19 @@ defmodule Ket.Compliance.Suppression do
           select: {e.subject_hash, e.kind, e.watermark_ms}
         )
       )
-      # object / restrict outrank a watermark of the same id
-      |> Enum.sort_by(fn {_, kind, _} -> kind != "erasure_watermark" end)
-      |> Map.new(fn {h, kind, w} -> {h, {kind, w}} end)
+      |> Enum.group_by(&elem(&1, 0), fn {_, kind, w} -> {kind, w || 0} end)
+      |> Map.new(fn {h, kinds} -> {h, Map.new(kinds)} end)
+
+    limited? = Enum.any?(entries, fn {_, kinds} -> is_map_key(kinds, "limit_sensitive") end)
 
     put(
       env_id,
-      %{any?: entries != %{}, pepper: Subject.pepper(env_id), entries: entries},
+      %{
+        any?: entries != %{},
+        pepper: Subject.pepper(env_id),
+        entries: entries,
+        sensitive: if(limited?, do: sensitive_keys(env_id), else: [])
+      },
       now + @ttl_ms
     )
   rescue
@@ -229,7 +292,7 @@ defmodule Ket.Compliance.Suppression do
       s =
         case stale do
           {s, _} -> s
-          nil -> %{any?: false, pepper: "", entries: %{}}
+          nil -> %{any?: false, pepper: "", entries: %{}, sensitive: []}
         end
 
       put(env_id, s, now + @fail_ttl_ms)

@@ -96,7 +96,7 @@
             "type": "prometheus",
             "uid": "ket-prom-env_01h455vb4pex5vsknk084sn02q"
           },
-          "expr": "sum by (monitor, container_name) (rate(container_cpu_usage_seconds_total{monitor=~\"$monitor\"}[$__rate_interval]))",
+          "expr": "avg by (monitor, container_name) (container_cpu_usage{monitor=~\"$monitor\"})",
           "legendFormat": "{{monitor}} {{container_name}}",
           "range": true,
           "refId": "A"
@@ -292,7 +292,7 @@
             "type": "prometheus",
             "uid": "ket-prom-env_01h455vb4pex5vsknk084sn02q"
           },
-          "expr": "sum by (monitor, container_name) (increase(krm_container_restarts_total{monitor=~\"$monitor\"}[$__range]))",
+          "expr": "sum by (monitor, container_name) (increase(container_restarts_total{monitor=~\"$monitor\"}[$__range]))",
           "legendFormat": "{{monitor}} {{container_name}}",
           "range": true,
           "refId": "A"

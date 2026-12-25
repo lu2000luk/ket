@@ -221,7 +221,7 @@ defmodule Ket.Ops.Scripts.Script do
       slug: %Schema{type: :string},
       name: %Schema{type: :string},
       description: %Schema{type: :string, nullable: true},
-      runtime: %Schema{type: :string, enum: ["js", "elixir"]},
+      runtime: %Schema{type: :string, enum: ["js", "elixir", "external"]},
       origin: %Schema{type: :string, enum: ["dashboard", "cli", "agent", "template", "git"]},
       created_by: %Schema{type: :string},
       created_at: %Schema{type: :string, format: :"date-time"},
@@ -261,7 +261,7 @@ defmodule Ket.Ops.Scripts.Version do
       manifest: %Schema{
         type: :object,
         description:
-          "{hooks: [{id, options}], capabilities (the capability map, or {all: true} for capabilities(\"all\")), schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of]}"
+          "{hooks: [{id, options}], capabilities (the capability map, or {all: true} for capabilities(\"all\")), schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of], external?: {integration, path | url, target?, mode, timeout_ms, pii} of an external script}"
       },
       deps: %Schema{
         type: :object,
@@ -368,7 +368,8 @@ defmodule Ket.Ops.Scripts.DeployResult do
         items: %Schema{type: :string},
         description:
           "e.g. the version sets per-user overrides (ctx.user.flags.set) of a flag whose allow_user_overrides is off here: they are stored but ignored"
-      }
+      },
+      forge: Ket.Ops.Git.Schemas.Forge
     }
   })
 end

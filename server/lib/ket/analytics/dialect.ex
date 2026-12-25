@@ -130,6 +130,8 @@ defmodule Ket.Analytics.Dialect do
   @callback str(expr :: sql) :: sql
   # lowercase hex MD5 of a string: the same text on every backend (a cross-backend deterministic order, #417)
   @callback md5_hex(expr :: sql) :: sql
+  # lowercase hex SHA-256 of a string: matches the hashed ids of a peer's erasure log (21 §9.2, #412)
+  @callback sha256_hex(expr :: sql) :: sql
   @callback now64() :: sql
   @callback from_unix_s(expr :: sql) :: sql
   @callback to_datetime(expr :: sql) :: sql
@@ -143,6 +145,11 @@ defmodule Ket.Analytics.Dialect do
   @callback lookup(expr :: sql, from_list :: sql, to_list :: sql) :: sql
   @callback list_concat(a :: sql, b :: sql) :: sql
   @callback json_array_field(col :: sql, key :: String.t(), field :: String.t()) :: sql
+  @doc """
+  JSON column (or JSON text column when `text?`) `col` without the top-level `keys` (literals): a limit on sensitive
+  information (14 §14.1). A key that was there may stay with a null value.
+  """
+  @callback json_drop(col :: sql, keys :: [String.t()], text? :: boolean) :: sql
   @callback json_row(columns :: [String.t()]) :: sql
   @callback star_except(columns :: [String.t()]) :: sql
   # a keyset seek: the row `lhs` sorts after `rhs` (lists of expressions, same length)
@@ -151,6 +158,7 @@ defmodule Ket.Analytics.Dialect do
   @optional_callbacks ttl_expired: 1,
                       str: 1,
                       md5_hex: 1,
+                      sha256_hex: 1,
                       now64: 0,
                       from_unix_s: 1,
                       to_datetime: 1,

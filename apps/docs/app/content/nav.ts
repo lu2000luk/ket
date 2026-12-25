@@ -221,11 +221,15 @@ export function buildNav(input: NavInput): NavOutput {
     };
     walk(nav[t.path]);
     order[t.path] = seq;
-    for (const p of seq) {
-      const f = byPath.get(p);
-      if (f && !tabOf.has(f)) tabOf.set(f, t.path);
-    }
   }
+  // a page another tab's README also links ("see Alerts") stays in the tab of its own folder
+  const own = (t: Tab, p: string) => p === t.path || p.startsWith(`${t.path}/`);
+  for (const mine of [true, false])
+    for (const t of tabs)
+      for (const p of order[t.path]) {
+        const f = byPath.get(p);
+        if (f && !tabOf.has(f) && own(t, p) === mine) tabOf.set(f, t.path);
+      }
   for (const f of input.files) {
     if (tabOf.has(f)) continue;
     const t = tabs.find((t) => f.startsWith(`${t.path}/`));

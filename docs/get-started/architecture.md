@@ -43,4 +43,5 @@ Nodes form a cluster, share config through in-memory snapshots, and spread per-u
 
 ## More detail
 
-The full design is in [docs/plan/01-architecture.md](../plan/01-architecture.md).
+[How Ket runs](../hosting/how-ket-runs.md) covers roles, listeners and clusters, and [Development](../development.md) the
+source code.

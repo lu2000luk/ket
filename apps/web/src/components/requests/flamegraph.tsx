@@ -47,12 +47,12 @@ export const boxPosition = (b: Pick<FlameBox, "left" | "width">) => ({
 /** A category's fill on the card: pastel, or the stronger critical-path shade. Reads in light and dark. */
 export const categoryFill = (c: SpanCategory, critical: boolean) =>
   // the edge slate has little chroma: a pastel of it vanishes on the card, so it stays a mid tone
-  `color-mix(in oklch, ${CATEGORY_COLOR[c]} ${c === "edge" ? (critical ? 90 : 70) : critical ? 70 : 28}%, var(--card))`;
+  `color-mix(in oklab, ${CATEGORY_COLOR[c]} ${c === "edge" ? (critical ? 90 : 70) : critical ? 70 : 28}%, var(--card))`;
 /** A category's full chart color, for bars on a gray track. */
 export const categoryColor = (c: SpanCategory) => CATEGORY_COLOR[c];
 
 /** Shared with the legend: errors a destructive tint, cached spans an outline (dashed) on the card instead of a fill. */
-export const ERROR_FILL = "color-mix(in oklch, var(--destructive) 22%, var(--card))";
+export const ERROR_FILL = "color-mix(in oklab, var(--destructive) 22%, var(--card))";
 export const cachedStyle = (color: string) => ({
   backgroundColor: "var(--card)",
   border: `1px dashed ${color}`,

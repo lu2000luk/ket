@@ -191,11 +191,14 @@ defmodule Ket.Config.Instance do
 
   defp type_info(key, type) do
     case type do
-      :bool ->
+      t when t in [:bool, :on_off] ->
         %{type: "bool"}
 
       :pos_int ->
         %{type: "integer", min: 1, unit: unit(Atom.to_string(key))}
+
+      {:int, min, max} ->
+        %{type: "integer", min: min, max: max, unit: unit(Atom.to_string(key))}
 
       :non_neg_int ->
         %{type: "integer", min: 0, unit: unit(Atom.to_string(key))}
@@ -214,6 +217,8 @@ defmodule Ket.Config.Instance do
   defp unit(k) do
     cond do
       String.ends_with?(k, "_bytes") or k == "workerd_memory_max" -> "bytes"
+      String.ends_with?(k, "_mb") -> "MB"
+      String.ends_with?(k, "_days") -> "days"
       String.ends_with?(k, "_ms") -> "ms"
       String.ends_with?(k, "_s") -> "s"
       true -> nil

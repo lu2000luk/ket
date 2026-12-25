@@ -1,0 +1,60 @@
+edge_request_id: "8f3a1c2d4e5f6071"
+ts: "2026-11-01 00:00:00.000"
+edge_kind: "cloudflare"
+request_id: "00000000-0000-0000-0000-000000000000"
+user_id: "00000000-0000-0000-0000-000000000000"
+method: "POST"
+path: "/cart"
+host: "shop.example.com"
+status: 502
+total_ms: 87.0
+upstream_ms: 61.0
+edge_region: "AMS"
+upstream_address: "198.51.100.9"
+downstream_proto: "HTTP/2"
+upstream_errors: "the origin answered 502"
+response_details: "{\"origin_status\":502,\"ttfb_ms\":80,\"worker_cpu_us\":12000,\"worker_status\":\"ok\",\"worker_wall_us\":48000,\"zone\":\"example.com\"}"
+user_agent: "Mozilla/5.0"
+rx_bytes: 812
+tx_bytes: 1534
+edge_only: 1
+retention_days: 7
+cache_status: "dynamic"
+worker_script: "shop-api"
+
+edge_request_id: "8f3a1c2d4e5f6072"
+ts: "2026-11-01 00:00:01.000"
+edge_kind: "cloudflare"
+request_id: "00000000-0000-0000-0000-000000000000"
+user_id: "00000000-0000-0000-0000-000000000000"
+method: "GET"
+path: "/wp-login.php"
+host: "example.com"
+status: 403
+total_ms: 0.0
+upstream_ms: 0.0
+edge_region: "FRA"
+downstream_proto: "HTTP/1.1"
+response_details: "{\"security_rule\":\"No WordPress here\",\"security_rule_id\":\"r-1\",\"zone\":\"example.com\"}"
+user_agent: "curl/8"
+tx_bytes: 120
+edge_only: 1
+retention_days: 7
+security_action: "block"
+
+edge_request_id: "8f3a1c2d4e5f6074"
+ts: "2026-11-01 00:00:03.000"
+edge_kind: "cloudflare"
+request_id: "00000000-0000-0000-0000-000000000000"
+user_id: "00000000-0000-0000-0000-000000000000"
+method: "GET"
+path: "/slow"
+host: "example.com"
+status: 522
+total_ms: 100.0
+upstream_ms: 0.0
+edge_region: "AMS"
+upstream_errors: "no answer from the origin (522)"
+edge_only: 1
+retention_days: 7
+cache_status: "miss"

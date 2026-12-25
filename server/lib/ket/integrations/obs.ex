@@ -12,9 +12,13 @@ defmodule Ket.Integrations.Obs do
     * `pull/3` and `backfill/3`: read one page of `%{signal, from_ms, to_ms, limit}` (a half-open window):
       `{:ok, %{request, count, newest_ms, full}}` with `request` an OTLP/JSON export request
       (`Ket.Integrations.Obs.Otlp`), `full` when the vendor's page limit was hit; `{:rate_limited, ms | nil}` on a
-      `429`; `{:error, message}`.
+      `429`; `{:partial, message}` when the vendor stopped before it had read the window (a scan limit, a timeout):
+      the runner asks for smaller windows, and fails with the message when the smallest is still too much;
+      `{:error, message}`. A page with `truncated: true` lacks series the vendor did not return.
     * `encode/3`: an OTLP/JSON export request of Ket's data as the vendor's wire request
-      (`%{method, url, headers, body}`), for `telemetry_sink` installs (`Ket.Otel.Export`).
+      (`%{method, url, headers, body}`; `auth: false` when the install's bearer or basic credentials are for the
+      read API only and must not be sent), for `telemetry_sink` installs (`Ket.Otel.Export`); `{:retry, ms | nil}`
+      when something it has to look up first is unavailable for now.
     * The kind's `query/3` (`Ket.Integrations.Kind`) also answers a normalized query (`Ket.Obs.Query`) struct for
       the federation layer; a plain map stays the `data_source` passthrough.
 
@@ -52,7 +56,8 @@ defmodule Ket.Integrations.Obs do
           required(:request) => map(),
           required(:count) => non_neg_integer(),
           required(:newest_ms) => non_neg_integer() | nil,
-          required(:full) => boolean()
+          required(:full) => boolean(),
+          optional(:truncated) => boolean()
         }
   @type page_request :: %{
           required(:signal) => String.t(),
@@ -61,14 +66,20 @@ defmodule Ket.Integrations.Obs do
           required(:limit) => pos_integer()
         }
   @type page_result ::
-          {:ok, page()} | {:rate_limited, non_neg_integer() | nil} | {:error, String.t()}
+          {:ok, page()}
+          | {:rate_limited, non_neg_integer() | nil}
+          | {:partial, String.t()}
+          | {:error, String.t()}
 
   @callback matrix() :: map()
   @callback push_guide(Ket.Integrations.Kind.install() | nil, keyword()) :: map()
   @callback pull(Ket.Integrations.Kind.install(), page_request(), keyword()) :: page_result()
   @callback backfill(Ket.Integrations.Kind.install(), page_request(), keyword()) :: page_result()
   @callback encode(Ket.Integrations.Kind.install(), String.t(), map()) ::
-              {:ok, map()} | {:error, String.t()}
+              {:ok, map()} | {:retry, non_neg_integer() | nil} | {:error, String.t()}
+
+  @doc "The node's cache of what kinds look up at a vendor (`Ket.Integrations.child_specs/0`)."
+  def cache, do: :ket_obs_lookups
 
   @doc "The signals."
   def signals, do: @signals
@@ -102,12 +113,27 @@ defmodule Ket.Integrations.Obs do
   @spec config_properties(module()) :: map()
   def config_properties(mod) do
     pulled = Enum.uniq(signals(mod, "pull") ++ signals(mod, "backfill"))
+    props = Map.merge(shared_properties(pulled), federated_property(signals(mod, "federated")))
 
     case Integrations.Kinds.Otlp.signals_property(signals(mod, "export")) do
-      nil -> shared_properties(pulled)
-      prop -> Map.put(shared_properties(pulled), "signals", prop)
+      nil -> props
+      prop -> Map.put(props, "signals", prop)
     end
   end
+
+  defp federated_property([]), do: %{}
+
+  defp federated_property(signals),
+    do: %{
+      "federated_signals" => %{
+        "type" => "array",
+        "title" => "Federated signals",
+        "description" => "Asked live by obs.query without copying; empty: none",
+        "items" => %{"type" => "string", "enum" => signals},
+        "maxItems" => 3,
+        "default" => signals
+      }
+    }
 
   defp shared_properties(pulled) do
     %{
@@ -136,6 +162,13 @@ defmodule Ket.Integrations.Obs do
         "items" => %{"type" => "string", "minLength" => 1, "maxLength" => 256},
         "maxItems" => 100
       },
+      "pull_filter" => %{
+        "type" => "string",
+        "title" => "Keep only",
+        "maxLength" => 4096,
+        "description" =>
+          "KEX over every pulled or backfilled item, with the variables of a forward rule's filter: signal != \"logs\" || severity >= 13; a trace stays whole when one of its spans matches"
+      },
       "interval_s" => %{
         "type" => "integer",
         "title" => "Pull every (seconds)",
@@ -163,6 +196,13 @@ defmodule Ket.Integrations.Obs do
         "title" => "Page size",
         "minimum" => 1,
         "maximum" => 10_000
+      },
+      "timeout_s" => %{
+        "type" => "integer",
+        "title" => "Request timeout (seconds)",
+        "minimum" => 1,
+        "maximum" => 60,
+        "default" => 15
       }
     }
   end
@@ -177,11 +217,29 @@ defmodule Ket.Integrations.Obs do
   @doc "The pull interval of an install in milliseconds."
   def interval_ms(inst), do: setting(inst, "interval_s", 60, 15..3600) * 1000
 
+  @doc "The timeout of one request to the install's vendor in milliseconds."
+  def timeout_ms(inst), do: setting(inst, "timeout_s", 15, 1..60) * 1000
+
   @doc "The signals install `inst` of `mod` pulls (its `pull_signals` within the matrix)."
   def pulled_signals(mod, inst) do
     allowed = signals(mod, "pull")
     wanted = inst.config["pull_signals"] || allowed
     Enum.filter(@signals, &(&1 in wanted and &1 in allowed))
+  end
+
+  @doc "The signals install `inst` of `mod` answers live queries for (its `federated_signals` within the matrix)."
+  def federated_signals(mod, inst) do
+    allowed = signals(mod, "federated")
+    Enum.filter(allowed, &(&1 in (inst.config["federated_signals"] || allowed)))
+  end
+
+  @doc "`:ok`, or why the `pull_filter` of `config` cannot run."
+  @spec check_filter(map()) :: :ok | {:error, String.t()}
+  def check_filter(config) do
+    case config["pull_filter"] do
+      f when is_binary(f) and f != "" -> sink().check_filter(f)
+      _ -> :ok
+    end
   end
 
   @doc "Whether a service passes the install's `services` / `exclude_services` filter."
@@ -350,7 +408,16 @@ defmodule Ket.Integrations.Obs do
 
   defp pull(mod, inst, env_id, cursor, c) do
     state = cursor["pull"] || %{}
-    start = %{"read" => 0, "written" => 0, "deduped" => 0, "rejected" => 0, "pages" => 0}
+
+    start = %{
+      "read" => 0,
+      "written" => 0,
+      "deduped" => 0,
+      "rejected" => 0,
+      "filtered" => 0,
+      "pages" => 0
+    }
+
     sigs = pulled_signals(mod, inst)
     # each signal gets its share of the run budget, so a busy one cannot starve the others
     share = div(c.budget, max(length(sigs), 1))
@@ -366,7 +433,21 @@ defmodule Ket.Integrations.Obs do
     end
   end
 
-  defp pull_signal({inst, env_id, sig, cursor, c}, st, state) do
+  defp pull_signal({_inst, _env_id, sig, _cursor, _c} = w, st, state) do
+    with {next, {:ok, after_, state}} <- read_signal(w, st, state),
+         do: {next, {:ok, filtered_out(st, after_, sig), state}}
+  end
+
+  # a signal of which the pull filter left nothing: most often a filter written for another signal
+  defp filtered_out(st, after_, sig) do
+    more = fn k -> (after_[k] || 0) - (st[k] || 0) end
+
+    if more.("filtered") > 0 and more.("written") + more.("deduped") == 0,
+      do: Map.update(after_, "filtered_out", [sig], &(&1 ++ [sig])),
+      else: after_
+  end
+
+  defp read_signal({inst, env_id, sig, cursor, c}, st, state) do
     s = state[sig] || %{}
     last = s["to"] || c.now - c.interval
     floor = c.now - max_range(c, "pull")
@@ -402,13 +483,16 @@ defmodule Ket.Integrations.Obs do
       {:ok, %{full: true}} when to - from > @min_window and depth < @max_depth ->
         split(w, from, to, depth, s, st)
 
+      {:partial, _msg} when to - from > @min_window and depth < @max_depth ->
+        split(w, from, to, depth, s, st)
+
       {:ok, page} ->
         write_page({inst, env_id, sig, c}, page, from, to, st, s) |> saved(save, to)
 
       {:rate_limited, _ms} ->
         {:stop, Map.put(st, "rate_limited", true), s}
 
-      {:error, msg} ->
+      {failed, msg} when failed in [:partial, :error] ->
         {:error, msg}
     end
   end
@@ -429,7 +513,8 @@ defmodule Ket.Integrations.Obs do
   defp saved(other, _save, _to), do: other
 
   defp write_page({inst, env_id, sig, c}, page, from, to, st, s) do
-    st = add(st, %{"pages" => 1, "truncated" => if(page.full, do: 1, else: 0)})
+    cut = if page.full or page[:truncated] == true, do: 1, else: 0
+    st = add(st, %{"pages" => 1, "truncated" => cut})
 
     case write(c.sink, inst, env_id, sig, page, token(inst, sig, from, to)) do
       {:ok, stats} ->
@@ -455,7 +540,11 @@ defmodule Ket.Integrations.Obs do
   end
 
   defp save(inst, cursor),
-    do: if(inst.id, do: Integrations.save_cursor(inst.id, cursor), else: :ok)
+    do: if(inst.id, do: Integrations.merge_cursor(inst.id, own_cursor(cursor)), else: :ok)
+
+  @doc "The keys of an install's cursor that import runs write."
+  @spec own_cursor(map()) :: map()
+  def own_cursor(cursor), do: Map.take(cursor, ~w(pull pulled_at backfill))
 
   defp add(a, b), do: Map.merge(a, b, fn _k, x, y -> x + y end)
 
@@ -506,7 +595,9 @@ defmodule Ket.Integrations.Obs do
 
   defp backfilled({:ok, st, state}, sig, inst, cursor) do
     state =
-      state |> Map.update("done_signals", [sig], &[sig | &1]) |> Map.drop(~w(below window_ms))
+      state
+      |> Map.update("done_signals", [sig], &[sig | &1])
+      |> Map.drop(~w(below window_ms max_ms))
 
     save(inst, Map.put(cursor, "backfill", state))
     {:cont, {:ok, st, state}}
@@ -539,6 +630,11 @@ defmodule Ket.Integrations.Obs do
       {:ok, %{full: true}} when below - from > @min_window ->
         back_step(b, floor, below, max(div(size, 2), @min_window), waits, state, st)
 
+      # windows stay under what the vendor did not finish, or every other query would be for nothing
+      {:partial, _msg} when below - from > @min_window ->
+        size = max(div(below - from, 2), @min_window)
+        back_step(b, floor, below, size, waits, Map.put(state, "max_ms", size), st)
+
       {:ok, page} ->
         back_written(b, floor, {from, below, size, req.limit}, page, state, st)
 
@@ -549,7 +645,7 @@ defmodule Ket.Integrations.Obs do
       {:rate_limited, _} ->
         {:stop, Map.put(st, "rate_limited", true), state}
 
-      {:error, msg} ->
+      {failed, msg} when failed in [:partial, :error] ->
         {:error, msg}
     end
   end
@@ -563,7 +659,7 @@ defmodule Ket.Integrations.Obs do
          st
        ) do
     with {:ok, st, _s} <- write_page({inst, env_id, sig, c}, page, from, below, st, %{}) do
-      size = resize(size, page, limit, max_range(c, "backfill"))
+      size = resize(size, page, limit, state["max_ms"] || max_range(c, "backfill"))
       state = Map.merge(state, %{"signal" => sig, "below" => from, "window_ms" => size})
       save(inst, Map.put(cursor, "backfill", state))
       back_step(b, floor, from, size, 0, state, add(st, %{"windows" => 1}))
@@ -632,7 +728,7 @@ defmodule Ket.Integrations.Obs do
 
   @doc """
   Sends an OTLP/JSON export request of `signal` to install `inst` of `mod` in the vendor's format (`encode/3`):
-  `:ok`, `{:retry, after_ms | nil}` (429, 502, 503, 504, transport errors) or `{:error, message}`, as
+  `:ok`, `{:retry, after_ms | nil}` (429, 502, 503, 504, transport errors, `encode/3`'s own) or `{:error, message}`, as
   `Ket.Integrations.Kinds.Otlp.post/3` answers.
   """
   @spec post(module(), map(), String.t(), map()) ::
@@ -641,21 +737,21 @@ defmodule Ket.Integrations.Obs do
     if signal in signals(mod, "export") do
       case mod.encode(inst, signal, req) do
         {:ok, wire} -> send_wire(inst, wire)
-        {:error, msg} -> {:error, msg}
+        failure -> failure
       end
     else
       :ok
     end
   end
 
-  defp send_wire(inst, %{method: method, url: url, headers: headers, body: body}) do
+  defp send_wire(inst, %{method: method, url: url, headers: headers, body: body} = wire) do
     opts = [
       timeout: config(:timeout, 10_000),
       allow_private: true,
       allow_hosts: Keyword.get(Application.get_env(:ket, Ket.Connectors, []), :allow_hosts, [])
     ]
 
-    headers = headers ++ auth_headers(inst)
+    headers = if wire[:auth] == false, do: headers, else: headers ++ auth_headers(inst)
 
     case Ket.Egress.request(method, url, headers, body, opts) do
       {:ok, %{status: s}} when s in 200..299 ->

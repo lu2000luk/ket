@@ -92,7 +92,8 @@ defmodule Ket.AI do
       Ket.Trace,
       Ket.Types.JSON,
       Ket.Vault,
-      Ket.Webhooks
+      Ket.Webhooks,
+      Ket.Config
     ],
     exports: [
       AbortPolicy,
@@ -175,6 +176,7 @@ defmodule Ket.AI do
       ParamCorrections,
       Playground,
       Plugins,
+      Plugins.FileParser,
       Plugins.Healing,
       Plugins.Web,
       Presets,

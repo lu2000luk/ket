@@ -64,6 +64,7 @@ import {
   Plug,
   RadioTower,
   Route,
+  Scale,
   ScrollText,
   SearchCode,
   Send,
@@ -140,6 +141,12 @@ const ALL_NAV: NavSection[] = [
         icon: LayoutDashboard,
         perm: "insights:read",
         key: "d",
+      },
+      {
+        to: "/annotations",
+        label: "nav.annotations",
+        icon: MessageSquareText,
+        perm: "insights:read",
       },
       { to: "/reports", label: "nav.reports", icon: CalendarClock, perm: "insights:read" },
       { to: "/web", label: "nav.web", icon: Globe, perm: "insights:read", key: "w" },
@@ -378,6 +385,7 @@ const ALL_NAV: NavSection[] = [
         perm: "compliance:read",
       },
       { to: "/compliance/requests", label: "nav.requests", icon: FileLock2, perm: "dsr:read" },
+      { to: "/compliance/legal", label: "nav.legal", icon: Scale, perm: "legal:read" },
       {
         to: "/compliance/encryption",
         label: "nav.encryption",
@@ -425,6 +433,12 @@ const ALL_NAV: NavSection[] = [
         label: "nav.product_metrics",
         icon: Gauge,
         perm: "analytics:read",
+      },
+      {
+        to: "/settings/annotations",
+        label: "nav.annotations",
+        icon: MessageSquareText,
+        perm: "insights:read",
       },
       {
         to: "/settings/crash-alerts",

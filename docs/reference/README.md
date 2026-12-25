@@ -21,6 +21,8 @@ Configuration and formats:
 
 - [Environment variables](env-vars.md): how to set them, secrets as files, stored settings, and every variable
 - [`bill.toml`](bill-toml.md): the install file of `ket-setup`, with every key
+- [KRM configuration](krm-config.md): every key of a resource monitor's configuration
+- [KRM metrics](krm-metrics.md): every metric the resource monitor reports, with units, labels and defaults
 - [KEX](kex.md): the expression language of flag rules, AI routing rules and request trace settings
 - [`.ketbak`](backup-format.md): the backup container format, byte level, version rules and error codes
 - [`ui.json`](ui-kit/ui-json.md): the manifest of a UI Kit item

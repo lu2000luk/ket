@@ -4,8 +4,9 @@ defmodule Ket.Integrations.Schema do
   validator. A schema is an object: `properties` (name → property), `required` and `x-groups` (optional, display
   only). Properties: `type` `string` (`enum`, `minLength`, `maxLength`, `pattern`, `format` `uri` | `email`),
   `integer` / `number` (`minimum`, `maximum`), `boolean`, `array` (`items` of one of these, `minItems`,
-  `maxItems`) or `object` (`additionalProperties` a string property: headers and other string maps), plus `title`,
-  `description`, `default`, `examples` and `writeOnly` (a credential). Unknown keys are refused.
+  `maxItems`) or `object` (`additionalProperties` a string property: headers and other string maps; `maxProperties`,
+  default 64), plus `title`, `description`, `default`, `examples`, `writeOnly` (a credential) and `x-open` (display
+  only: an optional setting the create form shows at once). Unknown keys are refused.
   """
 
   @max_object 64
@@ -77,9 +78,24 @@ defmodule Ket.Integrations.Schema do
        |> Enum.flat_map(fn {x, i} -> value(s["items"], x, "#{p}[#{i}]") end))
   end
 
+  def value(%{"type" => "object", "properties" => props} = s, v, p) when is_map(v) do
+    missing = for k <- s["required"] || [], blank?(v[k]), do: err("#{p}.#{k}", "is required")
+
+    missing ++
+      Enum.flat_map(v, fn {k, x} ->
+        cond do
+          not is_map_key(props, k) -> [err("#{p}.#{k}", "unknown setting")]
+          is_nil(x) -> []
+          true -> value(props[k], x, "#{p}.#{k}")
+        end
+      end)
+  end
+
   def value(%{"type" => "object"} = s, v, p) when is_map(v) do
-    if map_size(v) > @max_object,
-      do: [err(p, "at most #{@max_object} entries")],
+    max = s["maxProperties"] || @max_object
+
+    if map_size(v) > max,
+      do: [err(p, "at most #{max} entries")],
       else: Enum.flat_map(v, fn {k, x} -> value(s["additionalProperties"], x, "#{p}.#{k}") end)
   end
 

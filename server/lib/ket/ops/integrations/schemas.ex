@@ -230,7 +230,8 @@ defmodule Ket.Ops.Integrations.RunView do
       stats: %Schema{
         type: :object,
         additionalProperties: true,
-        description: "rows read/written/deduped/skipped, pages, rate-limit waits, latency_ms"
+        description:
+          "rows read/written/deduped/skipped/filtered, pages, rate-limit waits, latency_ms; filtered_out: the signals of which pull_filter kept nothing"
       },
       error: %Schema{type: :string, nullable: true},
       created_by: %Schema{type: :string, nullable: true},
@@ -364,6 +365,30 @@ defmodule Ket.Ops.Integrations.KindView do
         additionalProperties: true,
         description:
           "observability kinds (21 §3.2): per direction (push, pull, backfill, federated, export) the signals and limits"
+      },
+      vendor: %Schema{
+        type: :object,
+        nullable: true,
+        description: "the company an install sends data to, as the sub-processor list names it",
+        properties: %{
+          name: %Schema{type: :string},
+          purpose: %Schema{type: :string},
+          data: %Schema{type: :string, description: "the personal data that reaches it"},
+          country: %Schema{type: :string, nullable: true, description: "ISO 3166-1"},
+          location: %Schema{type: :string, nullable: true},
+          mechanism: %Schema{
+            type: :string,
+            nullable: true,
+            description: "what usually covers a transfer to it, e.g. sccs"
+          },
+          dpa_url: %Schema{type: :string, nullable: true},
+          hosts: %Schema{
+            type: :array,
+            items: %Schema{type: :string},
+            description: "only installs at these domains are this vendor's; empty: all"
+          },
+          personal: %Schema{type: :boolean, description: "false: no end-user data reaches it"}
+        }
       },
       docs: %Schema{type: :string, nullable: true}
     }

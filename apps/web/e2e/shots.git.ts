@@ -206,6 +206,9 @@ const blame = {
 };
 
 export const gitRepoOps: Record<string, Fixture> = {
+  // Ket's own repository (shots.forges.ts has the one on a forge)
+  "git_source.get": { source: null },
+  "git_source.migration_status": { migration: null, plan: null },
   "git_repos.get": {
     default_branch: "main",
     protected: ["main", "release/*"],

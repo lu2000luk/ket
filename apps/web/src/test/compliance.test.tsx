@@ -240,6 +240,7 @@ const request = (over: Record<string, unknown> = {}) => ({
   subject: { kind: "app_user_id", value: null },
   reference: "ZD-1",
   region: "gdpr",
+  jurisdiction: "gdpr",
   options: {},
   requested_by: "mem_1",
   requested_at: "2026-11-20T10:00:00Z",
@@ -279,7 +280,7 @@ describe("data requests", () => {
           env_id: "env_production",
           type: "access",
           subject: { app_user_id: "u_42" },
-          region: "gdpr",
+          jurisdiction: "gdpr",
           options: { retain_consent_proof: true, include_derived: true },
         },
       ]),
@@ -311,7 +312,7 @@ describe("data requests", () => {
     expect(calls(a, "dsr.download")).toEqual([{ env_id: "env_production", id: "dsr_1" }]);
     await user.click(await findByRole("button", { name: "Cancel request" }));
     await user.click(
-      within(await findByRole("alertdialog")).getByRole("button", { name: "Confirm" }),
+      within(await findByRole("alertdialog")).getByRole("button", { name: "Cancel request" }),
     );
     await waitFor(() =>
       expect(calls(a, "dsr.cancel")).toEqual([{ env_id: "env_production", id: "dsr_1" }]),
@@ -374,7 +375,7 @@ describe("encryption", () => {
     expect(queryByText("Vault")).toBeNull();
     await user.click(await findByRole("button", { name: "Rotate key" }));
     await user.click(
-      within(await findByRole("alertdialog")).getByRole("button", { name: "Confirm" }),
+      within(await findByRole("alertdialog")).getByRole("button", { name: "Rotate key" }),
     );
     await waitFor(() =>
       expect(calls(a, "env_data_keys.rotate")).toEqual([{ env_id: "env_production" }]),
@@ -510,7 +511,8 @@ describe("audit log", () => {
       }),
     );
     const { findByRole, findByText, user } = renderRoute("/acme/settings/audit", { api: a });
-    await user.click(await findByRole("button", { name: "Test SIEM" }));
+    await user.click(await findByRole("button", { name: "More actions for SIEM" }));
+    await user.click(await findByRole("menuitem", { name: "Test" }));
     expect(await findByText("Probe delivered in 12 ms")).toBeTruthy();
     await user.click(await findByRole("button", { name: "Add sink" }));
     const dialog = await findByRole("dialog");
@@ -531,9 +533,9 @@ describe("audit log", () => {
       ]),
     );
     await user.click(await findByRole("button", { name: "More actions for SIEM" }));
-    await user.click(await findByRole("menuitem", { name: "Delete SIEM" }));
+    await user.click(await findByRole("menuitem", { name: "Delete" }));
     await user.click(
-      within(await findByRole("alertdialog")).getByRole("button", { name: "Confirm" }),
+      within(await findByRole("alertdialog")).getByRole("button", { name: "Delete" }),
     );
     await waitFor(() =>
       expect(calls(a, "audit_sinks.delete")).toEqual([{ org_id: "org_acme", id: "asi_1" }]),

@@ -20,7 +20,7 @@ defmodule Ket.Compliance.Retention.Stores do
   """
   require Logger
 
-  alias Ket.Compliance.{DSR, ObjectRefs, Retention, Suppression}
+  alias Ket.Compliance.{DSR, ObjectRefs, Retention, Suppression, Tombstones}
   alias Ket.Error
 
   # kind => [{table, timestamp expression}]
@@ -97,7 +97,9 @@ defmodule Ket.Compliance.Retention.Stores do
   """
   @spec enforced?(String.t()) :: boolean()
   def enforced?(kind),
-    do: Map.has_key?(@ch, kind) or kind in ~w(audit_entries user_kv computed dsr_records)
+    do:
+      Map.has_key?(@ch, kind) or
+        kind in ~w(audit_entries user_kv computed dsr_records dsr_submissions dsr_submissions_spam)
 
   @doc """
   The daily sweep of the per-user rollups (`users`, `user_devices`, `user_platforms`): deletes every key whose last event is older
@@ -251,6 +253,7 @@ defmodule Ket.Compliance.Retention.Stores do
 
     # expired erasure watermarks (06 §5.6.5: 30 days)
     Suppression.prune(now)
+    Tombstones.prune(now)
 
     {:ok,
      %{

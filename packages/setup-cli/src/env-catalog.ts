@@ -418,6 +418,26 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_WAL_FSYNC",
         "def": "group",
         "help": "group | interval_10ms | none (none: acks are not durable)"
+      },
+      {
+        "name": "KET_FORWARD_MAX_LAG_S",
+        "def": "900",
+        "help": "seconds a telemetry forwarding destination may be away before its oldest items are dropped (forward rules)"
+      },
+      {
+        "name": "KET_FORWARD_MAX_LAG_BYTES",
+        "def": "536870912",
+        "help": "the same per node in log bytes (512 MiB), whichever comes first"
+      },
+      {
+        "name": "KET_FORWARD_PENDING_BYTES",
+        "def": "16777216",
+        "help": "bytes of telemetry one forwarder keeps in memory while its destination is slow or away (16 MiB); the rest waits in the WAL"
+      },
+      {
+        "name": "KET_FORWARD_STATS_DAYS",
+        "def": "7",
+        "help": "days the counts of forward_rules.stats are kept"
       }
     ]
   },
@@ -443,6 +463,66 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_DRAIN_DELAY_MS",
         "def": "5000",
         "help": "on SIGTERM: readiness and new ingest answer 503 this long before the node stops (single node: 0)"
+      }
+    ]
+  },
+  {
+    "group": "limits and retention",
+    "vars": [
+      {
+        "name": "KET_QUERY_TIMEOUT_S",
+        "def": "30",
+        "help": "longest one dashboard, script or API query may run, seconds"
+      },
+      {
+        "name": "KET_QUERY_MEMORY_MAX_BYTES",
+        "def": "2000000000",
+        "help": "memory one such query may use, bytes (ClickHouse and Doris; DuckDB shares KET_DUCKDB_MEMORY_LIMIT)"
+      },
+      {
+        "name": "KET_SESSION_TTL_DAYS",
+        "def": "14",
+        "help": "days a dashboard sign-in lasts"
+      },
+      {
+        "name": "KET_OAUTH_REFRESH_TTL_DAYS",
+        "def": "30",
+        "help": "days an MCP client may go unused before it signs in again"
+      },
+      {
+        "name": "KET_CRASH_ATTACHMENT_RETENTION_DAYS",
+        "def": "30",
+        "help": "days crash attachments and minidumps are kept"
+      },
+      {
+        "name": "KET_DEBUG_ARTIFACT_RETENTION_DAYS",
+        "def": "180",
+        "help": "days an unused source map or debug file is kept"
+      },
+      {
+        "name": "KET_AI_CONVERSATION_RETENTION_DAYS",
+        "def": "90",
+        "help": "days an ended AI conversation is kept"
+      },
+      {
+        "name": "KET_JOB_HISTORY_RETENTION_DAYS",
+        "def": "30",
+        "help": "days failed background jobs and script dead letters are kept"
+      },
+      {
+        "name": "KET_WEBHOOK_DELIVERY_RETENTION_DAYS",
+        "def": "30",
+        "help": "days webhook deliveries, sent and received, are kept"
+      },
+      {
+        "name": "KET_WEBHOOK_DISABLE_AFTER_DAYS",
+        "def": "5",
+        "help": "days in a row a webhook endpoint may fail before it is turned off"
+      },
+      {
+        "name": "KET_UPLOAD_MAX_MB",
+        "def": "200",
+        "help": "largest audience list or ad spend file, MB; the import reads it into memory"
       }
     ]
   },
@@ -498,6 +578,21 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_KRM_SOCKET",
         "def": "/var/lib/ket/krm/krm.sock",
         "help": "the self-monitor's local socket"
+      },
+      {
+        "name": "KET_KRM_DIST_DIR",
+        "def": "/opt/ket/krm",
+        "help": "the folder of the KRM binaries Ket serves at /krm/v1/download: <os>-<arch>/krm (krm.exe on Windows) and the release's SHA256SUMS; the image has them when it was built with KRM_VERSION"
+      },
+      {
+        "name": "KET_KRM_IMAGE",
+        "def": "ghcr.io/acme/ket-krm",
+        "help": "the KRM image in the docker install command of a node, with Ket's version as its tag unless it names one; images built by the release workflow have it set"
+      },
+      {
+        "name": "KET_KRM_DOWNLOADS_PER_HOUR",
+        "def": "60",
+        "help": "KRM binaries one client address may download an hour (1..100000)"
       }
     ]
   },
@@ -538,6 +633,71 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_RENDER_MAX_CONCURRENCY",
         "def": "2",
         "help": "chart/table export renders per node on the sandbox pool (15 §6.3); the rest wait up to 10 s, then 429 render_busy"
+      },
+      {
+        "name": "KET_RENDER_FONTS_DIR",
+        "def": "",
+        "help": "a directory of TrueType (.ttf) fonts for characters the bundled Inter fonts lack in legal PDFs (Chinese, Arabic, …); at most 8 MiB are used per render"
+      },
+      {
+        "name": "KET_LEGAL_TEMPLATE_MAX_KB",
+        "def": "256",
+        "help": "largest body of one legal template, KiB (1..4096)"
+      },
+      {
+        "name": "KET_LEGAL_PDF_MAX_MB",
+        "def": "25",
+        "help": "largest PDF legal_documents.create_from_pdf takes, MiB (1..100)"
+      },
+      {
+        "name": "KET_LEGAL_PAGES_PER_SECOND",
+        "def": "20",
+        "help": "reads of the public legal pages (/p/v1/legal) per second and client address (1..10000), ten times that at once"
+      },
+      {
+        "name": "KET_LEGAL_ASSIST_MAX_KB",
+        "def": "400",
+        "help": "legal helper (legal_assist.run): longest text of one document it sends to the model, KiB (1..4096)"
+      },
+      {
+        "name": "KET_LEGAL_ASSIST_MAX_PAGES",
+        "def": "500",
+        "help": "legal helper: most pages of a PDF it reads; a longer one is refused, never cut (1..10000)"
+      },
+      {
+        "name": "KET_LEGAL_ASSIST_DOCX_MAX_MB",
+        "def": "16",
+        "help": "legal helper: most text parts of a DOCX unpacked, MiB (1..64)"
+      },
+      {
+        "name": "KET_LEGAL_ASSIST_PER_MINUTE",
+        "def": "10",
+        "help": "legal helper: calls per member and minute (1..1000)"
+      },
+      {
+        "name": "KET_LEGAL_ASSIST_TIMEOUT_S",
+        "def": "300",
+        "help": "legal helper: how long one model answer may take, seconds (10..1800)"
+      },
+      {
+        "name": "KET_EXTERNAL_HOOK_MAX_BYTES",
+        "def": "262144",
+        "help": "external scripts (n8n, Node-RED, Activepieces, Windmill, any workflow; 12 §5): largest request body; a longer ctx is cut and carries a single-use ctx_url"
+      },
+      {
+        "name": "KET_EXTERNAL_HOOK_CTX_TTL_S",
+        "def": "900",
+        "help": "how long that ctx_url works, seconds"
+      },
+      {
+        "name": "KET_EXTERNAL_HOOK_MAX_TIMEOUT_MS",
+        "def": "30000",
+        "help": "the longest timeout_ms an external script may ask for"
+      },
+      {
+        "name": "KET_GIT_TEST_MAX_CASES",
+        "def": "200",
+        "help": "the most test cases the ket.tests.json of one script may hold (projects whose primary repository is on a forge)"
       },
       {
         "name": "KET_SCRIPTS_WAL_HOOK_MAX_BYTES",
@@ -665,9 +825,129 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": "batch export destinations may be private hosts (e.g. an S3-compatible store on the same network)"
       },
       {
+        "name": "KET_GRAFANA_IMPORT_MAX_KB",
+        "def": "8192",
+        "help": "the largest JSON file (KB) read when a Grafana dashboard is imported from a URL"
+      },
+      {
+        "name": "KET_GRAFANA_IMPORT_TIMEOUT_MS",
+        "def": "15000",
+        "help": "how long (ms) Ket waits for that file"
+      },
+      {
         "name": "KET_CONNECTORS_ALLOW_LOCAL_FILES",
         "def": "false",
         "help": "sqlite app-DB connectors may open local files (mount them into the container first)"
+      }
+    ]
+  },
+  {
+    "group": "Ket to Ket (21 §8)",
+    "vars": [
+      {
+        "name": "KET_PEERING_REQUESTS",
+        "def": "off",
+        "help": "on: other Ket instances may ask this one for a pairing (an admin approves each); a dashboard window opens it for a while"
+      },
+      {
+        "name": "KET_INSTANCE_NAME",
+        "def": "",
+        "help": "the name other instances see (default: the host of KET_PUBLIC_URL)"
+      },
+      {
+        "name": "KET_PEERING_WINDOW_S",
+        "def": "1800",
+        "help": "how long an opened window takes pairing requests, seconds"
+      },
+      {
+        "name": "KET_PEERING_REQUEST_TTL_S",
+        "def": "86400",
+        "help": "how long a pairing request waits for an answer, and an approval for its requester, seconds"
+      },
+      {
+        "name": "KET_PEERING_REQUESTS_PER_HOUR",
+        "def": "10",
+        "help": "pairing requests one address (IPv6: one /64) may make per hour"
+      },
+      {
+        "name": "KET_PEERING_MAX_PENDING",
+        "def": "50",
+        "help": "pairing requests that may wait for an answer at once"
+      },
+      {
+        "name": "KET_PEERING_POLL_S",
+        "def": "5",
+        "help": "how often this instance asks whether its pairing was approved, seconds"
+      },
+      {
+        "name": "KET_PEERING_HANDSHAKE_S",
+        "def": "3600",
+        "help": "how often this instance repeats the handshake with each connected one, seconds"
+      },
+      {
+        "name": "KET_PEERING_TIMEOUT_MS",
+        "def": "10000",
+        "help": "timeout of one call to another Ket instance, milliseconds"
+      },
+      {
+        "name": "KET_PEERING_MAX_ANSWER_MB",
+        "def": "32",
+        "help": "largest answer read from another Ket instance, megabytes; all pages of its Op list count together"
+      },
+      {
+        "name": "KET_PEERING_MAX_HELLO_KB",
+        "def": "256",
+        "help": "largest handshake and pairing answer read from another Ket instance, kilobytes"
+      },
+      {
+        "name": "KET_PEERING_ALLOW_HTTP",
+        "def": "false",
+        "help": "true: connect to another Ket instance over plain http outside the private network (the share key is readable on the way)"
+      },
+      {
+        "name": "KET_PEERING_POLLS_PER_MIN",
+        "def": "60",
+        "help": "pairing requests and polls one address may send per minute, half of them at once"
+      },
+      {
+        "name": "KET_PEERING_KEEP_DAYS",
+        "def": "90",
+        "help": "how long decided pairing requests are kept, days"
+      },
+      {
+        "name": "KET_PEERING_MAX_GRACE_DAYS",
+        "def": "30",
+        "help": "longest time an old share key may still work after a rotation, days"
+      },
+      {
+        "name": "KET_PEERING_CALL_TIMEOUT_MS",
+        "def": "60000",
+        "help": "timeout of a query, export page or Op call to another Ket instance, milliseconds; a ket_peers call may set its own"
+      },
+      {
+        "name": "KET_PEERING_SYNC_PAGE",
+        "def": "5000",
+        "help": "rows asked for per page while copying data from another instance (the other side gives at most 10000)"
+      },
+      {
+        "name": "KET_PEERING_SYNC_OVERLAP_S",
+        "def": "600",
+        "help": "how far each copy run reads back before its last position, seconds: rows that arrived late are found this way"
+      },
+      {
+        "name": "KET_PEERING_RECONCILE_H",
+        "def": "24",
+        "help": "how often copied hours are counted against the other instance and pulled again when they differ, hours"
+      },
+      {
+        "name": "KET_PEERING_RECONCILE_DAYS",
+        "def": "7",
+        "help": "how many days back that comparison goes"
+      },
+      {
+        "name": "KET_PEERING_DSR_LOG_DAYS",
+        "def": "365",
+        "help": "how long the salted hashes of erased people are kept for the instances that copy from this one, days"
       }
     ]
   },
@@ -688,6 +968,176 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_RAILWAY_API_URL",
         "def": "https://backboard.railway.com/graphql/v2",
         "help": "Railway's GraphQL endpoint"
+      }
+    ]
+  },
+  {
+    "group": "Cloudflare (28 §22)",
+    "vars": [
+      {
+        "name": "KET_CLOUDFLARE_API_URL",
+        "def": "https://api.cloudflare.com/client/v4",
+        "help": "base URL of Cloudflare's REST and GraphQL API"
+      },
+      {
+        "name": "KET_CLOUDFLARE_API_TIMEOUT_MS",
+        "def": "15000",
+        "help": "how long Ket waits for one Cloudflare API call, in ms (1000 to 120000)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_ITEMS_PER_MIN",
+        "def": "200000",
+        "help": "spans or logs per minute one Cloudflare destination may send before Ket answers 429 (each destination can have its own)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_DEDUPE_S",
+        "def": "900",
+        "help": "how long a resent Cloudflare request is recognised and not stored twice (0 = off)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_DESTINATIONS",
+        "def": "50",
+        "help": "the most Cloudflare destinations of one environment"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_INSTALLS",
+        "def": "10",
+        "help": "the most Cloudflare connections (API tokens) of one organization"
+      },
+      {
+        "name": "KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS",
+        "def": "30000",
+        "help": "how long one token check may take in all, in ms (1000 to 300000)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_TOKEN_WARN_DAYS",
+        "def": "7",
+        "help": "days before a Cloudflare token expires that its connection shows as degraded"
+      },
+      {
+        "name": "KET_CLOUDFLARE_API_MAX_PAGES",
+        "def": "20",
+        "help": "the most pages (of 50) Ket reads of one Cloudflare list"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_ACCOUNTS",
+        "def": "20",
+        "help": "the most Cloudflare accounts one connection uses"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_SERVICES",
+        "def": "200",
+        "help": "the most Workers in the service_map of one destination"
+      },
+      {
+        "name": "KET_CLOUDFLARE_FLUSH_S",
+        "def": "60",
+        "help": "how often delivery counters are written to the database, in seconds (5 to 3600)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_JOIN_WINDOW_S",
+        "def": "120",
+        "help": "how far a Worker's spans and log rows may be from the request they join by ray id, in seconds (1 to 3600)"
+      },
+      {
+        "name": "KET_LOGPUSH_MAX_BODY_MB",
+        "def": "100",
+        "help": "largest Logpush upload Ket takes, decompressed, in MB (1 to 10240)"
+      },
+      {
+        "name": "KET_LOGPUSH_MAX_LINES",
+        "def": "500000",
+        "help": "the most lines of one Logpush upload"
+      },
+      {
+        "name": "KET_LOGPUSH_TIMEOUT_S",
+        "def": "120",
+        "help": "how long one Logpush upload may take, in seconds (10 to 3600)"
+      },
+      {
+        "name": "KET_LOGPUSH_EDGE_ROWS_PER_S",
+        "def": "500",
+        "help": "edge requests from Logpush without a kept trace stored per second and environment"
+      },
+      {
+        "name": "KET_LOGPUSH_MAX_JOBS",
+        "def": "50",
+        "help": "the most Logpush jobs of one environment"
+      },
+      {
+        "name": "KET_LOGPUSH_MAX_RATIO",
+        "def": "200",
+        "help": "how many times larger than its gzip a Logpush upload may be; above it Ket takes it for a zip bomb (10 to 1032)"
+      },
+      {
+        "name": "KET_LOGPUSH_MAX_ANNOTATIONS",
+        "def": "50",
+        "help": "annotations written for the changes of 2,000 audit log lines; the job's last_error counts the rest (1 to 2000)"
+      },
+      {
+        "name": "KET_LOGPUSH_UPLOAD_INTERVAL_S",
+        "def": "30",
+        "help": "seconds Cloudflare collects logs before an upload, set on the jobs Ket creates or updates (30 to 300)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_SILENCE_AFTER_S",
+        "def": "1800",
+        "help": "seconds without a delivery after which a Cloudflare destination counts as silent, unless it sets its own (0 = never)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_FIRST_DELIVERY_H",
+        "def": "24",
+        "help": "hours after which a Cloudflare destination that never got data shows what to check"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_WORKERS",
+        "def": "200",
+        "help": "the most Workers whose metrics one Cloudflare connection reads (1 to 1000)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_METRICS_CATCHUP_H",
+        "def": "24",
+        "help": "how many hours of Cloudflare metrics Ket reads after it was down (1 to 744)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_RETIRED_KEEP_DAYS",
+        "def": "30",
+        "help": "days before the monitor of a removed or untracked Worker is deleted (1 to 3650)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_SCRIPTS_EVERY_S",
+        "def": "900",
+        "help": "seconds between two reads of an account's Worker list, which show removed Workers (60 to 21600)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_MAX_TRAFFIC_ZONES",
+        "def": "50",
+        "help": "zones with traffic metrics per Cloudflare connection (1 to 1000)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_CRASHES",
+        "def": "true",
+        "help": "store uncaught exceptions of Cloudflare Workers as crashes too (true or false)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_EXCEPTION_WAIT_S",
+        "def": "60",
+        "help": "seconds a Worker exception known only by its outcome waits for its message and stack from another path (0 to 900)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_CRON_GRACE_S",
+        "def": "600",
+        "help": "seconds a run of a Worker's Cron Trigger may take to reach Ket before it counts as missed (0 to 3600)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_USAGE_EVERY_S",
+        "def": "3600",
+        "help": "seconds between two reads of a Cloudflare account's usage (600 to 86400)"
+      },
+      {
+        "name": "KET_CLOUDFLARE_RESTRICT_IPS",
+        "def": "false",
+        "help": "take the keys of Cloudflare destinations and Logpush jobs only from Cloudflare's published addresses (true or false)"
       }
     ]
   }

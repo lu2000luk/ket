@@ -30,6 +30,8 @@ const on = [
   "krm.daemonset.enabled=true",
   "--set",
   "krm.daemonset.enrollmentKeySecret=ket-krm-enroll",
+  "--set",
+  "image.repository=ghcr.io/o/ket",
 ];
 helm(["lint", "--strict", "ket", ...on]);
 const out = docs(helm(["template", "r", "ket", ...on]));
@@ -51,7 +53,7 @@ check(
 check(/name: KRM_HOST_ROOT\n\s+value: \/host/.test(ds), "no host root");
 check(/mountPath: \/host, readOnly: true/.test(ds), "host / is not mounted read-only");
 check(/path: \/var\/lib\/krm, type: DirectoryOrCreate/.test(ds), "no state hostPath");
-check(/image: "ket-krm:/.test(ds), "image");
+check(/image: "ghcr\.io\/o\/ket-krm:/.test(ds), "the image is not <repository>-krm");
 check(
   /app\.kubernetes\.io\/name: ket-krm/.test(ds),
   "pods share Ket's name label (cluster DNS would select them)",

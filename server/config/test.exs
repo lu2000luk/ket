@@ -31,6 +31,10 @@ config :ket, Ket.Crashes.IssueWriter, flush_ms: :infinity
 # KRM contact times: tests call Ket.Krm.Presence.flush/0 (26 §9.1)
 config :ket, Ket.Krm.Presence, tick_ms: :infinity
 
+# Cloudflare destination counters: tests call Ket.Cloudflare.State.flush/0
+# (exceptions: off unless a test asks for `:sync`, else each would leave a task behind)
+config :ket, Ket.Cloudflare, flush_ms: :infinity, exceptions: :off
+
 # tests that need the script_invocations / script_logs writer start their own (Ket.Scripts.ObserveTest)
 config :ket, Ket.Scripts.Observe, writer: false
 

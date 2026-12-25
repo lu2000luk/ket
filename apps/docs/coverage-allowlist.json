@@ -1,6 +1,6 @@
 {
   "routes": {
-    "reason": "edge wire endpoints (/i, /f, /c, /p, /otlp, /ofrep, compat ingest) and session plumbing (api.*) are transport routes, not Ops of the registry: they have pages with their request schema but no x-ket-examples, and their usage is documented in the SDK and protocol guides",
+    "reason": "edge wire endpoints (/i, /f, /c, /p, /otlp, /logpush, /ofrep, compat ingest) and session plumbing (api.*) are transport routes, not Ops of the registry: they have pages with their request schema but no x-ket-examples, and their usage is documented in the SDK and protocol guides",
     "match": ["edge.*", "api.*"]
   },
   "ops": {
@@ -159,7 +159,6 @@
       "example:users.created",
       "example:users.deleted",
       "example:users.merged",
-      "example:utils.annotations",
       "example:utils.bool",
       "example:utils.bucket",
       "example:utils.clamp",
@@ -167,7 +166,6 @@
       "example:utils.hash",
       "example:utils.hours",
       "example:utils.metrics",
-      "example:utils.minutes",
       "example:utils.railway",
       "example:utils.scratchpad",
       "example:utils.seconds",
@@ -183,6 +181,6 @@
   },
   "fields": {
     "reason": "schema fields of Op inputs and outputs without a description: each still shows its type, required flag, enum, constraints and default; the ceiling only goes down as Op schemas gain descriptions (R-51)",
-    "max_undocumented": 13708
+    "max_undocumented": 12804
   }
 }

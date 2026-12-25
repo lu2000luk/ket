@@ -109,6 +109,14 @@ defmodule KetWeb.ApiSpecTest do
     assert refs -- Map.keys(json["components"]["schemas"]) == []
   end
 
+  test "common response fields without a description get one; an Op's own wins", %{json: json} do
+    dashboard = json["components"]["schemas"]["Dashboard"]["properties"]
+    assert dashboard["updated_at"]["description"] == "when it was last changed"
+    assert dashboard["project_id"]["description"] =~ "prj_"
+    # only names that mean the same everywhere
+    refute dashboard["name"]["description"]
+  end
+
   test "the committed priv/openapi/ket.json is current", %{json: json} do
     assert Jason.decode!(File.read!(@spec_file)) == json,
            "regenerate: MIX_ENV=test mix openapi.spec.json --spec KetWeb.ApiSpec --pretty priv/openapi/ket.json"

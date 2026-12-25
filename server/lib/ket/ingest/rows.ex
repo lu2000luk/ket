@@ -37,6 +37,9 @@ defmodule Ket.Ingest.Rows do
   A `{:request_trace, columns}` entry (`Ket.Traces.Store`, 13 §17.2) goes to `request_traces` the same way (its
   spans are `{:otel_span, columns}` entries of the same WAL record).
 
+  An `{:otel_forward, entry}` entry (`Ket.Otel.Forward`, 21 §5.2) is stored nowhere: received telemetry of an
+  environment with `otel.store: forward_only`, or a pulled item, in the log for the forwarders only.
+
   The `krm` WAL record kind (26 §12.4, `Ket.Krm.Ingest`): `{:krm_sample, columns}` and `{:krm_series, columns}`
   entries go to `krm_samples` and `krm_series` the same way (`ts`, `first_seen`, `last_seen` in unix ms).
 
@@ -93,6 +96,7 @@ defmodule Ket.Ingest.Rows do
   }
   @otel_times ~w(ts end_ts observed_ts start_ts first_seen last_seen)a
   @otel_defaults %{source: "otlp", integration_id: <<0::128>>}
+  @edge_defaults %{cache_status: "", security_action: "", worker_script: ""}
   @trace_defaults %{
     source: "",
     client_traced: 0,
@@ -281,7 +285,8 @@ defmodule Ket.Ingest.Rows do
   def settings(_), do: []
 
   @doc "The table an event is stored in."
-  @spec table(Ket.Ingest.event() | {Ket.Ingest.event(), map()}) :: table()
+  @spec table(Ket.Ingest.event() | {Ket.Ingest.event(), map()}) :: table() | nil
+  def table({:otel_forward, _}), do: nil
   def table({:crash_raw, _}), do: :crash_occurrences
   def table({:revenue, _}), do: :revenue_events
   def table({:crash_session, _}), do: :release_sessions
@@ -344,11 +349,13 @@ defmodule Ket.Ingest.Rows do
   defp rows(table, _env_id, env, {kind, %{} = columns}) when is_map_key(@otel, kind) do
     # 0262's source, 0407's client flags and 0566's edge columns: absent from request_trace WAL records written
     # before them; 0397's source and integration_id: absent from receiver entries (`otlp`, zero install), set by pulls
-    # (`Ket.Otel.Import`); KRM's own tables and edge_http_logs (0567) take neither
+    # (`Ket.Otel.Import`); KRM's own tables and edge_http_logs (0567) take neither; 0582's Cloudflare columns: absent
+    # from Railway's rows
     columns =
       cond do
         kind == :request_trace -> Map.merge(@trace_defaults, columns)
-        kind in [:krm_sample, :krm_series, :edge_http_log] -> columns
+        kind == :edge_http_log -> Map.merge(@edge_defaults, columns)
+        kind in [:krm_sample, :krm_series] -> columns
         true -> Map.merge(@otel_defaults, columns)
       end
 

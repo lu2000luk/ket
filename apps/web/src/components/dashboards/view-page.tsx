@@ -25,7 +25,7 @@ import {
   QueryTileDialog,
   TextTileDialog,
 } from "@/components/dashboards/dialogs";
-import { ExportItems } from "@/components/dashboards/export-items";
+import { exportItems } from "@/components/dashboards/export-items";
 import type { TileContext } from "@/components/dashboards/tile";
 import { tileName, ViewGrid } from "@/components/dashboards/view-grid";
 import { RunProvider } from "@/components/dashboards/view-run";
@@ -38,8 +38,9 @@ import {
 } from "@/components/dashboards/widgets";
 import { type Range, TimeRangePicker, useRange } from "@/components/filter-bar";
 import { SaveDialog } from "@/components/insights/dialogs";
-import { OverflowMenu, Page, PageHeader } from "@/components/page";
+import { Page, PageHeader } from "@/components/page";
 import { ChartSkeleton, Delayed, NoAccess } from "@/components/states";
+import { type ActionList, ActionMenu } from "@/components/ui/action-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -63,7 +64,7 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "@/components/ui/menu";
-import { useOpMutation, useOpQuery } from "@/lib/api";
+import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { type Dashboard, SIZES, savedRange, sqlVariables, type Tile } from "@/lib/dashboards";
 import { type MessageKey, t } from "@/lib/i18n";
 import type { SavedInsight } from "@/lib/insights/types";
@@ -244,59 +245,60 @@ function useViewEditor(viewKey: ViewKey, fallback: Tile[] | undefined) {
 }
 type Editor = ReturnType<typeof useViewEditor>;
 
-/** The ⋯ menu items of a view: resets, the new-default review, the range as default and the dashboard copy. */
-function ViewMenuItems({ e, range }: { e: Editor; range?: Range }) {
+/** The "…" menu of a view: resets, the new-default review, the range as default, the dashboard copy, exports. */
+function useViewActions(e: Editor, range?: Range): ActionList {
+  const api = useApi();
   const { view, admin, project } = e;
-  if (!view || e.failed) return null;
+  if (!view || e.failed) return [];
   const savedR = savedRange(view.variables);
-  return (
-    <>
-      {range && range !== savedR && (
-        <MenuItem
-          onClick={() =>
-            e.saveAs(
-              e.ownScope,
-              view.tiles,
-              { variables: { ...view.variables, range } },
-              t("views.range_saved"),
-            )
-          }
-        >
-          <CalendarCheck aria-hidden />
-          {t("views.save_range")}
-        </MenuItem>
-      )}
-      {view.source === "personal" && (
-        <MenuItem onClick={() => e.resetTo("personal")}>
-          <RotateCcw aria-hidden />
-          {t("views.reset_mine")}
-        </MenuItem>
-      )}
-      {e.def && (
-        <MenuItem onClick={() => e.setDialog("review")}>
-          <Sparkles aria-hidden />
-          {t("views.review_default")}
-        </MenuItem>
-      )}
-      {can(project, "insights:write") && (
-        <MenuItem onClick={() => e.setDialog("copy")}>
-          <Plus aria-hidden />
-          {t("views.save_as_dashboard")}
-        </MenuItem>
-      )}
-      <MenuSeparator />
-      <ExportItems envId={e.envId} id={e.viewKey} variables={range ? { range } : undefined} />
-      {admin && view.project_customized && (
-        <>
-          <MenuSeparator />
-          <MenuItem variant="destructive" onClick={() => e.resetTo("project")}>
-            <RotateCcw aria-hidden />
-            {t("views.reset_default")}
-          </MenuItem>
-        </>
-      )}
-    </>
-  );
+  return [
+    !!range &&
+      range !== savedR && {
+        id: "save-range",
+        label: t("views.save_range"),
+        icon: <CalendarCheck aria-hidden />,
+        onSelect: () =>
+          e.saveAs(
+            e.ownScope,
+            view.tiles,
+            { variables: { ...view.variables, range } },
+            t("views.range_saved"),
+          ),
+      },
+    view.source === "personal" && {
+      id: "reset-mine",
+      label: t("views.reset_mine"),
+      icon: <RotateCcw aria-hidden />,
+      onSelect: () => e.resetTo("personal"),
+    },
+    !!e.def && {
+      id: "review",
+      label: t("views.review_default"),
+      icon: <Sparkles aria-hidden />,
+      onSelect: () => e.setDialog("review"),
+    },
+    can(project, "insights:write") && {
+      id: "copy",
+      label: t("views.save_as_dashboard"),
+      icon: <Plus aria-hidden />,
+      onSelect: () => e.setDialog("copy"),
+    },
+    "separator",
+    ...exportItems(api, {
+      envId: e.envId,
+      id: e.viewKey,
+      variables: range ? { range } : undefined,
+    }),
+    admin &&
+      view.project_customized && {
+        id: "reset-default",
+        label: t("views.reset_default"),
+        icon: <RotateCcw aria-hidden />,
+        destructive: true,
+        confirm: "undo",
+        onSelect: () => e.resetTo("project"),
+      },
+  ];
 }
 
 /** The bar under the grid while editing: Discard, Save for me, Save for everyone. */
@@ -305,7 +307,7 @@ function SaveBar({ e, band }: { e: Editor; band?: boolean }) {
   return (
     <section
       aria-label={t("views.customize")}
-      className="sticky bottom-4 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-popover px-4 py-3 transition-[opacity,translate] duration-200 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:transition-opacity"
+      className="sticky bottom-4 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-popover px-4 py-3 transition-[opacity,translate] spring-bouncy starting:translate-y-6 starting:opacity-0"
     >
       {over ? (
         <p role="status" className="text-destructive-foreground text-meta">
@@ -630,6 +632,7 @@ export function ViewPage({
   const { view, editing } = e;
   const defaultRange = view ? savedRange(view.variables) : fallbackRange(viewKey);
   const [range] = useRange(defaultRange);
+  const viewActions = useViewActions(e, range);
   // editing needs room: below `md` the Customize action is not rendered (15 §5.6)
   const md = useMedia("(min-width: 768px)");
   const customize = useRef<HTMLButtonElement>(null);
@@ -671,7 +674,7 @@ export function ViewPage({
                 )}
           </>
         }
-        overflow={view && !e.failed && !editing ? <ViewMenuItems e={e} range={range} /> : undefined}
+        overflow={editing ? undefined : viewActions}
       />
       {!editing && banner}
 
@@ -716,6 +719,7 @@ export function ViewBand({ viewKey, label }: { viewKey: ViewKey; label: string }
   const { org, project, env } = useRouteContext({ from: "/$org/$project/$env" });
   const href = `/${org.slug}/${project.slug}/${env.slug}`;
   const e = useViewEditor(viewKey, undefined);
+  const viewActions = useViewActions(e);
   const md = useMedia("(min-width: 768px)");
   const [open, setOpen] = useState(() => readOpen(viewKey));
   const [all, setAll] = useState(false);
@@ -771,9 +775,11 @@ export function ViewBand({ viewKey, label }: { viewKey: ViewKey; label: string }
                       {t("views.customize")}
                     </Button>
                   )}
-                  <OverflowMenu size="icon-sm" label={t("views.band_actions", { name: label })}>
-                    <ViewMenuItems e={e} />
-                  </OverflowMenu>
+                  <ActionMenu
+                    actions={viewActions}
+                    size="icon-sm"
+                    label={t("views.band_actions", { name: label })}
+                  />
                 </>
               )}
         </div>

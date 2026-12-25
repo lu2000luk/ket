@@ -2152,6 +2152,35 @@
       "type": "dsr.failed"
     },
     {
+      "description": "A data request form got more submissions in an hour than its `protection.rate.form_per_hour`: it answers 429 until the hour's count falls. At most one event per form and hour.",
+      "example": {
+        "form_id": "dsf_01h455vb4pex5vsknk084sn02q",
+        "limit": 500,
+        "slug": "privacy",
+        "window": "2026-11-21T10"
+      },
+      "schema": {
+        "properties": {
+          "form_id": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "window": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "dsr.form_flood"
+    },
+    {
       "description": "A data subject erasure is logically complete: every store verified that none of the person's data is visible any more. Physical removal follows within the weekly purge (dsr.completed).",
       "example": {
         "completed_at": null,
@@ -2214,6 +2243,254 @@
       "scope": "environment",
       "subscribable": true,
       "type": "dsr.logically_complete"
+    },
+    {
+      "description": "A data subject request (or a form submission nobody accepted yet) is still open 7 days before its deadline (`stage` due_soon) or at it (`stage` overdue). `id` is the `dsr_` or `dss_` id.",
+      "example": {
+        "deadline_at": "2026-12-21T10:00:00.000000Z",
+        "id": "dsr_01h455vb4pex5vsknk084sn02q",
+        "jurisdiction": "gdpr",
+        "requested_at": "2026-11-21T10:00:00.000000Z",
+        "stage": "due_soon",
+        "status": "processing",
+        "submission_id": "dss_01h455vb4pex5vsknk084sn02q",
+        "type": "erase"
+      },
+      "schema": {
+        "properties": {
+          "deadline_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "jurisdiction": {
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "submission_id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "dsr.overdue"
+    },
+    {
+      "description": "A submission waits for a member: `reason` says why (identifiers of different people, an uploaded file, manual review asked by the form, nothing verified). Accept or reject it with dsr_submissions.accept / reject.",
+      "example": {
+        "deadline_at": "2026-12-21T10:00:00.000000Z",
+        "dsr_id": null,
+        "form_id": "dsf_01h455vb4pex5vsknk084sn02q",
+        "id": "dss_01h455vb4pex5vsknk084sn02q",
+        "inserted_at": "2026-11-21T10:00:00.000000Z",
+        "jurisdiction": "gdpr",
+        "reason": "the form asks for manual review",
+        "request_type": "access",
+        "source": "page",
+        "status": "needs_review",
+        "verified_at": "2026-11-21T10:05:00.000000Z",
+        "verified_via": [
+          "email"
+        ]
+      },
+      "schema": {
+        "properties": {
+          "deadline_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dsr_id": {
+            "type": "null"
+          },
+          "form_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "jurisdiction": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "request_type": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "verified_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "verified_via": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "dsr_submission.needs_review"
+    },
+    {
+      "description": "Someone submitted a data request form. The identity they gave is not in the event: read it with dsr_submissions.get (pii:read).",
+      "example": {
+        "deadline_at": "2026-12-21T10:00:00.000000Z",
+        "dsr_id": null,
+        "form_id": "dsf_01h455vb4pex5vsknk084sn02q",
+        "id": "dss_01h455vb4pex5vsknk084sn02q",
+        "inserted_at": "2026-11-21T10:00:00.000000Z",
+        "jurisdiction": "gdpr",
+        "reason": null,
+        "request_type": "access",
+        "source": "page",
+        "status": "unverified",
+        "verified_at": null,
+        "verified_via": []
+      },
+      "schema": {
+        "properties": {
+          "deadline_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dsr_id": {
+            "type": "null"
+          },
+          "form_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "jurisdiction": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "null"
+          },
+          "request_type": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "verified_at": {
+            "type": "null"
+          },
+          "verified_via": {
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "dsr_submission.received"
+    },
+    {
+      "description": "The requester of a submission proved who they are (email link or code, user token, or your app said so).",
+      "example": {
+        "deadline_at": "2026-12-21T10:00:00.000000Z",
+        "dsr_id": null,
+        "form_id": "dsf_01h455vb4pex5vsknk084sn02q",
+        "id": "dss_01h455vb4pex5vsknk084sn02q",
+        "inserted_at": "2026-11-21T10:00:00.000000Z",
+        "jurisdiction": "gdpr",
+        "reason": null,
+        "request_type": "access",
+        "source": "page",
+        "status": "verified",
+        "verified_at": "2026-11-21T10:05:00.000000Z",
+        "verified_via": [
+          "email"
+        ]
+      },
+      "schema": {
+        "properties": {
+          "deadline_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dsr_id": {
+            "type": "null"
+          },
+          "form_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "jurisdiction": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "null"
+          },
+          "request_type": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "verified_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "verified_via": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "dsr_submission.verified"
     },
     {
       "description": "An environment was created in one of the org's projects.",
@@ -3192,6 +3469,189 @@
       "type": "flags.rules_changed"
     },
     {
+      "description": "A pull or merge request Ket knew as open was closed without merging; its deploy request, if any, is rejected. Data as `forge_pr.opened`.",
+      "example": {
+        "author": "ada",
+        "deploy_request_id": null,
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "merged_by": null,
+        "number": 42,
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "pull_request_id": "fpr_01h455vb4pex5vsknk084sn02q",
+        "repository": "acme/app",
+        "source_branch": "ket/ada/3b18e512db",
+        "target_branch": "main",
+        "title": "add welcome-mail",
+        "url": "https://github.com/acme/app/pull/42"
+      },
+      "schema": {
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "deploy_request_id": {
+            "type": "null"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "merged_by": {
+            "type": "null"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "pull_request_id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "source_branch": {
+            "type": "string"
+          },
+          "target_branch": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "forge_pr.closed"
+    },
+    {
+      "description": "A pull or merge request Ket knew as open was merged, on the forge or from Ket: `merged_by`, else as `forge_pr.opened`. Into an environment's branch it deploys, or its deploy waits for an approval.",
+      "example": {
+        "author": "ada",
+        "deploy_request_id": null,
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "merged_by": "grace",
+        "number": 42,
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "pull_request_id": "fpr_01h455vb4pex5vsknk084sn02q",
+        "repository": "acme/app",
+        "source_branch": "ket/ada/3b18e512db",
+        "target_branch": "main",
+        "title": "add welcome-mail",
+        "url": "https://github.com/acme/app/pull/42"
+      },
+      "schema": {
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "deploy_request_id": {
+            "type": "null"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "merged_by": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "pull_request_id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "source_branch": {
+            "type": "string"
+          },
+          "target_branch": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "forge_pr.merged"
+    },
+    {
+      "description": "A pull or merge request into a branch Ket follows on the project's forge repository: somebody opened it there, or a change made in Ket became one because `target_branch` is protected or moved. `url`, `number`, `title`, both branches, `author` (null when Ket opened it) and, once it was read, the `deploy_request_id` it has when `target_branch` is an environment's.",
+      "example": {
+        "author": null,
+        "deploy_request_id": null,
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "merged_by": null,
+        "number": 42,
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "pull_request_id": "fpr_01h455vb4pex5vsknk084sn02q",
+        "repository": "acme/app",
+        "source_branch": "ket/ada/3b18e512db",
+        "target_branch": "main",
+        "title": "add welcome-mail",
+        "url": "https://github.com/acme/app/pull/42"
+      },
+      "schema": {
+        "properties": {
+          "author": {
+            "type": "null"
+          },
+          "deploy_request_id": {
+            "type": "null"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "merged_by": {
+            "type": "null"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "pull_request_id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "source_branch": {
+            "type": "string"
+          },
+          "target_branch": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "forge_pr.opened"
+    },
+    {
       "description": "A linked git remote failed 3 syncs in a row; `error` is the last failure (unreachable remote, refused credentials, a failed build). Deploys are unaffected; polling and webhooks keep retrying.",
       "example": {
         "error": "the remote refused the credentials (HTTP 401)",
@@ -3256,6 +3716,179 @@
       "scope": "environment",
       "subscribable": true,
       "type": "git_remote.recovered"
+    },
+    {
+      "description": "Following a project's primary forge repository failed `alert_after` times in a row; `error` is the last failure. What is deployed stays as it is.",
+      "example": {
+        "error": "acme/app: refused the credentials",
+        "failures": 3,
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "repository": "acme/app"
+      },
+      "schema": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "git_source.failing"
+    },
+    {
+      "description": "A project's repository moved with its history: `direction` `to_forge` (it is `repository` now) or `to_ket` (it is Ket's own again).",
+      "example": {
+        "direction": "to_forge",
+        "error": null,
+        "migration_id": "gmg_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "repository": "acme/app"
+      },
+      "schema": {
+        "properties": {
+          "direction": {
+            "type": "string"
+          },
+          "error": {
+            "type": "null"
+          },
+          "migration_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "git_source.migrated"
+    },
+    {
+      "description": "A move of a project's repository ended with `error`. The project works as before; starting it again goes on where it stopped.",
+      "example": {
+        "direction": "to_forge",
+        "error": "acme/app refused the push: GH013",
+        "migration_id": "gmg_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "repository": "acme/app"
+      },
+      "schema": {
+        "properties": {
+          "direction": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "migration_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "git_source.migration_failed"
+    },
+    {
+      "description": "A failing forge git source synced cleanly again.",
+      "example": {
+        "error": null,
+        "failures": 0,
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "repository": "acme/app"
+      },
+      "schema": {
+        "properties": {
+          "error": {
+            "type": "null"
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "git_source.recovered"
+    },
+    {
+      "description": "A change that is live in Ket already (a rollback, a canary's end, a deleted script) could not be committed to the primary forge repository and is given up: commit it there by hand, or the next push to `branch` undoes it.",
+      "example": {
+        "branch": "env/production",
+        "error": "env/production is protected on acme/app: GH006",
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "message": "rollback scripts/welcome-mail (stable)",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "repository": "acme/app",
+        "write_id": "gfw_01h455vb4pex5vsknk084sn02q"
+      },
+      "schema": {
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "write_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "git_source.write_failed"
     },
     {
       "description": "An alert rule's incident in this environment started firing, or fired again. Event alert rules cannot listen to incident events.",
@@ -3441,6 +4074,531 @@
       "scope": "org",
       "subscribable": true,
       "type": "integration.recovered"
+    },
+    {
+      "description": "A signer declined, which ends the envelope. The reason is in legal_envelopes.get.",
+      "example": {
+        "completed_at": null,
+        "effective_at": "2026-12-10",
+        "envelope_id": "lge_01h455vb4pex5vsknk084sn02q",
+        "expires_at": null,
+        "id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "number": "DPA-2026-0001",
+        "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "renewal_days": null,
+        "sha256": null,
+        "slug": null,
+        "status": "declined",
+        "title": "Data Processing Agreement",
+        "type": "dpa"
+      },
+      "schema": {
+        "properties": {
+          "completed_at": {
+            "type": "null"
+          },
+          "effective_at": {
+            "type": "string"
+          },
+          "envelope_id": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "renewal_days": {
+            "type": "null"
+          },
+          "sha256": {
+            "type": "null"
+          },
+          "slug": {
+            "type": "null"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_document.declined"
+    },
+    {
+      "description": "A legal document's renewal reminder is due: `expires_at` is at most `renewal_days` away. Sent once per document (again after `expires_at` or `renewal_days` changed).",
+      "example": {
+        "effective_at": "2026-01-01",
+        "expires_at": "2027-01-01",
+        "id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "number": "DPA-2026-0001",
+        "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "renewal_days": 60,
+        "slug": null,
+        "status": "ready",
+        "title": "Data Processing Agreement",
+        "type": "dpa"
+      },
+      "schema": {
+        "properties": {
+          "effective_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "renewal_days": {
+            "type": "integer"
+          },
+          "slug": {
+            "type": "null"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_document.expiring"
+    },
+    {
+      "description": "The install does something else than the published document says, found by the daily check: `changes` lists the entries, `draft_version` the version rendered for a sub-processor document (null: none). Sent once per change.",
+      "example": {
+        "changes": [
+          {
+            "change": "added",
+            "item": "ai_provider: OpenAI (api.openai.com)",
+            "section": "subprocessors"
+          }
+        ],
+        "draft_version": 3,
+        "effective_at": null,
+        "expires_at": null,
+        "id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "number": "SUB-2026-0001",
+        "party_id": null,
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "published_version": 2,
+        "renewal_days": null,
+        "slug": "subprocessors",
+        "status": "published",
+        "title": "Sub-processors",
+        "type": "subprocessors"
+      },
+      "schema": {
+        "properties": {
+          "changes": {
+            "items": {
+              "properties": {
+                "change": {
+                  "type": "string"
+                },
+                "item": {
+                  "type": "string"
+                },
+                "section": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "draft_version": {
+            "type": "integer"
+          },
+          "effective_at": {
+            "type": "null"
+          },
+          "expires_at": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": "null"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "published_version": {
+            "type": "integer"
+          },
+          "renewal_days": {
+            "type": "null"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_document.facts_changed"
+    },
+    {
+      "description": "A version of a policy or record went public at `url`. An earlier version stays readable there under `/v/<n>`.",
+      "example": {
+        "effective_at": null,
+        "expires_at": null,
+        "id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "number": "SUB-2026-0001",
+        "party_id": null,
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "renewal_days": null,
+        "slug": "subprocessors",
+        "status": "published",
+        "title": "Sub-processors",
+        "type": "subprocessors",
+        "url": "https://ket.example.com/p/v1/legal/acme/app/subprocessors",
+        "version": 2
+      },
+      "schema": {
+        "properties": {
+          "effective_at": {
+            "type": "null"
+          },
+          "expires_at": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": "null"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "renewal_days": {
+            "type": "null"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_document.published"
+    },
+    {
+      "description": "Not everybody signed in time: the envelope is closed and the document `ready` again.",
+      "example": {
+        "completed_at": null,
+        "effective_at": "2026-12-10",
+        "envelope_id": "lge_01h455vb4pex5vsknk084sn02q",
+        "expires_at": null,
+        "id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "number": "DPA-2026-0001",
+        "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "renewal_days": null,
+        "sha256": null,
+        "slug": null,
+        "status": "ready",
+        "title": "Data Processing Agreement",
+        "type": "dpa"
+      },
+      "schema": {
+        "properties": {
+          "completed_at": {
+            "type": "null"
+          },
+          "effective_at": {
+            "type": "string"
+          },
+          "envelope_id": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "renewal_days": {
+            "type": "null"
+          },
+          "sha256": {
+            "type": "null"
+          },
+          "slug": {
+            "type": "null"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_document.signature_expired"
+    },
+    {
+      "description": "Everybody has signed a legal document: the signed PDF is stored (legal_envelopes.download) and `sha256` is its hash. Names of signers are not in the event.",
+      "example": {
+        "completed_at": "2026-12-11T10:00:00.000000Z",
+        "effective_at": "2026-12-10",
+        "envelope_id": "lge_01h455vb4pex5vsknk084sn02q",
+        "expires_at": null,
+        "id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "number": "DPA-2026-0001",
+        "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "renewal_days": null,
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "slug": null,
+        "status": "signed",
+        "title": "Data Processing Agreement",
+        "type": "dpa"
+      },
+      "schema": {
+        "properties": {
+          "completed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "effective_at": {
+            "type": "string"
+          },
+          "envelope_id": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "renewal_days": {
+            "type": "null"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "null"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_document.signed"
+    },
+    {
+      "description": "A document asked for on a request page waits for `legal_requests.approve` or `.reject`. `reason`: `approval` (the page wants it), `domain`, `party`, `failed` (`legal_requests.get` has the error) or `voided`.",
+      "example": {
+        "document_id": null,
+        "document_version": null,
+        "id": "lrq_01h455vb4pex5vsknk084sn02q",
+        "page_id": "lrp_01h455vb4pex5vsknk084sn02q",
+        "party_id": null,
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "reason": "approval",
+        "status": "needs_review",
+        "template": "ket-dpa",
+        "type": "document"
+      },
+      "schema": {
+        "properties": {
+          "document_id": {
+            "type": "null"
+          },
+          "document_version": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "page_id": {
+            "type": "string"
+          },
+          "party_id": {
+            "type": "null"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_request.needs_review"
+    },
+    {
+      "description": "Somebody objected to an announced sub-processor change, or asked for a document on a request page and confirmed the email address. Who it is and what they wrote is read with `legal_requests.get`.",
+      "example": {
+        "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "document_version": 3,
+        "id": "lrq_01h455vb4pex5vsknk084sn02q",
+        "page_id": null,
+        "party_id": "lgp_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "reason": null,
+        "status": "needs_review",
+        "template": null,
+        "type": "objection"
+      },
+      "schema": {
+        "properties": {
+          "document_id": {
+            "type": "string"
+          },
+          "document_version": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "page_id": {
+            "type": "null"
+          },
+          "party_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "null"
+          },
+          "status": {
+            "type": "string"
+          },
+          "template": {
+            "type": "null"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "legal_request.received"
     },
     {
       "description": "Not sent yet (no Op emits it in this version). A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is the granted role, `project_id` null for an org-level membership.",
@@ -4424,6 +5582,63 @@
       "scope": "org",
       "subscribable": true,
       "type": "sso.connection_changed"
+    },
+    {
+      "description": "A change of the sub-processors was published and announced; it takes effect on `effective_at`.",
+      "example": {
+        "changes": [
+          {
+            "change": "added",
+            "name": "OpenAI"
+          }
+        ],
+        "document_id": "lgd_01h455vb4pex5vsknk084sn02q",
+        "effective_at": "2027-01-22",
+        "number": "SUB-2026-0001",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "url": "https://ket.example.com/p/v1/legal/acme/app/subprocessors",
+        "version": 3
+      },
+      "schema": {
+        "properties": {
+          "changes": {
+            "items": {
+              "properties": {
+                "change": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "document_id": {
+            "type": "string"
+          },
+          "effective_at": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "subprocessors.changed"
     },
     {
       "description": "Sent by webhooks.test only; every endpoint receives it regardless of its events.",

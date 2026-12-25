@@ -43,13 +43,16 @@ export function RailwayPage({
 }) {
   const q = useRailwayStatus(orgId);
   const s = q.data;
-  const tabs: PageTab[] = TABS.filter((_, i) => i === 0 || !!s?.connection).map(([k, href], i) => ({
-    label: t(k),
-    href,
-    exact: i === 0,
-  }));
+  const tabs: PageTab[] = TABS.filter((_, i) => i === 0 || q.isPending || !!s?.connection).map(
+    ([k, href], i) => ({
+      label: t(k),
+      href,
+      exact: i === 0,
+    }),
+  );
   return (
     <SettingsPage
+      loading={q.isPending}
       title={t("rw.title")}
       meta={s?.railway?.project_name ? railwayMeta(s) : undefined}
       tabs={tabs.length > 1 ? tabs : undefined}

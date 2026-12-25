@@ -1,8 +1,9 @@
 // Test runner panel (08 §2.4, 03 §14.4): runs one dry-run invocation through `scripts.test` on the sandbox pool,
 // with a fixture ctx and mocks, or replays a captured invocation / rebuilds the ctx from an event. The code under
 // test is the editor's (built as a version, run by its version key) or the version deployed in this env.
-import { Check, FlaskConical, X } from "lucide-react";
+import { Check, FlaskConical, Send, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { GenerateWand } from "@/components/generate-wand";
 import {
   Autocomplete,
@@ -12,11 +13,16 @@ import {
   AutocompletePopup,
 } from "@/components/ui/autocomplete";
 import { Button } from "@/components/ui/button";
+import { CodeBlock } from "@/components/ui/code-block";
+import { CopyValue } from "@/components/ui/copy-value";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { Tip } from "@/components/ui/tooltip";
 import { useApi } from "@/lib/api";
-import { t } from "@/lib/i18n";
+import { formatNumber, t } from "@/lib/i18n";
 import {
   formatUs,
   manifestHooks,
@@ -26,7 +32,6 @@ import {
   versionKey,
 } from "@/lib/scripts";
 import { can } from "@/lib/session";
-import { errorMessage } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { ChoiceField, Json, JsonField, LogLines, parseJson, StatusBadge, useScope } from "./parts";
 
@@ -39,6 +44,7 @@ export function TestPanel({
   lastBuild,
   source,
   bare,
+  external,
 }: {
   script: Script;
   build: () => Promise<ScriptVersion>;
@@ -47,6 +53,8 @@ export function TestPanel({
   source?: () => string;
   /** without its title bar (the editor's column tabs name it) */
   bare?: boolean;
+  /** a script another tool runs: the hooks of its file; the test is a signed request to that tool (12 §5.6) */
+  external?: { hooks: string[]; n8n: boolean };
 }) {
   const { project, env } = useScope();
   const api = useApi();
@@ -61,9 +69,10 @@ export function TestPanel({
   const [invId, setInvId] = useState("");
   const [eventId, setEventId] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [result, setResult] = useState<Result | null>(null);
-  const hooks = manifestHooks(lastBuild);
+  const [testUrl, setTestUrl] = useState(false);
+  const hooks = external?.hooks ?? manifestHooks(lastBuild);
 
   async function run() {
     setError(null);
@@ -78,26 +87,29 @@ export function TestPanel({
       const input: Record<string, unknown> = { env_id: env.id };
       if (code === "editor") {
         const v = await build();
-        const key = v.status === "ready" ? versionKey(v, env.id) : null;
+        const key = v.status !== "ready" ? null : external ? v.id : versionKey(v, env.id);
         if (!key) {
           setError(t(v.status === "building" ? "test.build_slow" : "test.build_failed"));
           return;
         }
-        input.version_key = key;
+        input[external ? "version_id" : "version_key"] = key;
       } else input.script = script.slug;
-      if (hook) input.hook = hook;
+      // the only hook of an external script needs no choice
+      const chosen = hook || (external && mode === "fixture" ? hooks[0] : "");
+      if (chosen) input.hook = chosen;
+      if (external?.n8n && testUrl) input.test_url = true;
       if (mode === "fixture") {
         input.fixture = fx.value;
-        input.bridge = bridge;
+        if (!external) input.bridge = bridge;
         if (mk.value !== undefined) input.mocks = mk.value;
       } else {
         input.from = invId ? { inv_id: invId.trim() } : { event_id: eventId.trim() };
-        if (bridge === "mock") input.bridge = "mock";
+        if (bridge === "mock" && !external) input.bridge = "mock";
         if (mk.value !== undefined) input.mocks = mk.value;
       }
       setResult(await api.op<Result>("scripts.test", input));
     } catch (e) {
-      setError(errorMessage(e));
+      setError(e);
     } finally {
       setBusy(false);
     }
@@ -168,7 +180,11 @@ export function TestPanel({
                   <Autocomplete items={hooks} value={hook} onValueChange={setHook}>
                     <AutocompleteInput
                       aria-label={t("test.hook")}
-                      placeholder="events.trigger:signup"
+                      placeholder={
+                        external
+                          ? external.hooks[0] || "events.trigger.background:signup"
+                          : "events.trigger:signup"
+                      }
                     />
                     <AutocompletePopup>
                       <AutocompleteList>
@@ -181,15 +197,26 @@ export function TestPanel({
                     </AutocompletePopup>
                   </Autocomplete>
                 </Field>
-                <ChoiceField
-                  label={t("test.bridge")}
-                  value={bridge}
-                  onChange={(v) => setBridge(v === "live_read" ? "live_read" : "mock")}
-                  choices={[
-                    { value: "mock", label: t("test.bridge_mock") },
-                    { value: "live_read", label: t("test.bridge_live") },
-                  ]}
-                />
+                {!external && (
+                  <ChoiceField
+                    label={t("test.bridge")}
+                    value={bridge}
+                    onChange={(v) => setBridge(v === "live_read" ? "live_read" : "mock")}
+                    choices={[
+                      { value: "mock", label: t("test.bridge_mock") },
+                      { value: "live_read", label: t("test.bridge_live") },
+                    ]}
+                  />
+                )}
+                {external?.n8n && (
+                  <Tip label={t("ext.test_url_tip")}>
+                    {/* biome-ignore lint/a11y/noLabelWithoutControl: the Switch renders the control inside the label */}
+                    <label className="flex w-fit items-center gap-2 text-body">
+                      <Switch checked={testUrl} onCheckedChange={setTestUrl} />
+                      {t("ext.test_url")}
+                    </label>
+                  </Tip>
+                )}
               </div>
               <TabsPanel value="fixture" className="mt-3 flex flex-col gap-3">
                 <JsonField
@@ -221,16 +248,18 @@ export function TestPanel({
                 </Field>
               </TabsPanel>
             </Tabs>
-            <JsonField
-              label={t("test.mocks")}
-              value={mocks}
-              onChange={setMocks}
-              rows={3}
-              description={t("test.mocks_body")}
-              actions={wand("mocks", t("test.mocks"))}
-              proposal={mocksProposal}
-              onProposal={setMocksProposal}
-            />
+            {!external && (
+              <JsonField
+                label={t("test.mocks")}
+                value={mocks}
+                onChange={setMocks}
+                rows={3}
+                description={t("test.mocks_body")}
+                actions={wand("mocks", t("test.mocks"))}
+                proposal={mocksProposal}
+                onProposal={setMocksProposal}
+              />
+            )}
             <div className="flex items-center gap-2">
               <Button
                 variant="outline"
@@ -239,9 +268,10 @@ export function TestPanel({
                 loading={busy}
                 disabled={!canRun || (mode === "replay" && !invId && !eventId)}
               >
-                {t("test.run")}
+                {external && <Send aria-hidden />}
+                {t(external ? "ext.send_test" : "test.run")}
               </Button>
-              {mode === "fixture" && (
+              {mode === "fixture" && !external && (
                 <GenerateWand
                   label={t("wand.generate_both")}
                   tooltip={t("wand.generate_both")}
@@ -253,17 +283,13 @@ export function TestPanel({
             </div>
           </div>
           <div className="flex min-w-0 flex-col gap-4 @3xl:border-s @3xl:ps-6">
-            {error && (
-              <p role="alert" className="break-words text-destructive-foreground text-meta">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="break-words" />
             {result ? (
               <TestResult result={result} />
             ) : (
               !error && (
                 <p className="flex min-h-24 items-center justify-center rounded-xl border border-dashed px-4 py-6 text-center text-meta text-muted-foreground">
-                  {t("test.empty")}
+                  {t(external ? "ext.test_empty" : "test.empty")}
                 </p>
               )
             )}
@@ -319,9 +345,13 @@ export function TestResult({ result }: { result: Result }) {
         </Block>
       )}
       {result.error && <Json value={result.error} className="border-destructive/40" />}
-      <Block title={t("test.output")}>
-        <Json value={result.result ?? null} />
-      </Block>
+      {result.response && <Response r={result.response as ToolAnswer} />}
+      {/* an answer to an async hook is no result */}
+      {!(result.response && result.result == null) && (
+        <Block title={t("test.output")}>
+          <Json value={result.result ?? null} />
+        </Block>
+      )}
       {result.logs.length > 0 && (
         <Block title={t("test.logs")}>
           <LogLines
@@ -352,6 +382,69 @@ export function TestResult({ result }: { result: Result }) {
         </Block>
       )}
     </section>
+  );
+}
+
+interface ToolAnswer {
+  url?: string;
+  status?: number | null;
+  headers?: Record<string, string>;
+  body?: string;
+  external_ref?: string | null;
+  request_bytes?: number;
+}
+
+/** What the tool answered to a test of an external script (12 §5.6). */
+function Response({ r }: { r: ToolAnswer }) {
+  const body = parseJson(r.body ?? "");
+  const headers = Object.entries(r.headers ?? {});
+  return (
+    <Block title={t("ext.response")}>
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex min-w-0 items-center gap-2 text-meta">
+          <StatusBadge
+            tone={
+              r.status == null || r.status >= 400
+                ? "error"
+                : r.status >= 300
+                  ? "warning"
+                  : "success"
+            }
+            label={r.status == null ? t("ext.no_answer") : String(r.status)}
+          />
+          <CopyValue value={r.url ?? ""} className="min-w-0 text-muted-foreground" />
+        </div>
+        {r.status != null &&
+          (body.ok && body.value !== undefined ? (
+            <Json value={body.value} label={t("ext.body")} />
+          ) : r.body ? (
+            <CodeBlock label={t("ext.body")} text={r.body} />
+          ) : (
+            <p className="text-meta text-muted-foreground">{t("ext.empty_body")}</p>
+          ))}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground tabular-nums">
+          <span>{t("ext.sent_bytes", { n: formatNumber(r.request_bytes ?? 0) })}</span>
+          {r.external_ref && (
+            <span className="flex min-w-0 items-center gap-1.5">
+              {t("ext.ref")}
+              <CopyValue value={r.external_ref} className="min-w-0 text-foreground" />
+            </span>
+          )}
+        </div>
+        {headers.length > 0 && (
+          <Disclosure title={`${t("ext.headers")} (${headers.length})`}>
+            <dl className="flex min-w-0 flex-col gap-1 pt-2 font-mono text-mono">
+              {headers.map(([k, v]) => (
+                <div key={k} className="flex min-w-0 gap-2">
+                  <dt className="shrink-0 text-muted-foreground">{k}</dt>
+                  <dd className="min-w-0 break-all">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </Disclosure>
+        )}
+      </div>
+    </Block>
   );
 }
 

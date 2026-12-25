@@ -1,0 +1,2 @@
+{"ActionResult":true,"ActionType":"rule_update","ActorEmail":"dana@example.com","ActorID":"a1","ActorIP":"203.0.113.10","ActorType":"user","ID":"a5d2b7c0-0001","Interface":"UI","Metadata":{"zone_name":"example.com"},"OwnerID":"o1","ResourceID":"r1","ResourceType":"firewall_rule","When":1793491200000000000}
+{"ActionResult":true,"ActionType":"login","ActorEmail":"dana@example.com","ID":"a5d2b7c0-0002","ResourceType":"account","When":1793491201000000000}

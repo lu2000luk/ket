@@ -20,6 +20,10 @@ defmodule Ket.AlertRules.Metrics do
       monitor state metrics `krm.offline`, `krm.check`, `krm.buffer`, `krm.config` (#556);
     * Railway (`Ket.AlertRules.Railway`, 27 §8.3, #565): `railway.deploy`, `railway.cluster`, `railway.budget`
       and `railway.cost`;
+    * imported numbers (`Ket.AlertRules.Imported`, 12 §8, #242): `import.cap.failed_ratio` and `import.value`;
+    * `cloudflare.delivery` (`Ket.AlertRules.CloudflareDelivery`, 28 §9, #581);
+    * Cloudflare (`Ket.AlertRules.Cloudflare`, 28 §15.4, #585): `cloudflare.exceptions`, `cloudflare.security`,
+      `cloudflare.error_ratio` and `cloudflare.cron`;
     * event metrics (`kind: event`): types of the internal event bus (`Ket.Webhooks` events), handled by
       `Ket.AlertRules.on_event/3`, never evaluated here.
 
@@ -32,7 +36,7 @@ defmodule Ket.AlertRules.Metrics do
   is an error, never rows.
 
   As built (#232): `connector_query` (needs a Prometheus data source, #238), `otel.rejected` (#235),
-  `import.lag` (#243), `analytics.size` and `ingest.rejected` (no node counter yet) are not in the catalog; each
+  `analytics.size` and `ingest.rejected` (no node counter yet) are not in the catalog; each
   arrives with the row that adds its source. `backup.age` (threshold, per plan) and the `backup.failed` /
   `backup.verify_failed` events arrived with #252 (13 §7.5).
 
@@ -48,9 +52,20 @@ defmodule Ket.AlertRules.Metrics do
   """
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.AlertRules.{Krm, NodeMetrics, Railway, Rule}
+  alias Ket.AlertRules.{
+    Cloudflare,
+    CloudflareDelivery,
+    Imported,
+    Krm,
+    NodeMetrics,
+    Railway,
+    Rule
+  }
+
   alias Ket.Backups.Lifecycle
   alias Ket.Error
+  alias Ket.Integrations.Imports
+  alias Ket.Integrations.Kinds
   alias Ket.Query.Prop
   alias Ket.Repo
 
@@ -322,6 +337,19 @@ defmodule Ket.AlertRules.Metrics do
       aggregations: ["max"],
       default: "max",
       description: "Hours since each enabled ad spend source last wrote spend"
+    },
+    %{
+      key: "import.lag",
+      title: "Analytics import lag",
+      unit: "s",
+      source: "imports",
+      scope: "any",
+      filters: ["kind", "name"],
+      group_by: ["kind", "name"],
+      aggregations: ["max"],
+      default: "max",
+      description:
+        "Seconds since the last complete poll of each enabled Umami, Matomo or Plausible import"
     }
   ]
 
@@ -332,8 +360,13 @@ defmodule Ket.AlertRules.Metrics do
     {"export.failed", "export.succeeded", "Export failed"},
     {"connector.failing", "connector.recovered", "Connector failing"},
     {"git_remote.failing", "git_remote.recovered", "Git remote failing"},
+    {"git_source.failing", "git_source.recovered", "Forge git source failing"},
+    {"git_source.write_failed", nil, "Forge write failed"},
+    {"git_source.migration_failed", nil, "Git repository move failed"},
     {"integration.failing", "integration.recovered", "Integration failing (event)"},
     {"dsr.failed", "dsr.completed", "Data request failed"},
+    {"dsr.overdue", "dsr.completed", "Data request overdue"},
+    {"dsr.form_flood", nil, "Data request form flooded"},
     {"flag.rollout_halted", nil, "Rollout halted"},
     {"flag.scheduled_change_failed", nil, "Scheduled flag change failed"},
     {"experiment.guardrail_breached", nil, "Experiment guardrail breached"},
@@ -396,7 +429,12 @@ defmodule Ket.AlertRules.Metrics do
               )
           }
 
-    analytics ++ node ++ app ++ Krm.catalog() ++ Railway.catalog() ++ events
+    analytics ++
+      node ++
+      app ++
+      Krm.catalog() ++
+      Railway.catalog() ++
+      Cloudflare.catalog() ++ CloudflareDelivery.catalog() ++ Imported.catalog() ++ events
   end
 
   @doc "The catalog entry of `key`."
@@ -432,6 +470,7 @@ defmodule Ket.AlertRules.Metrics do
          :ok <- comparison(m, absence_default(rule, agg)),
          :ok <- keys(plain_filters(m, rule.filters || %{}), m.filters, "filters"),
          :ok <- filter_values(m.key, rule.filters || %{}),
+         :ok <- Imported.validate(m, rule.filters || %{}),
          :ok <- event_filters(m, agg, rule.filters || %{}),
          :ok <- any_label(m, rule),
          :ok <- keys(if(m[:any_label], do: [], else: rule.group_by || []), m.group_by, "group_by"),
@@ -557,6 +596,14 @@ defmodule Ket.AlertRules.Metrics do
 
   # -- values ---------------------------------------------------------------------------------------------------------
 
+  # the sources with their own catalog module
+  @modules %{
+    "cloudflare" => Cloudflare,
+    "krm" => Krm,
+    "railway" => Railway,
+    "imported" => Imported
+  }
+
   @doc """
   The rule's value per group at `now` over its window. `envs` are the environments a rule of env scope covers
   (`[%{id, project_id}]`). Opts: `conn`, `database` (analytics), `nodes` (a `NodeMetrics` name).
@@ -568,21 +615,37 @@ defmodule Ket.AlertRules.Metrics do
     agg = rule.aggregation || m.default
 
     case m.source do
-      "analytics" -> analytics(rule, raw(rule.metric), agg, envs, now, opts)
-      "node" -> {:ok, node(rule, m, agg, now, opts)}
-      "krm" -> Krm.values(%{rule | aggregation: agg}, envs, now, opts)
-      "railway" -> Railway.values(%{rule | aggregation: agg}, envs, now, opts)
-      "appdb" -> appdb()
-      "connector" -> connector_query(rule, envs, now)
-      source -> {:ok, local(source, rule, now)}
+      "analytics" ->
+        analytics(rule, raw(rule.metric), agg, envs, now, opts)
+
+      "node" ->
+        {:ok, node(rule, m, agg, now, opts)}
+
+      s when is_map_key(@modules, s) ->
+        @modules[s].values(%{rule | aggregation: agg}, envs, now, opts)
+
+      "appdb" ->
+        appdb()
+
+      source ->
+        stored(source, rule, envs, now)
     end
   end
+
+  # the sources read from the app DB per environment
+  defp stored("connector", rule, envs, now), do: connector_query(rule, envs, now)
+
+  defp stored("cloudflare_delivery", rule, envs, now),
+    do: CloudflareDelivery.values(rule, envs, now)
+
+  defp stored(source, rule, _envs, now), do: {:ok, local(source, rule, now)}
 
   # the sources read from this node's app DB and Oban
   defp local("oban", rule, now), do: oban(rule, now)
   defp local("integrations", rule, _now), do: integrations(rule)
   defp local("backups", rule, now), do: backups(rule, now)
   defp local("ad_spend", rule, now), do: ad_spend(rule, now)
+  defp local("imports", rule, now), do: import_lag(rule, now)
   defp local(_source, _rule, _now), do: []
 
   defp raw(key), do: Enum.find(@analytics, &(&1.key == key))
@@ -602,7 +665,7 @@ defmodule Ket.AlertRules.Metrics do
   def zero?(key, _agg),
     do:
       Enum.any?(@analytics ++ @app, &(&1.key == key and &1[:zero])) or Krm.zero?(key) or
-        Railway.zero?(key)
+        Railway.zero?(key) or Cloudflare.zero?(key) or CloudflareDelivery.zero?(key)
 
   # -- connector_query
 
@@ -1032,7 +1095,30 @@ defmodule Ket.AlertRules.Metrics do
           matches?(labels, filters),
           do: {labels, a.age_h * 1.0}
 
-    case {rows, rule.group_by || []} do
+    group_max(rows, rule.group_by || [])
+  end
+
+  # import.lag (12 §9.6): seconds since each polling import's last complete poll, or since it was made without one
+  defp import_lag(rule, now) do
+    kinds = Imports.event_kinds() ++ Imports.aggregate_kinds()
+
+    rows =
+      for i <- Ket.Integrations.org_installs(rule.org_id, kinds),
+          {:ok, mod} <- [Kinds.fetch(i.kind)],
+          Imports.polls?(mod),
+          rule.project_id in [nil, i.project_id] or i.project_id == nil,
+          rule.env_id in [nil, i.env_id] or i.env_id == nil,
+          labels = %{"kind" => i.kind, "name" => i.name},
+          matches?(labels, rule.filters || %{}) do
+        ms = Imports.lag_ms(mod, i, DateTime.to_unix(now, :millisecond))
+        {labels, if(ms, do: ms / 1000, else: DateTime.diff(now, i.inserted_at) * 1.0)}
+      end
+
+    group_max(rows, rule.group_by || [])
+  end
+
+  defp group_max(rows, group) do
+    case {rows, group} do
       {[], _} ->
         []
 

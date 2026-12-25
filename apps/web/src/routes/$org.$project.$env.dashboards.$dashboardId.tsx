@@ -9,7 +9,7 @@ import {
   Activity,
   BarChart3,
   ChevronDown,
-  Ellipsis,
+  FileJson,
   Flame,
   House,
   ListFilter,
@@ -27,13 +27,16 @@ import {
   Zap,
 } from "lucide-react";
 import { type CSSProperties, useCallback, useRef, useState } from "react";
+import { AnnotationScope } from "@/components/annotations/context";
+import { AnnotationsToggle } from "@/components/annotations/toggle";
 import { ActionTileDialog } from "@/components/dashboards/action-tile";
 import { ChartTileDialog } from "@/components/dashboards/chart-tile-dialog";
 import { InsightPickerDialog, TextTileDialog } from "@/components/dashboards/dialogs";
-import { ExportItems } from "@/components/dashboards/export-items";
+import { exportItems } from "@/components/dashboards/export-items";
 import { ExternalTileDialog } from "@/components/dashboards/external-tile";
+import { GrafanaExportDialog } from "@/components/dashboards/grafana-export";
 import { LiveControl, LiveProvider } from "@/components/dashboards/live";
-import { ObsTileDialog } from "@/components/dashboards/obs-tile";
+import { editableTile, ObsTileDialog } from "@/components/dashboards/obs-tile";
 import { ParamsBar, paramStrings } from "@/components/dashboards/params-bar";
 import { DashboardTile, GAP_PX, ROW_PX, type TileContext } from "@/components/dashboards/tile";
 import { RunProvider } from "@/components/dashboards/view-run";
@@ -82,9 +85,13 @@ import { toast } from "@/lib/toast";
 export const Route = createFileRoute("/$org/$project/$env/dashboards/$dashboardId")({
   validateSearch: (
     s: Record<string, unknown>,
-  ): { range?: Range; interval?: Interval } & Record<`seg.${string}`, string> => ({
+  ): { range?: Range; interval?: Interval; annotations?: string } & Record<
+    `seg.${string}`,
+    string
+  > => ({
     ...(isRange(s.range) ? { range: s.range } : {}),
     ...(INTERVALS.includes(s.interval as Interval) ? { interval: s.interval as Interval } : {}),
+    ...(typeof s.annotations === "string" ? { annotations: s.annotations } : {}),
     // time heatmap tiles' segment toggles (15 §3.9)
     ...Object.fromEntries(
       Object.entries(s).filter(([k, v]) => k.startsWith("seg.") && typeof v === "string"),
@@ -108,7 +115,11 @@ function DashboardPage() {
   const q = useOpQuery<Dashboard>("dashboards.get", { project_id: project.id, id: dashboardId });
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <PageSkeleton />;
-  return <DashboardView dashboard={q.data} />;
+  return (
+    <AnnotationScope dashboardId={dashboardId}>
+      <DashboardView dashboard={q.data} />
+    </AnnotationScope>
+  );
 }
 
 function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
@@ -136,6 +147,7 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
     | "obs"
     | "rename"
     | "delete"
+    | "grafana"
     | { text: Tile }
     | { action: Tile }
     | { external: Tile }
@@ -358,6 +370,7 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
                 {t("dash.save_defaults")}
               </Button>
             )}
+            <AnnotationsToggle />
             <LiveControl
               dashboard={d}
               canWrite={canWrite}
@@ -384,74 +397,73 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
               </Button>
             )}
             {canWrite && <AddTileMenu onPick={setDialog} />}
-            <Menu>
-              <MenuTrigger
-                render={<Button variant="ghost" size="icon" aria-label={t("dash.more_actions")} />}
-              >
-                <Ellipsis aria-hidden />
-              </MenuTrigger>
-              <MenuPopup align="end">
-                <ExportItems envId={env.id} id={d.id} variables={{ range, interval, filters }} />
-                {canWrite && (
-                  <>
-                    <MenuSeparator />
-                    <MenuItem onClick={() => setDialog("rename")}>
-                      <Pencil aria-hidden />
-                      {t("dash.rename")}
-                    </MenuItem>
-                    {can(project, "insights:admin") && !d.private && (
-                      <MenuItem
-                        onClick={() =>
-                          share.mutate({
-                            project_id: project.id,
-                            id: d.id,
-                            sidebar: d.sidebar?.pinned ? null : { pinned: true },
-                          })
-                        }
-                      >
-                        {d.sidebar?.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
-                        {t(d.sidebar?.pinned ? "views.unpin_everyone" : "views.pin_everyone")}
-                      </MenuItem>
-                    )}
-                    {/* a pinned dashboard is everyone's: unpin it first; hiding another member's needs insights:admin */}
-                    {(d.private ||
-                      (!d.sidebar?.pinned &&
-                        (d.created_by === me.member.id || can(project, "insights:admin")))) && (
-                      <MenuItem
-                        onClick={() =>
-                          share.mutate({ project_id: project.id, id: d.id, private: !d.private })
-                        }
-                      >
-                        {d.private ? <LockOpen aria-hidden /> : <Lock aria-hidden />}
-                        {t(d.private ? "views.make_shared" : "views.make_private")}
-                      </MenuItem>
-                    )}
-                    {can(project, "insights:admin") && (
-                      <MenuItem
-                        onClick={() =>
-                          asOverview.mutate({
-                            project_id: project.id,
-                            view_key: "overview",
-                            scope: "project",
-                            from_dashboard_id: d.id,
-                          })
-                        }
-                      >
-                        <House aria-hidden />
-                        {t("views.use_as_overview")}
-                      </MenuItem>
-                    )}
-                    <MenuSeparator />
-                    <MenuItem variant="destructive" onClick={() => setDialog("delete")}>
-                      <Trash2 aria-hidden />
-                      {t("dash.delete")}
-                    </MenuItem>
-                  </>
-                )}
-              </MenuPopup>
-            </Menu>
           </>
         }
+        overflow={[
+          canWrite && {
+            id: "rename",
+            label: t("dash.rename"),
+            icon: <Pencil aria-hidden />,
+            onSelect: () => setDialog("rename"),
+          },
+          canWrite &&
+            can(project, "insights:admin") &&
+            !d.private && {
+              id: "pin",
+              label: t(d.sidebar?.pinned ? "views.unpin_everyone" : "views.pin_everyone"),
+              icon: d.sidebar?.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />,
+              onSelect: () =>
+                share.mutate({
+                  project_id: project.id,
+                  id: d.id,
+                  sidebar: d.sidebar?.pinned ? null : { pinned: true },
+                }),
+            },
+          // a pinned dashboard is everyone's: unpin it first; hiding another member's needs insights:admin
+          canWrite &&
+            (d.private ||
+              (!d.sidebar?.pinned &&
+                (d.created_by === me.member.id || can(project, "insights:admin")))) && {
+              id: "private",
+              label: t(d.private ? "views.make_shared" : "views.make_private"),
+              icon: d.private ? <LockOpen aria-hidden /> : <Lock aria-hidden />,
+              onSelect: () =>
+                share.mutate({ project_id: project.id, id: d.id, private: !d.private }),
+            },
+          canWrite &&
+            can(project, "insights:admin") && {
+              id: "overview",
+              label: t("views.use_as_overview"),
+              icon: <House aria-hidden />,
+              onSelect: () =>
+                asOverview.mutate({
+                  project_id: project.id,
+                  view_key: "overview",
+                  scope: "project",
+                  from_dashboard_id: d.id,
+                }),
+            },
+          "separator",
+          ...exportItems(api, {
+            envId: env.id,
+            id: d.id,
+            variables: { range, interval, filters },
+          }),
+          {
+            id: "export-grafana",
+            label: t("gjson.export"),
+            icon: <FileJson aria-hidden />,
+            onSelect: () => setDialog("grafana"),
+          },
+          canWrite && {
+            id: "delete",
+            label: t("dash.delete"),
+            icon: <Trash2 aria-hidden />,
+            destructive: true,
+            confirm: "dialog",
+            onSelect: () => setDialog("delete"),
+          },
+        ]}
       />
 
       <ParamsBar
@@ -492,7 +504,8 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
           >
             <section
               aria-label={t("dash.tiles")}
-              className="grid grid-cols-12 lg:auto-rows-(--row)"
+              // a heading sits at the bottom of its row: the first one needs no space over it
+              className="grid grid-cols-12 lg:auto-rows-(--row) lg:has-[>[data-heading]:first-child]:-mt-12"
               style={{ "--row": `${ROW_PX}px`, gap: `${GAP_PX}px` } as CSSProperties}
             >
               {d.tiles.map((tile, i) => {
@@ -527,7 +540,7 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
                       onEditText: () => setDialog({ text: tile }),
                       onEditAction: () => setDialog({ action: tile }),
                       onEditExternal: () => setDialog({ external: tile }),
-                      onEditObs: () => setDialog({ obs: tile }),
+                      onEditObs: () => setDialog({ obs: editableTile(tile) }),
                       onEditChart:
                         canWrite && tile.type === "insight" && ins?.query.kind === "sql"
                           ? () => setDialog({ chart: tile })
@@ -617,11 +630,11 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
         envId={env.id}
         initial={editing && "obs" in editing ? editing.obs : undefined}
         onClose={() => setDialog(null)}
-        onSave={async ({ type, title, config, mode }) => {
+        onSave={async ({ type, title, config, viz }) => {
           const tile = {
             type,
             config: config as Record<string, unknown>,
-            ...(mode ? { viz: { mode } } : {}),
+            viz,
             ...(title ? { title } : {}),
           };
           await (editing && "obs" in editing
@@ -677,6 +690,11 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
         action={t("dash.delete")}
         onClose={() => setDialog(null)}
         onConfirm={() => del.mutate({ project_id: project.id, id: d.id })}
+      />
+      <GrafanaExportDialog
+        dashboard={dialog === "grafana" ? d : null}
+        envId={env.id}
+        onClose={() => setDialog(null)}
       />
       <ShareDialog
         open={sharing}

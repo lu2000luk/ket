@@ -1,0 +1,195 @@
+{
+ "TargetProcess": "dotnet",
+ "StartTime": "2026-12-22T03:59:29.3404024+01:00",
+ "Events": [
+  {
+   "provider": "System.Runtime",
+   "name": "CPU Usage (%)",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 0
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "Working Set (MB)",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 36.470784
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "GC Heap Size (MB)",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 8.596464
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "Gen 0 GC Count (Count / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 158
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "Gen 1 GC Count (Count / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 5
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "Gen 2 GC Count (Count / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 2
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "Gen 0 GC Budget (MB)",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 8
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "ThreadPool Thread Count",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 7
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "Monitor Lock Contention Count (Count / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 11
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "ThreadPool Queue Length",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 0
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "ThreadPool Completed Work Item Count (Count / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 1320
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "Allocation Rate (B / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 1323270992
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "Number of Active Timers",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 0
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "GC Fragmentation (%)",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 0.2048593203827861
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "GC Committed Bytes (MB)",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 9.396224
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "Exception Count (Count / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 2
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "% Time in GC since last GC (%)",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 10
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "Time paused by GC (ms / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 26.943999999999996
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "Gen 0 Size (B)",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 584
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "Gen 1 Size (B)",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 243072
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "Gen 2 Size (B)",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 298408
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "LOH Size (B)",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 0
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "POH (Pinned Object Heap) Size (B)",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 16368
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "Number of Assemblies Loaded",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 7
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "IL Bytes Jitted (B)",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 13139
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "Number of Methods Jitted",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 137
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "Time spent in JIT (ms / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 17.998200000000004
+  }
+ ]
+}

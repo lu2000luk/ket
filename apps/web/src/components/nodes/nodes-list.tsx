@@ -296,6 +296,7 @@ export function NodesList() {
   return (
     <Page>
       <PageHeader
+        loading={pages.isPending}
         title={t("nodes.title")}
         description={
           rows && rows.length > 0

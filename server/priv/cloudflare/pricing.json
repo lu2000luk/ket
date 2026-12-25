@@ -1,0 +1,13 @@
+{
+  "source": [
+    "https://developers.cloudflare.com/workers/platform/pricing/",
+    "https://developers.cloudflare.com/observability/pricing/"
+  ],
+  "read_on": "2026-12-23",
+  "plan": "Workers Paid",
+  "currency": "USD",
+  "monthly": 5,
+  "requests": { "included": 10000000, "per": 1000000, "price": 0.3 },
+  "cpu_ms": { "included": 30000000, "per": 1000000, "price": 0.02 },
+  "observability_bytes": { "included": 50000000000, "per": 1000000000, "price": 0.25 }
+}

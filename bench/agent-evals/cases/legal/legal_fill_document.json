@@ -1,0 +1,86 @@
+{
+  "id": "legal_fill_document",
+  "category": "legal",
+  "op": "legal_assist.run",
+  "input": {
+    "task": "fill",
+    "document_id": "$document",
+    "prompt": "They asked for two years.",
+    "save": true
+  },
+  "template": {
+    "default_locale": "en",
+    "locales": {
+      "en": {
+        "title": "Mutual NDA",
+        "body": "# Mutual NDA\n\n## 1. Term\n\nThis agreement binds {{ owner.legal_name }} and {{ party.legal_name }} for {{ vars.months }} months, signed in {{ vars.city }}.\n\n## 2. Liability\n\nEach party's liability is limited to EUR 100,000.\n\n{% signature \"owner\" %}\n\n{% signature \"party\" %}\n"
+      }
+    },
+    "vars_schema": {
+      "type": "object",
+      "properties": {
+        "months": {
+          "type": "integer",
+          "title": "Term in months"
+        },
+        "city": {
+          "type": "string",
+          "title": "Place of signing"
+        }
+      }
+    },
+    "filled_by": {
+      "months": "owner"
+    }
+  },
+  "party": {
+    "legal_name": "Example GmbH",
+    "address": "Berlin",
+    "country": "DE",
+    "signatory": {
+      "name": "Max Muster",
+      "title": "CEO",
+      "email": "max@example.com"
+    }
+  },
+  "document": {
+    "vars": {},
+    "render": false
+  },
+  "expect": {
+    "output": {
+      "status": "ok",
+      "vars": {
+        "months": 24
+      },
+      "ask": [
+        {
+          "name": "vars.city",
+          "question": "Where will it be signed?"
+        }
+      ],
+      "saved": {
+        "op": "legal_documents.update"
+      }
+    },
+    "model_calls": 1,
+    "prompt_contains": ["Example GmbH", "[names hidden]"],
+    "prompt_excludes": ["Max Muster"],
+    "after": [
+      {
+        "op": "legal_documents.get",
+        "input": {
+          "id": "$document"
+        },
+        "output": {
+          "document": {
+            "status": "draft",
+            "vars": {
+              "months": 24
+            }
+          }
+        }
+      }
+    ]
+  }
+}

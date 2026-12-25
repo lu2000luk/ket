@@ -1,0 +1,237 @@
+{
+  "dashboard": {
+    "__inputs": [
+      {
+        "description": "",
+        "label": "Ket Loki",
+        "name": "DS_KET_LOKI",
+        "pluginId": "loki",
+        "pluginName": "Loki",
+        "type": "datasource"
+      }
+    ],
+    "annotations": {
+      "list": []
+    },
+    "editable": true,
+    "graphTooltip": 1,
+    "ket": {
+      "live": false,
+      "live_step": 5,
+      "live_window_s": 900,
+      "variables": {
+        "range": "24h"
+      }
+    },
+    "links": [],
+    "panels": [
+      {
+        "datasource": {
+          "type": "loki",
+          "uid": "${DS_KET_LOKI}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "line",
+              "fillOpacity": 25,
+              "lineWidth": 1,
+              "stacking": {
+                "mode": "normal"
+              }
+            },
+            "unit": "short"
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 0
+        },
+        "id": 1,
+        "ket": {
+          "hash": "c1ab1634560d8cdb",
+          "tile": {
+            "config": {},
+            "h": 3,
+            "id": "t1",
+            "title": "Tile 1",
+            "type": "log_volume",
+            "w": 6
+          }
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "loki",
+              "uid": "${DS_KET_LOKI}"
+            },
+            "expr": "sum by (level) (count_over_time({level=~\".+\"} [$__auto]))",
+            "legendFormat": "{{level}}",
+            "queryType": "range",
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 1",
+        "type": "timeseries"
+      },
+      {
+        "datasource": {
+          "type": "loki",
+          "uid": "${DS_KET_LOKI}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "line",
+              "fillOpacity": 25,
+              "lineWidth": 1,
+              "stacking": {
+                "mode": "normal"
+              }
+            },
+            "unit": "short"
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 0
+        },
+        "id": 2,
+        "ket": {
+          "hash": "b6c0285ea28b0b62",
+          "tile": {
+            "config": {
+              "breakdown": "service",
+              "contains": "say \"hi\"",
+              "min_severity": 13,
+              "service": "${service}"
+            },
+            "h": 3,
+            "id": "t2",
+            "title": "Tile 2",
+            "type": "log_volume",
+            "w": 6
+          }
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "loki",
+              "uid": "${DS_KET_LOKI}"
+            },
+            "expr": "sum by (service_name) (count_over_time({service_name=~\"${service}\", level=~\"warn|error|fatal\"} |= \"say \\\"hi\\\"\" [$__auto]))",
+            "legendFormat": "{{service_name}}",
+            "queryType": "range",
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 2",
+        "type": "timeseries"
+      },
+      {
+        "datasource": {
+          "type": "loki",
+          "uid": "${DS_KET_LOKI}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "line",
+              "fillOpacity": 0,
+              "lineWidth": 1
+            }
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 8
+        },
+        "id": 3,
+        "ket": {
+          "hash": "1075bbbc4bfad388",
+          "tile": {
+            "config": {
+              "logql": "sum(rate({service_name=\"api\"} [5m]))"
+            },
+            "h": 3,
+            "id": "t3",
+            "title": "Tile 3",
+            "type": "log_volume",
+            "w": 6
+          }
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "loki",
+              "uid": "${DS_KET_LOKI}"
+            },
+            "expr": "sum(rate({service_name=\"api\"} [5m]))",
+            "queryType": "range",
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 3",
+        "type": "timeseries"
+      }
+    ],
+    "refresh": "",
+    "schemaVersion": 39,
+    "tags": [
+      "ket"
+    ],
+    "templating": {
+      "list": []
+    },
+    "time": {
+      "from": "now-24h",
+      "to": "now"
+    },
+    "timezone": "browser",
+    "title": "Board",
+    "uid": "dsh_01h455vb4pex5vsknk084sn02q"
+  },
+  "notes": []
+}

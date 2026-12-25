@@ -23,6 +23,7 @@ Last reviewed: 2026-11-24.
 | [subprocessors.md](subprocessors.md) | how to generate your subprocessor list, and what Ket can connect to | guide + template |
 | [cookie-consent-guide.md](cookie-consent-guide.md) | consent modes, `auto` regions, banner, GPC, TCF, Consent Mode | guide |
 | [ai-act-guidance.md](ai-act-guidance.md) | EU AI Act transparency duties for apps that use the AI proxy | guide |
+| [Data request forms](../../guides/data-request-form.md) | the public form for access, deletion and opt-out requests | guide |
 | [dsr-api.md](dsr-api.md) | the DSR and compliance Ops and webhook events | generated |
 
 Generated files are written by `mix ket.gen.compliance` (in `server/`) from the control catalog
@@ -33,9 +34,14 @@ the code.
 
 These come from the running install, so they describe your configuration rather than a template:
 
+- **Legal documents**: DPA, BAA, sub-processor list, record of processing and policies as numbered PDFs filled with
+  this install's facts, public policy pages and notices about sub-processor changes, see
+  [Legal documents](../../guides/legal-documents.md), signed with the
+  [built-in e-signature](../../guides/e-signature.md). Customers ask for them on a
+  [legal request page](../../guides/legal-request-page.md).
 - **Evidence pack**: `POST /api/v1/orgs/<org>/compliance/evidence` (Op `compliance.evidence_export`,
   `compliance:admin`) returns a 15-minute link to a zip with the files `control-mapping.md` cites.
 - **Subprocessor list**: `GET /api/v1/orgs/<org>/compliance/subprocessors` (Op `compliance.subprocessors`) as JSON
-  and markdown.
+  and markdown, across all projects. `subprocessors.list` is the corrected list of one project that documents print.
 - **Privacy-notice snippet**: `GET /api/v1/environments/<env>/compliance/privacy-notice` (Op
   `compliance.privacy_notice`): what the environment keeps, for how long, and who receives it.

@@ -1,0 +1,30 @@
+{
+  "config": {
+    "slug": "main",
+    "title": "Status",
+    "published": true
+  },
+  "incidents": [],
+  "publicGroupList": [
+    {
+      "id": 1,
+      "name": "Services",
+      "weight": 1,
+      "monitorList": [
+        {
+          "id": 7,
+          "name": "Checkout API",
+          "sendUrl": 0,
+          "type": "http"
+        },
+        {
+          "id": 8,
+          "name": "Website",
+          "sendUrl": 0,
+          "type": "http"
+        }
+      ]
+    }
+  ],
+  "maintenanceList": []
+}

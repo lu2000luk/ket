@@ -76,6 +76,12 @@ defmodule Ket.Trace.Links do
       permission: "analytics:read",
       route: "/traces/{id}",
       reverse: "the customer trace shows Ket's spans"
+    },
+    "cloudflare_ray" => %{
+      prefix: nil,
+      permission: "analytics:read",
+      route: "/requests?edge={id}",
+      reverse: "the edge row's request_id"
     }
   }
 

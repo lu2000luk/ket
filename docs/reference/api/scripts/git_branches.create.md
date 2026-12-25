@@ -20,7 +20,8 @@ POST /api/v1/projects/{project_id}/git/branches
 
 Creates branch `name` at revision `from` (default `HEAD`). Names follow `git check-ref-format`, at most 100
 bytes; `env/` is reserved for environments. The repository holds at most `max_branches` branches (default 100).
-Script directories of the commit are built first (deduped by tree); a failed build refuses the branch.
+Script directories of the commit are built first (deduped by tree); a failed build refuses the branch. When the
+primary repository is on a forge the branch is created there first (`forge`).
 
 ## Parameters
 

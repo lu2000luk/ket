@@ -189,6 +189,49 @@ Unload an Elixir hook version. Permission `instance:admin`, risk write (idempote
 | `id` | string | yes | `scv_` id of the Elixir hook version |
 | `project_id` | string | yes | Project id (`prj_...`) |
 
+### `forge_pull_requests_close`
+
+Close a forge pull request. Permission `scripts:write`, risk egress (open world) · REST: [`forge_pull_requests.close`](../api/scripts/forge_pull_requests.close.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `fpr_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `forge_pull_requests_get`
+
+Get a forge pull request. Permission `scripts:read`, risk read (read-only, idempotent) · REST: [`forge_pull_requests.get`](../api/scripts/forge_pull_requests.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | `fpr_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `forge_pull_requests_list`
+
+List the project's forge pull requests. Permission `scripts:read`, risk read (read-only, idempotent) · REST: [`forge_pull_requests.list`](../api/scripts/forge_pull_requests.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `deploy_request_id` | string |  | the one behind this deploy request (`dpr_` id) |
+| `limit` | integer |  | page size (default 50) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `state` | "open" \| "merged" \| "closed" |  | only those in this state |
+| `target_branch` | string |  | the forge's branch |
+
+### `forge_pull_requests_merge`
+
+Merge a forge pull request. Permission `scripts:write`, risk egress (open world) · REST: [`forge_pull_requests.merge`](../api/scripts/forge_pull_requests.merge.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `fpr_` id |
+| `method` | "merge" \| "squash" \| "rebase" |  | how; left out: as the repository is set up. GitLab takes merge and squash only |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
 ### `git_blame`
 
 Blame a file. Permission `scripts:read`, risk read (read-only, idempotent) · REST: [`git.blame`](../api/scripts/git.blame.md).
@@ -271,9 +314,10 @@ Commit files to a branch. Permission `scripts:write`, risk write · REST: [`git_
 | `files` | object[] | yes |  |
 | `from` | string |  | a commit id, `HEAD`, a branch, a tag or a full ref name (default `HEAD`) |
 | `message` | string | yes |  |
+| `on_conflict` | "fail" \| "rebase" \| "branch" |  | with `parent`, when the branch moved: fail (default), rebase (see `rebase`), or, with a forge as primary repository, branch: push the commit on `parent` as a new branch and open a pull request |
 | `parent` | string |  | expected head of the branch (40-hex); the commit fails with 409 when it moved |
 | `project_id` | string | yes | Project id (`prj_...`) |
-| `rebase` | boolean |  | with `parent`: when the branch moved but none of the changed paths differ between `parent` and the head, commit on the head instead of failing |
+| `rebase` | boolean |  | with `parent`: when the branch moved but none of the changed paths differ between `parent` and the head, commit on the head instead of failing (same as on_conflict rebase) |
 
 ### `git_commits_get`
 
@@ -412,6 +456,88 @@ Update git settings. Permission `scripts:admin`, risk write · REST: [`git_setti
 | `max_branches` | integer |  |  |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `protected` | string[] |  | branch globs (`*` only) that refuse non-fast-forward pushes and deletes |
+
+### `git_source_get`
+
+Get the project's git source. Permission `scripts:read`, risk read (read-only, idempotent) · REST: [`git_source.get`](../api/scripts/git_source.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `git_source_migrate_to_forge`
+
+Move the project's repository to a forge. Permission `scripts:deploy`, risk egress (open world) · REST: [`git_source.migrate_to_forge`](../api/scripts/git_source.migrate_to_forge.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `apply_protection` | boolean |  | set the plan's protection rules on the forge afterwards (default false; needs administration rights there) |
+| `branch_map` | object[] |  | forge branches to local ones, first match wins; empty: `env/<env>` to that environment, the default branch to Ket's default branch, every other branch to the same name |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `dry_run` | boolean |  | only answer the plan: refs, objects, rules and what is in the way |
+| `force_into_empty_branches` | boolean |  | also take a repository whose only commit is its first one (a README made with it): that commit moves to a branch of its own, before-ket |
+| `integration` | string |  | the forge install (`int_` id or name) visible from the project; default: the git source's |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `repository` | string |  | owner/name of an empty repository there; default: the git source's |
+
+### `git_source_migrate_to_ket`
+
+Move the project's repository back to Ket. Permission `scripts:deploy`, risk egress (open world) · REST: [`git_source.migrate_to_ket`](../api/scripts/git_source.migrate_to_ket.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `dry_run` | boolean |  | only answer the plan |
+| `keep_as_mirror` | boolean |  | link the forge's repository as a remote: what is pushed there later shows on read-only branches mirror/<branch> and never deploys (default false) |
+| `mirror_secret` | string |  | with keep_as_mirror: name of the project secret with a token that may read the repository (needs secrets:reveal; none: a public repository) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `git_source_migration_status`
+
+Show the last move between Ket and a forge. Permission `scripts:read`, risk read (read-only, idempotent) · REST: [`git_source.migration_status`](../api/scripts/git_source.migration_status.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `git_source_sync`
+
+Follow the forge now. Permission `scripts:deploy`, risk egress (open world) · REST: [`git_source.sync`](../api/scripts/git_source.sync.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `wait` | boolean |  | run the sync and answer its result (default true); false queues it |
+
+### `git_source_update`
+
+Set the project's git source. Permission `scripts:deploy`, risk egress (open world) · REST: [`git_source.update`](../api/scripts/git_source.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `alert_after` | integer |  | failed syncs in a row before `git_source.failing` is sent (default 3) |
+| `branch_map` | object[] |  | forge branches to local ones, first match wins; empty: `env/<env>` to that environment, the default branch to Ket's default branch, every other branch to the same name |
+| `branch_prefix` | string |  | start of the branches Ket opens pull requests from (default `ket/`) |
+| `checks` | boolean |  | report builds, test cases, approvals and deploys on commits and pull requests (default true) |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `delete_branches` | boolean |  | delete a branch Ket opened a pull request from once that is merged or closed (default true) |
+| `deploy_approval` | "forge_or_ket" \| "ket" \| "forge" |  | where a pull request into an environment's branch can be approved for the deploy: on either side (default), only in Ket, or only on the forge |
+| `fetch_timeout_s` | integer |  | how long that download may take (default 600) |
+| `integration` | string |  | the forge install (`int_` id or name; kinds github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) visible from the project; required on first set |
+| `match_email` | "verified" \| "any" \| "off" |  | take a forge account without a link (members.forge_identities_update) for the member with its email: only where the forge verifies emails (GitHub, GitLab; default), on any forge, or never |
+| `max_fetch_mib` | integer |  | largest history one sync may download (default 200) |
+| `mode` | "forge" \| "ket" |  | forge (default on first set): the forge's repository is the primary one; ket: back to Ket's own, which keeps what it has |
+| `path_prefix` | string |  | folder of the repository that holds scripts/ (default: its root) |
+| `poll_seconds` | integer |  | how often to look at the forge besides its webhooks, checked once a minute (default 60; 0: webhooks only) |
+| `pr_poll_seconds` | integer |  | how often to read the open pull requests besides webhooks (default 300; 0: webhooks only) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `protected` | "pull_request" \| "refuse" |  | a write to a protected branch becomes a branch and a pull request (default) or fails with forge_protected |
+| `repository` | string |  | owner/name (GitLab group/subgroup/project, Data Center PROJECT/slug), see forges.repos; required on first set |
+| `test_timeout_s` | integer |  | how long the ket.tests.json cases of one commit may take (default 120) |
+| `write_log_days` | integer |  | days to keep the record of finished writes (default 90) |
+| `write_timeout_s` | integer |  | how long a call of a write may take (default 60) |
+| `write_via` | "auto" \| "push" \| "api" |  | how Ket's writes reach the forge: git push, its commit API (commits it signs), or auto: push unless the branch requires signed commits |
 
 ### `git_trees_get`
 
@@ -742,7 +868,7 @@ Upload and build a script version. Permission `scripts:write`, risk write (core)
 | `api_version` | string |  | script API version (default: the newest) |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `entry` | string |  | entry file in `files` (default index.ts) |
-| `files` | object |  | path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files); for an elixir script .ex files with the entry module Hooks |
+| `files` | object |  | path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files); for an elixir script .ex files with the entry module Hooks; for an external script only ket.external.json: {hooks: [{id, durable?, cron?, timezone?, node?}], external: {integration, path \| url, target?, mode: async \| reply, timeout_ms?, pii?: masked \| full}} |
 | `lock` | object |  | a deps lock to reuse (as `ket dev` writes it, or a version's `deps`); default: the previous version's |
 | `message` | string |  |  |
 | `package_json` | object |  | optional package.json; `dependencies` give the npm ranges (else latest) |
@@ -821,7 +947,7 @@ Create a script. Permission `scripts:write`, risk write (core) · REST: [`script
 | `name` | string | yes |  |
 | `origin` | "dashboard" \| "cli" \| "agent" \| "template" \| "git" |  | default from the caller: agent for agents, cli for API keys, else dashboard |
 | `project_id` | string | yes | Project id (`prj_...`) |
-| `runtime` | "js" \| "elixir" |  | default js |
+| `runtime` | "js" \| "elixir" \| "external" |  | default js; external: the hooks go to a workflow tool (n8n, Node-RED, Activepieces, Windmill, any HTTPS endpoint) named in ket.external.json |
 | `slug` | string | yes | unique in the project: lowercase, digits, - and _ |
 
 ### `scripts_delete`
@@ -893,7 +1019,7 @@ List scripts. Permission `scripts:read`, risk read (read-only, idempotent, core)
 | `origin` | "dashboard" \| "cli" \| "agent" \| "template" \| "git" |  | only scripts created this way |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `q` | string |  | search: case-insensitive substring of the slug, name or description |
-| `runtime` | "js" \| "elixir" |  | only this runtime |
+| `runtime` | "js" \| "elixir" \| "external" |  | only this runtime |
 
 ### `scripts_pause`
 
@@ -1012,7 +1138,8 @@ Test or replay a script. Permission `scripts:write`, risk read (read-only, idemp
 | `mocks` | object |  | mock mode answers: kv {key: value}, connectors {name: rows}, fetch [{url prefix, method?, status?, headers?, body?}], ops {op: data} |
 | `script` | string |  | the deployed handler of this script slug |
 | `source` | string |  | needs the build pipeline (#52) |
-| `version_id` | string |  | an `scv_` deployed in this env |
+| `test_url` | boolean |  | external scripts on n8n: call /webhook-test/<path> (Listen for test event) |
+| `version_id` | string |  | an `scv_` deployed in this env (an external script's: any ready version of the project) |
 | `version_key` | string |  | scv_<id>:<sha12>:<env8> |
 
 ### `scripts_test_cases`

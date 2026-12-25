@@ -3,7 +3,7 @@
 
 Every Ket instance serves a Model Context Protocol server at `https://<your-ket-host>/mcp` (Streamable HTTP,
 `POST` only). Its tools are Ket's operations, the same ones the app API (`/api/v1`) and the dashboard use, so a
-model can do what your token allows and nothing else. Design: `docs/plan/07-ai-agent-and-mcp.md` §4.
+model can do what your token allows and nothing else.
 
 ## Signing in
 

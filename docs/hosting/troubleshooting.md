@@ -142,6 +142,22 @@ that container (`docker compose exec ket /opt/ket/bin/ket-entry analytics status
 
 Exit codes: 0 ok, 1 failed, 2 usage error.
 
+## Ket does not answer
+
+The dashboard, `ket` and the SDKs say this, or "Ket cannot be reached at" the address they tried, when a request got
+no answer at all: the server is stopped, the address is wrong, or something between you and it (DNS, a firewall, the reverse proxy) drops the
+connection. On the host, `docker ps` shows whether the container runs (`docker start ket` starts it, `docker logs ket`
+says why it stopped) and `curl -i http://127.0.0.1:<port>/_health/ready` whether it is ready. When it works there and
+not from your machine, look at the [reverse proxy](reverse-proxy.md) and the address in `KET_PUBLIC_URL`.
+
+An open dashboard keeps trying and loads what failed as soon as Ket answers; no reload is needed.
+
+## Queries stop at a time or memory limit
+
+`query_timeout` and `query_limit` name the setting that stopped the statement: `KET_QUERY_TIMEOUT_S` (30 seconds) and
+`KET_QUERY_MEMORY_MAX_BYTES` (2 GB). First narrow the time range or select fewer columns; raise the limit when the
+analytics database has room for it ([Configuration](configuration.md)).
+
 ## Upgrades
 
 **A node is disconnected right after joining**, with a log line naming two versions. Nodes more than one minor
@@ -161,14 +177,20 @@ More in [Upgrading Ket](upgrades.md).
 |---|---|
 | Docker socket not reachable (Linux) | add your user to the `docker` group, or use rootless Docker; `ket-setup` explains both |
 | the image is not readable | a private image needs a GitHub token with `read:packages`; `ket-setup` runs `docker login ghcr.io` for you |
-| "install name already has objects" | an interactive install will not reuse a name: pick another `--name`, or reconcile with `--bill` |
+| the install stopped half-way (Ctrl-C, reboot, full disk) | run `./ket-setup` again and choose "Continue it"; see [Run it again](setup-cli.md#run-it-again) |
+| "an install named … exists and keeps no bill" | an older `ket-setup` made it: run `./ket-setup --bill bill.toml`, or pick another `--name` |
+| "… is a restore that did not finish" | run the restore again, it replaces the unfinished one, or `./ket-setup uninstall --name <name> --volumes` |
+| a port is in use | the message names the container or the command that finds the program; stop it, or choose another port |
+| "Windows reserves port …" | `netsh interface ipv4 show excludedportrange protocol=tcp` lists the reserved ports: choose one outside |
+| Docker has too little memory or disk | Docker Desktop: raise `memory=` in `%UserProfile%\.wslconfig` or the disk limit in Settings > Resources; `--min-memory 0` and `--min-disk 0` go on anyway |
+| the registry cannot be reached | check DNS, proxy and clock. Offline: `docker save` the image on another machine and `docker load -i ket.tar` here |
 | names taken by objects without the install label | another container, volume or network has the name; rename or remove it |
 | Doris: `vm.max_map_count` too low | it must be 2000000 or more; `ket-setup` prints the host command |
 | macOS: the binary will not open | `xattr -d com.apple.quarantine ./ket-setup` |
 
 Exit codes: 0 ok, 1 failed, 2 usage, 130 cancelled. A failed `restore` exits with the restore's code (2 input,
-3 verification mismatch, 4 key failure, 5 the backup's schema is newer than the image: pass `--version`) and prints
-the commands that remove the partial install. See [Installing with `ket-setup`](setup-cli.md).
+3 verification mismatch, 4 key failure, 5 the backup's schema is newer than the image: pass `--version`); running it
+again replaces the partial install. See [Installing with `ket-setup`](setup-cli.md).
 
 ## Backups and restore
 

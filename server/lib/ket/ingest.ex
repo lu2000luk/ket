@@ -55,17 +55,20 @@ defmodule Ket.Ingest do
       Ket.Groups,
       Ket.Events,
       Ket.Repo,
-      Ket.Trace
+      Ket.Trace,
+      Ket.Types.JSON
     ],
     exports: [
       EventRules,
       WAL,
+      WAL.Group,
       WAL.Log,
       FanOut,
       RateLimit,
       Dedup,
       Tables,
       JSON,
+      Portable,
       Compat,
       Inflight,
       Region,
@@ -271,12 +274,16 @@ defmodule Ket.Ingest do
            Ket.Trace.aggregate_time("ingest.enrich", length(grouped), fn ->
              enrich(grouped, cfg, auth, req, {received_at, offset})
            end),
+         {rows, refused} = keep(rows, auth[:keep]),
          rows = source(rows, req[:source]),
          :ok <- traced_append(auth.env_id, rows) do
       Dedup.put(auth.env_id, p.batch_id)
       {counts, per_event, gone} = enrich_warnings(enriched, per_event)
       sum = fn _, a, b -> a + b end
-      warnings = Enum.reduce([dropped, group_ws, counts], warnings, &Map.merge(&2, &1, sum))
+
+      warnings =
+        Enum.reduce([dropped, group_ws, counts, refused], warnings, &Map.merge(&2, &1, sum))
+
       # dropped events (too old, bots, blocked names) still name their event in `ingest_warnings`
       Warnings.batch(auth.env_id, rows ++ old ++ gone, rejected, warnings, per_event)
       respond(ctx(auth, p, req, received_at), rows, rejected, warnings, cfg.config_version)
@@ -370,9 +377,22 @@ defmodule Ket.Ingest do
       user_agent: req[:user_agent],
       region: req[:region],
       geo: req[:geo],
+      source: req[:source],
       received_at: received_at,
       ts_offset_ms: offset
     })
+  end
+
+  # a peer's push filter (`Ket.Peering.Push`) sees the enriched rows
+  defp keep(rows, nil), do: {rows, %{}}
+
+  defp keep(rows, fun) do
+    kept = Enum.filter(rows, fun)
+
+    case length(rows) - length(kept) do
+      0 -> {kept, %{}}
+      n -> {kept, %{push_filter: n}}
+    end
   end
 
   # `events.source` of an import (12 §9.3); SDK traffic keeps the column default `sdk`
@@ -614,7 +634,8 @@ defmodule Ket.Ingest do
   @doc """
   Checks the `Authorization`/`?k=` key of a request before its body is read: `{:ok, nil}` when there is none (the
   key is then in the body), `{:ok, auth}` to pass as the request's `auth`, or the 401/403 error. `ip` (the client
-  address) is checked against an `sk` key's R-19 allowlist.
+  address) is checked against an `sk` key's R-19 allowlist. A caller may build the `auth` itself; `rate` and `keep`
+  (a function of a WAL row `{event, columns}` that says whether it is stored) are then its own limits.
   """
   @spec early_auth(String.t() | nil, atom() | {:segment, String.t()}, String.t() | nil) ::
           {:ok, map() | nil} | {:error, Error.t()}

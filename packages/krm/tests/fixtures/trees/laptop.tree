@@ -1,0 +1,64 @@
+@@ sys/class/drm/card1/device/vendor
+0x1002
+@@ sys/class/drm/card1/device/device
+0x744c
+@@ sys/class/drm/card1/device/product_name
+Radeon RX 7900 XTX
+@@ sys/class/drm/card1/device/gpu_busy_percent
+37
+@@ sys/class/drm/card1/device/mem_info_vram_used
+6442450944
+@@ sys/class/drm/card1/device/mem_info_vram_total
+25769803776
+@@ sys/class/drm/card1/device/hwmon/hwmon4/name
+amdgpu
+@@ sys/class/drm/card1/device/hwmon/hwmon4/temp1_input
+56000
+@@ sys/class/drm/card1/device/hwmon/hwmon4/power1_average
+120000000
+@@ sys/class/drm/card1/device/hwmon/hwmon4/power1_cap
+355000000
+@@ sys/class/drm/card1/device/hwmon/hwmon4/pwm1
+51
+@@ sys/class/drm/card1/device/hwmon/hwmon4/pwm1_max
+255
+@@ sys/class/drm/card1/device/hwmon/hwmon4/freq1_input
+2371000000
+@@ sys/class/drm/card1/device/hwmon/hwmon4/freq2_input
+1249000000
+@@ sys/class/drm/card1-DP-1/status
+connected
+@@ sys/class/drm/card0/device/vendor
+0x8086
+@@ sys/class/drm/renderD128/device/vendor
+0x1002
+@@ sys/class/drm/card2/device/vendor
+0x1002
+@@ sys/class/drm/card2/device/device
+0x15bf
+@@ sys/class/drm/card2/device/gpu_busy_percent
+0
+@@ sys/class/power_supply/AC/type
+Mains
+@@ sys/class/power_supply/hid-mouse/type
+Battery
+@@ sys/class/power_supply/hid-mouse/scope
+Device
+@@ sys/class/power_supply/hid-mouse/capacity
+9
+@@ sys/class/power_supply/BAT0/type
+Battery
+@@ sys/class/power_supply/BAT0/status
+Discharging
+@@ sys/class/power_supply/BAT0/capacity
+64
+@@ sys/class/power_supply/BAT0/energy_now
+32000000
+@@ sys/class/power_supply/BAT0/energy_full
+50000000
+@@ sys/class/power_supply/BAT0/energy_full_design
+57000000
+@@ sys/class/power_supply/BAT0/power_now
+8000000
+@@ sys/class/power_supply/BAT0/cycle_count
+311

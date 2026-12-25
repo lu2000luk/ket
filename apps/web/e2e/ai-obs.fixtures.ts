@@ -1281,7 +1281,7 @@ export const AI_OBS_SHOTS: AiShot[] = [
   { name: "request", route: `${R}/requests/${REQUESTS[0].id}`, ops: aiObsOps },
   { name: "request-error", route: `${R}/requests/${REQUESTS[5].id}`, ops: aiObsOps },
   { name: "spend", route: `${R}/spend/explore`, ops: aiObsOps },
-  { name: "spend-total", route: `${R}/spend?group=none&range=30d`, ops: aiObsOps },
+  { name: "spend-total", route: `${R}/spend/explore?group=none&range=30d`, ops: aiObsOps },
   { name: "conversations", route: `${R}/conversations`, ops: aiObsOps },
   { name: "conversation", route: `${R}/conversations/cnv_1`, ops: aiObsOps },
   {
@@ -1301,7 +1301,7 @@ export const AI_OBS_SHOTS: AiShot[] = [
     route: `${R}/conversations/cnv_3`,
     ops: { ...aiObsOps, "ai_conversations.get": () => derivedConversation(3) },
   },
-  { name: "spend-cache", route: `${R}/spend?group=provider`, ops: aiObsOps },
+  { name: "spend-cache", route: `${R}/spend/explore?group=provider`, ops: aiObsOps },
   { name: "satisfaction", route: `${R}/satisfaction`, ops: aiObsOps },
   { name: "satisfaction-estimator", route: `${R}/satisfaction?view=estimator`, ops: aiObsOps },
   { name: "satisfaction-settings", route: `${R}/satisfaction?view=settings`, ops: aiObsOps },

@@ -51,8 +51,16 @@ defmodule KetWeb.OpsRouterTest do
         conn = Plug.Test.conn(method, path) |> dispatch()
 
         # the share-link read (08 §2.14) takes no credentials: an unknown token is not found
+        # neither do pairing requests of other instances (21 §8.3)
         {status, code} =
-          if op.name == "report_runs.view", do: {404, "not_found"}, else: {401, "unauthenticated"}
+          case op.name do
+            "report_runs.view" -> {404, "not_found"}
+            "peering.request_status" -> {404, "not_found"}
+            "peering.request_create" -> {400, "invalid_input"}
+            # the public hash check of signed documents (22 §14.5)
+            "legal.verify_hash" -> {400, "invalid_input"}
+            _ -> {401, "unauthenticated"}
+          end
 
         assert conn.status == status, "#{op.name}: #{conn.status} #{conn.resp_body}"
         assert %{"code" => ^code} = Jason.decode!(conn.resp_body)

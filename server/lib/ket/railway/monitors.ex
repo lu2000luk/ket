@@ -450,13 +450,13 @@ defmodule Ket.Railway.Monitors do
     :ok
   end
 
-  @doc "Deletes Railway monitors retired more than `keep_days` ago; returns how many."
-  @spec delete_retired(DateTime.t(), pos_integer()) :: non_neg_integer()
-  def delete_retired(now, keep_days) do
+  @doc "Deletes the monitors of `platform` retired more than `keep_days` ago; returns how many."
+  @spec delete_retired(DateTime.t(), pos_integer(), String.t()) :: non_neg_integer()
+  def delete_retired(now, keep_days, platform \\ "railway") do
     cutoff = DateTime.add(now, -keep_days * 86_400, :second)
 
     from(m in Monitor,
-      where: m.platform == "railway" and m.state == "retired" and m.state_changed_at < ^cutoff
+      where: m.platform == ^platform and m.state == "retired" and m.state_changed_at < ^cutoff
     )
     |> Repo.all()
     |> Enum.count(&match?({:ok, _}, Krm.delete_monitor(&1)))
@@ -500,7 +500,9 @@ defmodule Ket.Railway.Monitors do
   defp error_text(%Ecto.Changeset{errors: e}), do: e
   defp error_text(e), do: e
 
-  defp unique_name(env_id, base) do
+  @doc "`base` as a monitor name no monitor of the env has yet: with a numeric suffix when it is taken."
+  @spec unique_name(String.t(), String.t()) :: String.t()
+  def unique_name(env_id, base) do
     taken =
       from(m in Monitor, where: m.env_id == ^env_id and like(m.name, ^"#{base}%"), select: m.name)
       |> Repo.all()

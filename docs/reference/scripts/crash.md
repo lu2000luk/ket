@@ -5,7 +5,7 @@
 
 ### `StackFrame`
 
-Field names follow the Sentry event schema (06 §2.2) so Sentry-SDK payloads map 1:1.
+Field names follow the Sentry event schema so Sentry-SDK payloads map 1:1.
 
 ```ts
 interface StackFrame { readonly function: string | null; readonly filename: string | null; readonly module: string | null; readonly lineno: number | null; readonly colno: number | null; readonly inApp: boolean }
@@ -21,7 +21,7 @@ interface CrashException { readonly type: string; readonly value: string; readon
 
 ```ts
 interface CrashContext extends BaseContext {
-  /** Slug of the client the crash came from (key-bound client wins; a pk cannot claim "server", 06 §2.11). */
+  /** Slug of the client the crash came from (key-bound client wins; a pk cannot claim "server"). */
   readonly client: ClientSlug | null;
   readonly crash: {
     readonly id: string; readonly ts: EpochMs; readonly release: string | null; readonly platform: PlatformKey;
@@ -29,7 +29,7 @@ interface CrashContext extends BaseContext {
     readonly exceptions: ReadonlyArray<CrashException>;
     readonly tags: Readonly<Record<string, string>>; readonly fingerprint: ReadonlyArray<string>;
     readonly breadcrumbs: ReadonlyArray<{ readonly ts: EpochMs; readonly category: string; readonly message: string }>;
-    /** Human-readable rendering (format in 06 §2.9), PII-scrubbed, ≤ 256 KiB. */
+    /** Human-readable rendering (the `.txt` export's format), PII-scrubbed, ≤ 256 KiB. */
     readonly fullContent: string;
     readonly symbolicated: "none" | "ok" | "partial" | "missing" | "failed";
     readonly attachments: ReadonlyArray<{ readonly id: string; readonly name: string; readonly size: number; readonly contentType: string; read(): Promise<ArrayBuffer> }>;

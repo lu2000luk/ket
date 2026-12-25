@@ -2,7 +2,7 @@
 // URL as it is typed, and their clicks; referral programs (conversion event, window, rules) with their codes,
 // conversions, blocked attempts and top referrers.
 import { createFileRoute } from "@tanstack/react-router";
-import { Gift, Link2, Plus, Settings2 } from "lucide-react";
+import { Archive, Gift, Link2, Pause, Play, Plus, Settings2 } from "lucide-react";
 import { useState } from "react";
 import { Bars } from "@/components/charts/bars";
 import { ChartFrame } from "@/components/charts/chart-frame";
@@ -10,9 +10,10 @@ import { fmtRatio } from "@/components/charts/format";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, Mono, SearchTabs } from "@/components/detail";
+import { ErrorFix } from "@/components/error-fix";
 import { ToggleChip } from "@/components/filter-bar";
 import { KpiCard, KpiStrip } from "@/components/kpi";
-import { F, label, RowMenu, useScope } from "@/components/marketing/shared";
+import { F, label, useScope } from "@/components/marketing/shared";
 import { FactsList, HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { ConfirmDialog, useSave } from "@/components/settings/kit";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
@@ -21,7 +22,6 @@ import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
@@ -178,22 +178,6 @@ function Links({
       className: "whitespace-nowrap",
       cell: (l) => <Ago iso={l.inserted_at} />,
     },
-    {
-      id: "menu",
-      header: <span className="sr-only">{t("mk.actions")}</span>,
-      className: "w-10",
-      cell: (l) =>
-        write &&
-        !l.archived_at && (
-          <RowMenu label={t("mk.actions_of", { name: l.name ?? l.slug })}>
-            <MenuItem onClick={() => setOpen(l)}>{t("mk.open")}</MenuItem>
-            <MenuSeparator />
-            <MenuItem variant="destructive" onClick={() => setArchiving(l)}>
-              {t("mk.archive")}
-            </MenuItem>
-          </RowMenu>
-        ),
-    },
   ];
   return (
     <>
@@ -207,6 +191,21 @@ function Links({
           columns={columns}
           rows={rows}
           rowKey={(l) => l.id}
+          rowActions={
+            write
+              ? (l) => [
+                  !l.archived_at && {
+                    id: "archive",
+                    label: t("mk.archive"),
+                    icon: <Archive aria-hidden />,
+                    destructive: true,
+                    confirm: "dialog",
+                    onSelect: () => setArchiving(l),
+                  },
+                ]
+              : undefined
+          }
+          rowActionsLabel={(l) => t("mk.actions_of", { name: l.name ?? l.slug })}
           loading={q.isPending}
           onOpen={setOpen}
           paging={q}
@@ -633,7 +632,7 @@ function FilterTester({ filters, presets }: { filters: LinkFilters; presets: Fil
       {(q.data || q.isError) && (
         <output aria-live="polite" className="flex min-w-0 items-center gap-2 text-body">
           {q.isError ? (
-            <span className="text-destructive-foreground">{q.error.message}</span>
+            <ErrorFix error={q.error} />
           ) : (
             q.data && (
               <>
@@ -777,28 +776,6 @@ function Programs({
       className: "whitespace-nowrap",
       cell: (p) => <Ago iso={p.updated_at} />,
     },
-    {
-      id: "menu",
-      header: <span className="sr-only">{t("mk.actions")}</span>,
-      className: "w-10",
-      cell: (p) =>
-        write && (
-          <RowMenu label={t("mk.actions_of", { name: p.name })}>
-            <MenuItem onClick={() => setOpen(p)}>{t("mk.open")}</MenuItem>
-            <MenuItem
-              onClick={() =>
-                update.mutate({
-                  env_id: env.id,
-                  id: p.id,
-                  status: p.status === "active" ? "paused" : "active",
-                })
-              }
-            >
-              {p.status === "active" ? t("mk.pause") : t("mk.resume")}
-            </MenuItem>
-          </RowMenu>
-        ),
-    },
   ];
   return (
     <>
@@ -812,6 +789,24 @@ function Programs({
           columns={columns}
           rows={rows}
           rowKey={(p) => p.id}
+          rowActions={
+            write
+              ? (p) => [
+                  {
+                    id: "toggle",
+                    label: p.status === "active" ? t("mk.pause") : t("mk.resume"),
+                    icon: p.status === "active" ? <Pause aria-hidden /> : <Play aria-hidden />,
+                    onSelect: () =>
+                      update.mutate({
+                        env_id: env.id,
+                        id: p.id,
+                        status: p.status === "active" ? "paused" : "active",
+                      }),
+                  },
+                ]
+              : undefined
+          }
+          rowActionsLabel={(p) => t("mk.actions_of", { name: p.name })}
           loading={q.isPending}
           onOpen={setOpen}
           paging={q}

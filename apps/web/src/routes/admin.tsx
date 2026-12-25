@@ -13,11 +13,13 @@ import {
   SlidersHorizontal,
   TrainFront,
 } from "lucide-react";
+import { useMemo } from "react";
 import { useRailwayStatus } from "@/components/railway/parts";
 import { AppShell, NavGroup, NavLink } from "@/components/shell/app-shell";
 import { requireMe } from "@/lib/guards";
 import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
+import { useRemembered } from "@/lib/sidebar";
 
 export const Route = createFileRoute("/admin")({
   beforeLoad: async ({ context, location }) => {
@@ -35,6 +37,10 @@ function AdminLayout() {
   const { me, org } = Route.useRouteContext();
   // Railway shows only where it applies: detected, or connected from elsewhere
   const railway = useRailwayStatus(org.id).data;
+  const [onRailway] = useRemembered(
+    "railway",
+    useMemo(() => railway && [!!(railway.detected || railway.connection)], [railway]),
+  );
   return (
     <AppShell
       scope={{ me, org }}
@@ -58,7 +64,7 @@ function AdminLayout() {
           <NavLink href="/admin/network" icon={<Network aria-hidden />}>
             {t("admin.network")}
           </NavLink>
-          {(railway?.detected || railway?.connection) && (
+          {onRailway && (
             <NavLink href="/admin/railway" icon={<TrainFront aria-hidden />}>
               {t("rw.title")}
             </NavLink>

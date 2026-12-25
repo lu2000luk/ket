@@ -21,7 +21,7 @@ GET /api/v1/orgs/{org_id}/keys
 
 The org's API keys and tokens (metadata only, never a token), newest first, `limit` per page (default 50); pass
 `next` as `after`. Filter by `kind`, `member_id` (a member's personal tokens) or `env_id` (that environment's
-keys). Each key shows its R-19 grants, IP allowlist, surfaces, expiry, last use, and `exceeds_creator`: a
+keys). Each key shows its grants, IP allowlist, surfaces, expiry, last use, and `exceeds_creator`: a
 service account token whose grants its creating member no longer holds. Revoked keys only with
 `include_revoked`.
 Without `keys:read` a member lists only its own personal tokens (`kind: "pat"`, `member_id` = itself).
@@ -55,6 +55,7 @@ Response `200`:
 {
   "keys": [
     {
+      "binding": null,
       "client_id": null,
       "created_at": "2026-03-01T10:00:00.000Z",
       "created_by": "mem_01h455vb4pex5vsknk084sn02q",

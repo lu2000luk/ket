@@ -1,0 +1,164 @@
+{
+  "dashboard": {
+    "__inputs": [
+      {
+        "description": "",
+        "label": "Ket Tempo",
+        "name": "DS_KET_TEMPO",
+        "pluginId": "tempo",
+        "pluginName": "Tempo",
+        "type": "datasource"
+      }
+    ],
+    "annotations": {
+      "list": []
+    },
+    "editable": true,
+    "graphTooltip": 1,
+    "ket": {
+      "live": false,
+      "live_step": 5,
+      "live_window_s": 900,
+      "variables": {
+        "range": "24h"
+      }
+    },
+    "links": [],
+    "panels": [
+      {
+        "datasource": {
+          "type": "tempo",
+          "uid": "${DS_KET_TEMPO}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "ms"
+          },
+          "overrides": [
+            {
+              "matcher": {
+                "id": "byFrameRefID",
+                "options": "C"
+              },
+              "properties": [
+                {
+                  "id": "unit",
+                  "value": "none"
+                },
+                {
+                  "id": "decimals",
+                  "value": 2
+                }
+              ]
+            }
+          ]
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 0
+        },
+        "id": 1,
+        "ket": {
+          "hash": "2b0e371622c2cc0e",
+          "tile": {
+            "config": {
+              "device": "mobile",
+              "page": "/pricing"
+            },
+            "h": 3,
+            "id": "t1",
+            "title": "Tile 1",
+            "type": "web_vitals",
+            "w": 6
+          }
+        },
+        "options": {
+          "graphMode": "none",
+          "reduceOptions": {
+            "calcs": [
+              "lastNotNull"
+            ],
+            "values": false
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "tempo",
+              "uid": "${DS_KET_TEMPO}"
+            },
+            "legendFormat": "LCP",
+            "metricsQueryType": "range",
+            "query": "{ name = \"web_vital.lcp\" && span.url.path = \"/pricing\" && span.device.type = \"mobile\" } | quantile_over_time(span.web_vital.value, .75)",
+            "queryType": "traceql",
+            "refId": "A"
+          },
+          {
+            "datasource": {
+              "type": "tempo",
+              "uid": "${DS_KET_TEMPO}"
+            },
+            "legendFormat": "INP",
+            "metricsQueryType": "range",
+            "query": "{ name = \"web_vital.inp\" && span.url.path = \"/pricing\" && span.device.type = \"mobile\" } | quantile_over_time(span.web_vital.value, .75)",
+            "queryType": "traceql",
+            "refId": "B"
+          },
+          {
+            "datasource": {
+              "type": "tempo",
+              "uid": "${DS_KET_TEMPO}"
+            },
+            "legendFormat": "CLS",
+            "metricsQueryType": "range",
+            "query": "{ name = \"web_vital.cls\" && span.url.path = \"/pricing\" && span.device.type = \"mobile\" } | quantile_over_time(span.web_vital.value, .75)",
+            "queryType": "traceql",
+            "refId": "C"
+          },
+          {
+            "datasource": {
+              "type": "tempo",
+              "uid": "${DS_KET_TEMPO}"
+            },
+            "legendFormat": "FCP",
+            "metricsQueryType": "range",
+            "query": "{ name = \"web_vital.fcp\" && span.url.path = \"/pricing\" && span.device.type = \"mobile\" } | quantile_over_time(span.web_vital.value, .75)",
+            "queryType": "traceql",
+            "refId": "D"
+          },
+          {
+            "datasource": {
+              "type": "tempo",
+              "uid": "${DS_KET_TEMPO}"
+            },
+            "legendFormat": "TTFB",
+            "metricsQueryType": "range",
+            "query": "{ name = \"web_vital.ttfb\" && span.url.path = \"/pricing\" && span.device.type = \"mobile\" } | quantile_over_time(span.web_vital.value, .75)",
+            "queryType": "traceql",
+            "refId": "E"
+          }
+        ],
+        "title": "Tile 1",
+        "type": "stat"
+      }
+    ],
+    "refresh": "",
+    "schemaVersion": 39,
+    "tags": [
+      "ket"
+    ],
+    "templating": {
+      "list": []
+    },
+    "time": {
+      "from": "now-24h",
+      "to": "now"
+    },
+    "timezone": "browser",
+    "title": "Board",
+    "uid": "dsh_01h455vb4pex5vsknk084sn02q"
+  },
+  "notes": []
+}

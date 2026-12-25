@@ -6,11 +6,12 @@
 // the column-map editor with its live preview (22 §9.6, #542).
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ChevronDown, RefreshCw, Wallet } from "lucide-react";
+import { ChevronDown, Columns3Cog, RefreshCw, Wallet } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { MappingSheet, type NewKind, NewSourceSheet } from "@/components/ad-spend/source-sheet";
 import { UnifiedDiff } from "@/components/agent/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { platformName, spendCrumbs, spendTabs } from "@/components/marketing/ad-spend";
 import { label, useScope } from "@/components/marketing/shared";
 import { Page, PageHeader } from "@/components/page";
@@ -37,7 +38,7 @@ import { hunks, lineDiff } from "@/lib/diff";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import type { Out } from "@/lib/scripts";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/attribution/spend/sources")({
   head: () => ({ meta: [{ title: `${t("mk.spend_sources")} · Ket` }] }),
@@ -174,37 +175,6 @@ function SourcesPage() {
       defaultHidden: true,
       cell: (s) => s.currency ?? "—",
     },
-    ...(write
-      ? ([
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("mk.actions")}</span>,
-            label: t("mk.actions"),
-            sticky: true,
-            hideable: false,
-            cell: (s) => (
-              <span className="flex items-center justify-end gap-1">
-                {MAPPED.has(s.kind) && (s.kind !== "table" || tables) && (
-                  <Button size="xs" variant="ghost" onClick={() => setMapping(s)}>
-                    {t("ads.edit_mapping")}
-                  </Button>
-                )}
-                {s.kind !== "upload" && (
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    disabled={sync.isPending || !s.enabled}
-                    onClick={() => sync.mutate({ env_id: env.id, id: s.id })}
-                  >
-                    <RefreshCw aria-hidden />
-                    {t("mk.spend_sync")}
-                  </Button>
-                )}
-              </span>
-            ),
-          },
-        ] as Column<Source>[])
-      : []),
   ];
   return (
     <Page>
@@ -225,6 +195,26 @@ function SourcesPage() {
           rows={q.data?.pages.flatMap((p) => p.sources ?? [])}
           paging={q}
           rowKey={(s) => s.id}
+          rowActions={
+            write
+              ? (s) => [
+                  s.kind !== "upload" && {
+                    id: "sync",
+                    label: t("mk.spend_sync"),
+                    icon: <RefreshCw aria-hidden />,
+                    disabled: sync.isPending || !s.enabled,
+                    onSelect: () => sync.mutate({ env_id: env.id, id: s.id }),
+                  },
+                  MAPPED.has(s.kind) &&
+                    (s.kind !== "table" || tables) && {
+                      id: "mapping",
+                      label: t("ads.edit_mapping"),
+                      icon: <Columns3Cog aria-hidden />,
+                      onSelect: () => setMapping(s),
+                    },
+                ]
+              : undefined
+          }
           loading={q.isPending}
           empty={
             <EmptyState
@@ -254,7 +244,7 @@ function TemplateDialog({ onClose }: { onClose: () => void }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const list = q.data?.templates ?? [];
   const tp = list.find((x) => x.id === picked) ?? null;
   const branch = q.data?.ref ?? `env/${env.slug}`;
@@ -277,8 +267,9 @@ function TemplateDialog({ onClose }: { onClose: () => void }) {
     setError(null);
     const vars = { title: tp.title ?? "", id: tp.id ?? "", version: tp.version ?? 1 };
     try {
-      if (writes)
-        await api.op("git_commits.create", {
+      let pending = false;
+      if (writes) {
+        const res = await api.op<Out<"git_commits.create">>("git_commits.create", {
           project_id: project.id,
           branch: branch.replace("refs/heads/", ""),
           message: t(
@@ -289,23 +280,31 @@ function TemplateDialog({ onClose }: { onClose: () => void }) {
           // 409 when the branch moved since the status was read: never overwrite a newer edit
           ...(q.data?.commit ? { parent: q.data.commit } : {}),
         });
+        // the script waits on the forge: its source can be added once the pull request is merged
+        pending = toast.pullRequest(res.forge);
+      }
       for (const [name, value] of Object.entries(values)) if (value) await setSecret(name, value);
-      if (!tp.source_id)
+      if (!tp.source_id && !pending)
         await api.op("ad_spend_sources.create", { env_id: env.id, template: tp.id });
       await Promise.all([
         invalidateOp(qc, "ad_spend_sources.list"),
         invalidateOp(qc, "secrets.list"),
         invalidateOp(qc, "git_trees.get"),
       ]);
-      toast.success(
-        t(
-          !tp.source_id ? "ads.tpl_done" : writes ? "ads.tpl_updated_done" : "ads.tpl_secrets_done",
-          vars,
-        ),
-      );
+      if (!pending)
+        toast.success(
+          t(
+            !tp.source_id
+              ? "ads.tpl_done"
+              : writes
+                ? "ads.tpl_updated_done"
+                : "ads.tpl_secrets_done",
+            vars,
+          ),
+        );
       onClose();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -351,11 +350,7 @@ function TemplateDialog({ onClose }: { onClose: () => void }) {
             {tp && (
               <TemplateDetails tp={tp} branch={branch} values={values} setValues={setValues} />
             )}
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

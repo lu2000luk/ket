@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { inflateRawSync } from "node:zlib";
 import { main } from "../src/cli.ts";
+import { CliError } from "../src/errors.ts";
 import { debugFileType, debugIdOf, inject, manifest, pairs, zip } from "../src/sourcemaps.ts";
 import { fakeKet } from "./fake-server.ts";
 
@@ -75,7 +76,12 @@ test("debug file types from their bytes", () => {
   assert.equal(debugFileType(join(fixtures, "crash.dsym")), "macho");
   assert.equal(debugFileType(join(fixtures, "crash.sym")), "breakpad");
   assert.equal(debugFileType(join(fixtures, "mapping.txt")), "proguard");
-  assert.throws(() => debugFileType(join(fixtures, "coupon.min.js")), /pass --type/);
+  assert.throws(
+    () => debugFileType(join(fixtures, "coupon.min.js")),
+    (e) => {
+      return e instanceof CliError && /--type/.test(e.fix);
+    },
+  );
 });
 
 test("sourcemaps upload: create_upload, PUT, finalize, wait", async () => {

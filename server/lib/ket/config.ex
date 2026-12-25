@@ -63,6 +63,19 @@ defmodule Ket.Config do
     scripts_max_inflight: [type: :pos_integer, default: 256],
     scripts_sandbox_procs: [type: :non_neg_integer, default: 1],
     render_max_concurrency: [type: :pos_integer, default: 2],
+    render_fonts_dir: [type: {:or, [:string, nil]}],
+    legal_template_max_kb: [type: {:in, 1..4096}, default: 256],
+    legal_pdf_max_mb: [type: {:in, 1..100}, default: 25],
+    legal_pages_per_second: [type: {:in, 1..10_000}, default: 20],
+    legal_assist_max_kb: [type: {:in, 1..4096}, default: 400],
+    legal_assist_max_pages: [type: {:in, 1..10_000}, default: 500],
+    legal_assist_docx_max_mb: [type: {:in, 1..64}, default: 16],
+    legal_assist_per_minute: [type: {:in, 1..1000}, default: 10],
+    legal_assist_timeout_s: [type: {:in, 10..1800}, default: 300],
+    external_hook_max_bytes: [type: :pos_integer, default: 262_144],
+    external_hook_ctx_ttl_s: [type: :pos_integer, default: 900],
+    external_hook_max_timeout_ms: [type: :pos_integer, default: 30_000],
+    git_test_max_cases: [type: :pos_integer, default: 200],
     scripts_wal_hook_max_bytes: [type: :pos_integer, default: 2 * 1024 * 1024 * 1024],
     scripts_wal_hook_max_lag_s: [type: :pos_integer, default: 3600],
     plugins_enabled: [type: :boolean, default: true],
@@ -101,9 +114,24 @@ defmodule Ket.Config do
     ai_catalog_sync: [type: :boolean, default: true],
     wal_dir: [type: :string, default: "/var/lib/ket/wal"],
     wal_max_bytes: [type: :pos_integer, default: 20 * 1024 * 1024 * 1024],
+    forward_max_lag_s: [type: :pos_integer, default: 900],
+    forward_max_lag_bytes: [type: :pos_integer, default: 512 * 1024 * 1024],
+    forward_pending_bytes: [type: :pos_integer, default: 16 * 1024 * 1024],
+    forward_stats_days: [type: :pos_integer, default: 7],
     wal_fsync: [type: {:in, [:group, :interval_10ms, :none]}, default: :group],
     crash_spool_max_bytes: [type: :pos_integer, default: 5 * 1024 * 1024 * 1024],
     crash_spool_retention_s: [type: :pos_integer, default: 7 * 86_400],
+    query_timeout_s: [type: :pos_integer, default: 30],
+    query_memory_max_bytes: [type: :pos_integer, default: 2_000_000_000],
+    session_ttl_days: [type: :pos_integer, default: 14],
+    oauth_refresh_ttl_days: [type: :pos_integer, default: 30],
+    crash_attachment_retention_days: [type: :pos_integer, default: 30],
+    debug_artifact_retention_days: [type: :pos_integer, default: 180],
+    ai_conversation_retention_days: [type: :pos_integer, default: 90],
+    job_history_retention_days: [type: :pos_integer, default: 30],
+    webhook_delivery_retention_days: [type: :pos_integer, default: 30],
+    webhook_disable_after_days: [type: :pos_integer, default: 5],
+    upload_max_mb: [type: :pos_integer, default: 200],
     symbolizer_bin: [type: :string, default: "ket-symbolizer"],
     symbolizer_memory_max: [type: :pos_integer, default: 1_610_612_736],
     symbolizer_threads: [type: :pos_integer, default: 2],
@@ -111,9 +139,14 @@ defmodule Ket.Config do
     symcache_dir: [type: :string, default: "/var/lib/ket/symcache"],
     krm_bin: [type: :string, default: "/opt/ket/krm/krm"],
     krm_socket: [type: {:or, [:string, nil]}],
+    krm_dist_dir: [type: :string, default: "/opt/ket/krm"],
+    krm_image: [type: {:or, [:string, nil]}],
+    krm_downloads_per_hour: [type: {:in, 1..100_000}, default: 60],
     symcache_max_bytes: [type: :pos_integer, default: 10 * 1024 * 1024 * 1024],
     webhooks_allow_private_network: [type: :boolean, default: false],
     exports_allow_private_network: [type: :boolean, default: false],
+    grafana_import_max_kb: [type: :pos_integer, default: 8192],
+    grafana_import_timeout_ms: [type: :pos_integer, default: 15_000],
     connectors_allow_local_files: [type: :boolean, default: false],
     storage_url: [type: :string, default: "file:///var/lib/ket/objects"],
     ai_resp_cache_mb: [type: :pos_integer, default: 256],
@@ -124,6 +157,27 @@ defmodule Ket.Config do
     docs_mcp: [type: {:or, [:string, nil]}],
     docs_auto_refresh: [type: {:in, [:off, :daily, :weekly]}, default: :off],
     docs_bundle_url: [type: {:or, [:string, nil]}],
+    peering_requests: [type: :boolean, default: false],
+    instance_name: [type: {:or, [:string, nil]}],
+    peering_window_s: [type: :pos_integer, default: 1800],
+    peering_request_ttl_s: [type: :pos_integer, default: 86_400],
+    peering_requests_per_hour: [type: :pos_integer, default: 10],
+    peering_max_pending: [type: :pos_integer, default: 50],
+    peering_poll_s: [type: :pos_integer, default: 5],
+    peering_handshake_s: [type: :pos_integer, default: 3600],
+    peering_timeout_ms: [type: :pos_integer, default: 10_000],
+    peering_max_answer_mb: [type: :pos_integer, default: 32],
+    peering_max_hello_kb: [type: :pos_integer, default: 256],
+    peering_allow_http: [type: :boolean, default: false],
+    peering_polls_per_min: [type: :pos_integer, default: 60],
+    peering_keep_days: [type: :pos_integer, default: 90],
+    peering_max_grace_days: [type: :pos_integer, default: 30],
+    peering_call_timeout_ms: [type: :pos_integer, default: 60_000],
+    peering_sync_page: [type: :pos_integer, default: 5000],
+    peering_sync_overlap_s: [type: :non_neg_integer, default: 600],
+    peering_reconcile_h: [type: :pos_integer, default: 24],
+    peering_reconcile_days: [type: :pos_integer, default: 7],
+    peering_dsr_log_days: [type: :pos_integer, default: 365],
     allow_dashboard_upload_elixir_plugins: [type: :boolean, default: false],
     allow_dashboard_restart: [type: {:or, [:boolean, nil]}],
     hook_cache_max_mb: [type: :pos_integer, default: 64],
@@ -138,7 +192,42 @@ defmodule Ket.Config do
     telemetry_ai_sample_ratio: [type: :float, default: 0.001],
     railway: [type: {:in, [:auto, :off]}, default: :auto],
     railway_token: [type: {:or, [:string, nil]}],
-    railway_api_url: [type: :string, default: "https://backboard.railway.com/graphql/v2"]
+    railway_api_url: [type: :string, default: "https://backboard.railway.com/graphql/v2"],
+    cloudflare_api_url: [type: :string, default: "https://api.cloudflare.com/client/v4"],
+    cloudflare_api_timeout_ms: [type: {:in, 1_000..120_000}, default: 15_000],
+    cloudflare_items_per_min: [type: {:in, 1..100_000_000}, default: 200_000],
+    cloudflare_dedupe_s: [type: {:in, 0..86_400}, default: 900],
+    cloudflare_max_destinations: [type: {:in, 1..1_000}, default: 50],
+    cloudflare_max_installs: [type: {:in, 1..100}, default: 10],
+    cloudflare_token_check_timeout_ms: [type: {:in, 1_000..300_000}, default: 30_000],
+    cloudflare_token_warn_days: [type: {:in, 1..90}, default: 7],
+    cloudflare_api_max_pages: [type: {:in, 1..200}, default: 20],
+    cloudflare_max_accounts: [type: {:in, 1..200}, default: 20],
+    cloudflare_max_services: [type: {:in, 1..10_000}, default: 200],
+    cloudflare_flush_s: [type: {:in, 5..3_600}, default: 60],
+    cloudflare_join_window_s: [type: {:in, 1..3_600}, default: 120],
+    logpush_max_body_mb: [type: {:in, 1..10_240}, default: 100],
+    logpush_max_lines: [type: {:in, 1_000..10_000_000}, default: 500_000],
+    logpush_timeout_s: [type: {:in, 10..3_600}, default: 120],
+    logpush_edge_rows_per_s: [type: {:in, 1..100_000}, default: 500],
+    logpush_max_jobs: [type: {:in, 1..1_000}, default: 50],
+    # deflate reaches 1032 to 1 at most
+    logpush_max_ratio: [type: {:in, 10..1_032}, default: 200],
+    logpush_max_annotations: [type: {:in, 1..2_000}, default: 50],
+    # what Cloudflare accepts as max_upload_interval_seconds
+    logpush_upload_interval_s: [type: {:in, 30..300}, default: 30],
+    cloudflare_silence_after_s: [type: {:in, 0..604_800}, default: 1_800],
+    cloudflare_first_delivery_h: [type: {:in, 1..720}, default: 24],
+    cloudflare_max_workers: [type: {:in, 1..1_000}, default: 200],
+    cloudflare_metrics_catchup_h: [type: {:in, 1..744}, default: 24],
+    cloudflare_retired_keep_days: [type: {:in, 1..3_650}, default: 30],
+    cloudflare_scripts_every_s: [type: {:in, 60..21_600}, default: 900],
+    cloudflare_max_traffic_zones: [type: {:in, 1..1_000}, default: 50],
+    cloudflare_crashes: [type: :boolean, default: true],
+    cloudflare_exception_wait_s: [type: {:in, 0..900}, default: 60],
+    cloudflare_cron_grace_s: [type: {:in, 0..3_600}, default: 600],
+    cloudflare_usage_every_s: [type: {:in, 600..86_400}, default: 3_600],
+    cloudflare_restrict_ips: [type: :boolean, default: false]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -205,6 +294,25 @@ defmodule Ket.Config do
     {:scripts_sandbox_procs, "KET_SCRIPTS_SANDBOX_PROCS", :non_neg_int, false},
     # export renders per node on the sandbox pool (15 §6.3); the rest wait up to 10 s
     {:render_max_concurrency, "KET_RENDER_MAX_CONCURRENCY", :pos_int, false},
+    # TrueType fonts for characters the bundled ones lack (legal PDFs, 22 §14.5)
+    {:render_fonts_dir, "KET_RENDER_FONTS_DIR", :string, false},
+    # legal documents (22 §26): one template body, one uploaded PDF
+    {:legal_template_max_kb, "KET_LEGAL_TEMPLATE_MAX_KB", :pos_int, false},
+    {:legal_pdf_max_mb, "KET_LEGAL_PDF_MAX_MB", :pos_int, false},
+    # reads of the public legal pages per client address (22 §13.4), ten times that at once
+    {:legal_pages_per_second, "KET_LEGAL_PAGES_PER_SECOND", :pos_int, false},
+    # the legal helper (22 §17): text of one document, calls per member and minute, one model answer
+    {:legal_assist_max_kb, "KET_LEGAL_ASSIST_MAX_KB", :pos_int, false},
+    # and what a file may be: pages of a PDF, unpacked XML of a DOCX (a zip bomb is refused)
+    {:legal_assist_max_pages, "KET_LEGAL_ASSIST_MAX_PAGES", :pos_int, false},
+    {:legal_assist_docx_max_mb, "KET_LEGAL_ASSIST_DOCX_MAX_MB", :pos_int, false},
+    {:legal_assist_per_minute, "KET_LEGAL_ASSIST_PER_MINUTE", :pos_int, false},
+    {:legal_assist_timeout_s, "KET_LEGAL_ASSIST_TIMEOUT_S", :pos_int, false},
+    {:external_hook_max_bytes, "KET_EXTERNAL_HOOK_MAX_BYTES", :pos_int, false},
+    {:external_hook_ctx_ttl_s, "KET_EXTERNAL_HOOK_CTX_TTL_S", :pos_int, false},
+    {:external_hook_max_timeout_ms, "KET_EXTERNAL_HOOK_MAX_TIMEOUT_MS", :pos_int, false},
+    # ket.tests.json of one script on a forge-primary project (14 §7.5)
+    {:git_test_max_cases, "KET_GIT_TEST_MAX_CASES", :pos_int, false},
     # hook WAL consumer budget (03 §10.1): past it, durable event hook invocations spill to Oban
     {:scripts_wal_hook_max_bytes, "KET_SCRIPTS_WAL_HOOK_MAX_BYTES", :pos_int, false},
     {:scripts_wal_hook_max_lag_s, "KET_SCRIPTS_WAL_HOOK_MAX_LAG_S", :pos_int, false},
@@ -252,11 +360,32 @@ defmodule Ket.Config do
     # edge WAL (01 §6.3): directory on durable storage, disk cap (the pressure gate is 80 %), fsync mode
     {:wal_dir, "KET_WAL_DIR", :string, false},
     {:wal_max_bytes, "KET_WAL_MAX_BYTES", :pos_int, false},
+    {:forward_max_lag_s, "KET_FORWARD_MAX_LAG_S", :pos_int, false},
+    {:forward_max_lag_bytes, "KET_FORWARD_MAX_LAG_BYTES", :pos_int, false},
+    {:forward_pending_bytes, "KET_FORWARD_PENDING_BYTES", :pos_int, false},
+    {:forward_stats_days, "KET_FORWARD_STATS_DAYS", :pos_int, false},
     {:wal_fsync, "KET_WAL_FSYNC", :wal_fsync, false},
     # crash attachment spool in KET_WAL_DIR/blobs (06 §2.3)
     {:crash_spool_max_bytes, "KET_CRASH_SPOOL_MAX_BYTES", :pos_int, false},
     # spooled attachments older than this are deleted by Ket.Crashes.Janitor until #89 uploads them
     {:crash_spool_retention_s, "KET_CRASH_SPOOL_RETENTION_S", :pos_int, false},
+    # limits of one dashboard, script or API read of the analytics database (01 §6.2)
+    {:query_timeout_s, "KET_QUERY_TIMEOUT_S", {:int, 5, 600}, false},
+    {:query_memory_max_bytes, "KET_QUERY_MEMORY_MAX_BYTES",
+     {:int, 100_000_000, 1_000_000_000_000}, false},
+    # retention, lifetimes and sizes an instance admin may change (01 §10.4)
+    {:session_ttl_days, "KET_SESSION_TTL_DAYS", {:int, 1, 365}, false},
+    {:oauth_refresh_ttl_days, "KET_OAUTH_REFRESH_TTL_DAYS", {:int, 1, 365}, false},
+    {:crash_attachment_retention_days, "KET_CRASH_ATTACHMENT_RETENTION_DAYS", {:int, 1, 365},
+     false},
+    {:debug_artifact_retention_days, "KET_DEBUG_ARTIFACT_RETENTION_DAYS", {:int, 1, 3650}, false},
+    {:ai_conversation_retention_days, "KET_AI_CONVERSATION_RETENTION_DAYS", {:int, 1, 3650},
+     false},
+    {:job_history_retention_days, "KET_JOB_HISTORY_RETENTION_DAYS", {:int, 1, 365}, false},
+    {:webhook_delivery_retention_days, "KET_WEBHOOK_DELIVERY_RETENTION_DAYS", {:int, 1, 365},
+     false},
+    {:webhook_disable_after_days, "KET_WEBHOOK_DISABLE_AFTER_DAYS", {:int, 1, 90}, false},
+    {:upload_max_mb, "KET_UPLOAD_MAX_MB", {:int, 1, 2048}, false},
     # ket-symbolizer sidecar on jobs nodes (06 §2.5.2): binary path or name on PATH, cgroup memory.max in bytes, worker
     # threads, process | nocgroup, the work dir, and the cap on the caches it keeps mapped
     {:symbolizer_bin, "KET_SYMBOLIZER_BIN", :string, false},
@@ -267,11 +396,18 @@ defmodule Ket.Config do
     # the self-monitor (26 §10): the KRM binary it runs, and its UDS listener (default <KET_DATA_DIR>/krm/krm.sock)
     {:krm_bin, "KET_KRM_BIN", :string, false},
     {:krm_socket, "KET_KRM_SOCKET", :string, false},
+    # the binaries served at /krm/v1/download, how many of them one address may take an hour, and the image the docker
+    # install command names (26 §11.4)
+    {:krm_dist_dir, "KET_KRM_DIST_DIR", :string, false},
+    {:krm_image, "KET_KRM_IMAGE", :string, false},
+    {:krm_downloads_per_hour, "KET_KRM_DOWNLOADS_PER_HOUR", :pos_int, false},
     {:symcache_max_bytes, "KET_SYMCACHE_MAX_BYTES", :pos_int, false},
     # outbound webhooks may reach RFC 1918 / CGNAT / ULA targets (01 §13; loopback and metadata stay blocked)
     {:webhooks_allow_private_network, "KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK", :bool, false},
     # batch export destinations may be private hosts (02 §12.1; loopback and metadata stay blocked)
     {:exports_allow_private_network, "KET_EXPORTS_ALLOW_PRIVATE_NETWORK", :bool, false},
+    {:grafana_import_max_kb, "KET_GRAFANA_IMPORT_MAX_KB", :pos_int, false},
+    {:grafana_import_timeout_ms, "KET_GRAFANA_IMPORT_TIMEOUT_MS", :pos_int, false},
     # sqlite connectors may open local files (03 §12.2; off: in Docker paths rarely exist, a typo could open Ket's)
     {:connectors_allow_local_files, "KET_CONNECTORS_ALLOW_LOCAL_FILES", :bool, false},
     # object storage (01 §7.6): file:///<absolute dir> (Ket.Storage.FS); an S3 backend is not built yet
@@ -288,6 +424,28 @@ defmodule Ket.Config do
     {:docs_mcp, "KET_DOCS_MCP", :docs_mcp, false},
     {:docs_auto_refresh, "KET_DOCS_AUTO_REFRESH", :docs_auto_refresh, false},
     {:docs_bundle_url, "KET_DOCS_BUNDLE_URL", :url, false},
+    # Ket-to-Ket (21 §8.3-§8.4): who may ask for a pairing, the name peers see, and the timings
+    {:peering_requests, "KET_PEERING_REQUESTS", :on_off, false},
+    {:instance_name, "KET_INSTANCE_NAME", :string, false},
+    {:peering_window_s, "KET_PEERING_WINDOW_S", :pos_int, false},
+    {:peering_request_ttl_s, "KET_PEERING_REQUEST_TTL_S", :pos_int, false},
+    {:peering_requests_per_hour, "KET_PEERING_REQUESTS_PER_HOUR", :pos_int, false},
+    {:peering_max_pending, "KET_PEERING_MAX_PENDING", :pos_int, false},
+    {:peering_poll_s, "KET_PEERING_POLL_S", :pos_int, false},
+    {:peering_handshake_s, "KET_PEERING_HANDSHAKE_S", :pos_int, false},
+    {:peering_timeout_ms, "KET_PEERING_TIMEOUT_MS", :pos_int, false},
+    {:peering_max_answer_mb, "KET_PEERING_MAX_ANSWER_MB", :pos_int, false},
+    {:peering_max_hello_kb, "KET_PEERING_MAX_HELLO_KB", :pos_int, false},
+    {:peering_allow_http, "KET_PEERING_ALLOW_HTTP", :bool, false},
+    {:peering_polls_per_min, "KET_PEERING_POLLS_PER_MIN", :pos_int, false},
+    {:peering_keep_days, "KET_PEERING_KEEP_DAYS", :pos_int, false},
+    {:peering_max_grace_days, "KET_PEERING_MAX_GRACE_DAYS", :pos_int, false},
+    {:peering_call_timeout_ms, "KET_PEERING_CALL_TIMEOUT_MS", :pos_int, false},
+    {:peering_sync_page, "KET_PEERING_SYNC_PAGE", :pos_int, false},
+    {:peering_sync_overlap_s, "KET_PEERING_SYNC_OVERLAP_S", :non_neg_int, false},
+    {:peering_reconcile_h, "KET_PEERING_RECONCILE_H", :pos_int, false},
+    {:peering_reconcile_days, "KET_PEERING_RECONCILE_DAYS", :pos_int, false},
+    {:peering_dsr_log_days, "KET_PEERING_DSR_LOG_DAYS", :pos_int, false},
     # hook output cache (03 §6.4): node-local size bound
     {:hook_cache_max_mb, "KET_HOOK_CACHE_MAX_MB", :pos_int, false},
     # request analysis (13 §22): the recording kill switch of this node and its kept-trace budget per second
@@ -317,7 +475,53 @@ defmodule Ket.Config do
     # token stored as the instance connection on first boot, and the GraphQL endpoint (tests point it at a fake)
     {:railway, "KET_RAILWAY", :railway_mode, false},
     {:railway_token, "KET_RAILWAY_TOKEN", :secret_any, false},
-    {:railway_api_url, "KET_RAILWAY_API_URL", :url, false}
+    {:railway_api_url, "KET_RAILWAY_API_URL", :url, false},
+    # Cloudflare (28 §22, Ket.Cloudflare): the REST and GraphQL base URL (tests point it at a fake) and how long one
+    # call may take; the defaults of an OTLP destination and what an env or org may have;
+    # the limits of a token check, a connection and the counters;
+    # worker metrics (28 §15): workers tracked per connection, how far back a poll catches up after a pause, and how
+    # long the monitor of a gone worker is kept
+    {:cloudflare_api_url, "KET_CLOUDFLARE_API_URL", :url, false},
+    {:cloudflare_api_timeout_ms, "KET_CLOUDFLARE_API_TIMEOUT_MS", :pos_int, false},
+    {:cloudflare_items_per_min, "KET_CLOUDFLARE_ITEMS_PER_MIN", :pos_int, false},
+    {:cloudflare_dedupe_s, "KET_CLOUDFLARE_DEDUPE_S", :non_neg_int, false},
+    {:cloudflare_max_destinations, "KET_CLOUDFLARE_MAX_DESTINATIONS", :pos_int, false},
+    {:cloudflare_max_installs, "KET_CLOUDFLARE_MAX_INSTALLS", :pos_int, false},
+    {:cloudflare_token_check_timeout_ms, "KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS", :pos_int,
+     false},
+    {:cloudflare_token_warn_days, "KET_CLOUDFLARE_TOKEN_WARN_DAYS", :pos_int, false},
+    {:cloudflare_api_max_pages, "KET_CLOUDFLARE_API_MAX_PAGES", :pos_int, false},
+    {:cloudflare_max_accounts, "KET_CLOUDFLARE_MAX_ACCOUNTS", :pos_int, false},
+    {:cloudflare_max_services, "KET_CLOUDFLARE_MAX_SERVICES", :pos_int, false},
+    {:cloudflare_flush_s, "KET_CLOUDFLARE_FLUSH_S", :pos_int, false},
+    {:cloudflare_join_window_s, "KET_CLOUDFLARE_JOIN_WINDOW_S", :pos_int, false},
+    # Logpush to Ket (28 §10-§12, Ket.Cloudflare.Logpush): what one request may hold and how long it may take, the edge
+    # rows an env stores for requests Ket has no trace of, and the jobs an env may have
+    {:logpush_max_body_mb, "KET_LOGPUSH_MAX_BODY_MB", :pos_int, false},
+    {:logpush_max_lines, "KET_LOGPUSH_MAX_LINES", :pos_int, false},
+    {:logpush_timeout_s, "KET_LOGPUSH_TIMEOUT_S", :pos_int, false},
+    {:logpush_edge_rows_per_s, "KET_LOGPUSH_EDGE_ROWS_PER_S", :pos_int, false},
+    {:logpush_max_jobs, "KET_LOGPUSH_MAX_JOBS", :pos_int, false},
+    {:logpush_max_ratio, "KET_LOGPUSH_MAX_RATIO", :pos_int, false},
+    {:logpush_max_annotations, "KET_LOGPUSH_MAX_ANNOTATIONS", :pos_int, false},
+    {:logpush_upload_interval_s, "KET_LOGPUSH_UPLOAD_INTERVAL_S", :pos_int, false},
+    # delivery health (28 §9): when a destination without deliveries is silent (0 = never), and when one that never
+    # got any shows what to check
+    {:cloudflare_silence_after_s, "KET_CLOUDFLARE_SILENCE_AFTER_S", :non_neg_int, false},
+    {:cloudflare_first_delivery_h, "KET_CLOUDFLARE_FIRST_DELIVERY_H", :pos_int, false},
+    {:cloudflare_max_workers, "KET_CLOUDFLARE_MAX_WORKERS", :pos_int, false},
+    {:cloudflare_metrics_catchup_h, "KET_CLOUDFLARE_METRICS_CATCHUP_H", :pos_int, false},
+    {:cloudflare_retired_keep_days, "KET_CLOUDFLARE_RETIRED_KEEP_DAYS", :pos_int, false},
+    {:cloudflare_scripts_every_s, "KET_CLOUDFLARE_SCRIPTS_EVERY_S", :pos_int, false},
+    {:cloudflare_max_traffic_zones, "KET_CLOUDFLARE_MAX_TRAFFIC_ZONES", :pos_int, false},
+    # 28 §19: worker exceptions as crashes; how long one without details waits for them;
+    # how late a cron run may arrive; how often usage is read
+    {:cloudflare_crashes, "KET_CLOUDFLARE_CRASHES", :bool, false},
+    {:cloudflare_exception_wait_s, "KET_CLOUDFLARE_EXCEPTION_WAIT_S", :non_neg_int, false},
+    {:cloudflare_cron_grace_s, "KET_CLOUDFLARE_CRON_GRACE_S", :non_neg_int, false},
+    {:cloudflare_usage_every_s, "KET_CLOUDFLARE_USAGE_EVERY_S", :pos_int, false},
+    # the keys of destinations and Logpush jobs work only from Cloudflare's published addresses
+    {:cloudflare_restrict_ips, "KET_CLOUDFLARE_RESTRICT_IPS", :bool, false}
   ]
 
   # boot settings an instance admin may also store in the app DB (`Ket.Config.Instance`): a set env var wins, then the
@@ -327,8 +531,14 @@ defmodule Ket.Config do
     workerd_memory_max: :restart,
     webhooks_allow_private_network: :live,
     exports_allow_private_network: :live,
+    grafana_import_max_kb: :live,
+    grafana_import_timeout_ms: :live,
     symbolizer_threads: :restart,
     wal_max_bytes: :restart,
+    forward_max_lag_s: :restart,
+    forward_max_lag_bytes: :restart,
+    forward_pending_bytes: :restart,
+    forward_stats_days: :live,
     scripts_wal_hook_max_bytes: :restart,
     scripts_wal_hook_max_lag_s: :restart,
     scripts_sandbox_procs: :restart,
@@ -342,6 +552,8 @@ defmodule Ket.Config do
     docs_mcp: :live,
     docs_auto_refresh: :live,
     docs_bundle_url: :live,
+    peering_requests: :live,
+    instance_name: :live,
     ingest_trusted_proxies: :live,
     trusted_proxies: :live,
     client_ip_headers: :live,
@@ -356,7 +568,48 @@ defmodule Ket.Config do
     esm_url: :live,
     crash_spool_retention_s: :live,
     crash_spool_max_bytes: :live,
-    connectors_allow_local_files: :live
+    connectors_allow_local_files: :live,
+    cloudflare_api_timeout_ms: :live,
+    cloudflare_items_per_min: :live,
+    cloudflare_dedupe_s: :live,
+    cloudflare_max_destinations: :live,
+    cloudflare_max_installs: :live,
+    cloudflare_token_check_timeout_ms: :live,
+    cloudflare_token_warn_days: :live,
+    cloudflare_api_max_pages: :live,
+    cloudflare_max_accounts: :live,
+    cloudflare_max_services: :live,
+    cloudflare_flush_s: :live,
+    session_ttl_days: :live,
+    oauth_refresh_ttl_days: :live,
+    crash_attachment_retention_days: :live,
+    debug_artifact_retention_days: :live,
+    ai_conversation_retention_days: :live,
+    job_history_retention_days: :live,
+    webhook_delivery_retention_days: :live,
+    webhook_disable_after_days: :live,
+    upload_max_mb: :live,
+    cloudflare_join_window_s: :live,
+    logpush_max_body_mb: :live,
+    logpush_max_lines: :live,
+    logpush_timeout_s: :live,
+    logpush_edge_rows_per_s: :live,
+    logpush_max_jobs: :live,
+    logpush_max_ratio: :live,
+    logpush_max_annotations: :live,
+    logpush_upload_interval_s: :live,
+    cloudflare_silence_after_s: :live,
+    cloudflare_first_delivery_h: :live,
+    cloudflare_max_workers: :live,
+    cloudflare_metrics_catchup_h: :live,
+    cloudflare_retired_keep_days: :live,
+    cloudflare_scripts_every_s: :live,
+    cloudflare_max_traffic_zones: :live,
+    cloudflare_crashes: :live,
+    cloudflare_exception_wait_s: :live,
+    cloudflare_cron_grace_s: :live,
+    cloudflare_usage_every_s: :live,
+    cloudflare_restrict_ips: :live
   ]
 
   # KET_TRUSTED_PROXIES presets (Ket.Proxy.Presets.names/0, kept equal by Ket.ProxyTest)
@@ -384,6 +637,10 @@ defmodule Ket.Config do
     {^key, var, type, _} = List.keyfind(@vars, key, 0)
     {var, type}
   end
+
+  @doc "The effective value of a key: what this node booted with (or an admin stored since), else its default."
+  @spec setting(atom) :: term
+  def setting(key), do: Application.get_env(:ket, :boot, [])[key] || default(key)
 
   @doc "The default of a config key (nil when it has none)."
   def default(key), do: get_in(@schema, [key, :default])
@@ -437,7 +694,7 @@ defmodule Ket.Config do
       %{
         name: var,
         key: Atom.to_string(key),
-        type: Map.get(@type_names, parser, "enum"),
+        type: type_name(parser),
         values: Map.get(@enum_values, parser) || if(parser == :proxies, do: @proxy_presets),
         default: env_value(parser, default(key)),
         required: required_text(required),
@@ -446,6 +703,9 @@ defmodule Ket.Config do
       }
     end
   end
+
+  defp type_name({:int, min, max}), do: "integer #{min}–#{max}"
+  defp type_name(parser), do: Map.get(@type_names, parser, "enum")
 
   defp setting_text(nil), do: nil
   defp setting_text(mode), do: Atom.to_string(mode)
@@ -1015,6 +1275,13 @@ defmodule Ket.Config do
     case Integer.parse(raw) do
       {n, ""} when n >= 0 -> {:ok, n}
       _ -> {:error, "a non-negative integer"}
+    end
+  end
+
+  defp parse({:int, min, max}, raw) do
+    case Integer.parse(raw) do
+      {n, ""} when n in min..max//1 -> {:ok, n}
+      _ -> {:error, "an integer from #{min} to #{max}"}
     end
   end
 

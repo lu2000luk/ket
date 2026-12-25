@@ -8,7 +8,7 @@ defmodule Ket.Forges.GitLab do
   """
   use Ket.Forges.Forge, kind: "gitlab"
 
-  alias Ket.Forges.{GitHub, HTTP}
+  alias Ket.Forges.{Forge, GitHub, HTTP, Releases}
 
   @default "https://gitlab.com/api/v4"
   @warn_days 14
@@ -248,10 +248,21 @@ defmodule Ket.Forges.GitLab do
       parent_sha: List.first(c["parent_ids"] || []),
       author_name: c["author_name"],
       author_email: c["author_email"],
+      committer_email: c["committer_email"],
+      author: noreply(c["author_email"]),
+      committer: noreply(c["committer_email"]),
       authored_at: GitHub.parse_time(c["authored_date"] || c["created_at"]),
       message: GitHub.first_line(c["title"] || c["message"]),
       url: c["web_url"]
     }
+
+  # a commit names no account here, but the private address GitLab gives one starts with its id
+  defp noreply(email) do
+    case Regex.run(~r/^(\d+)-(.+)@users\.noreply\./, email || "") do
+      [_, id, login] -> %{id: id, login: login, email: nil}
+      nil -> nil
+    end
+  end
 
   @impl Ket.Forges.Forge
   def commit_paths(inst, repo, sha) do
@@ -296,8 +307,342 @@ defmodule Ket.Forges.GitLab do
   @impl Ket.Forges.Forge
   def check(inst) do
     case get(inst, "/personal_access_tokens/self") do
-      {:ok, %{body: b}} -> %{scopes: b["scopes"] || [], expires_at: b["expires_at"]}
-      _ -> %{}
+      {:ok, %{body: b}} ->
+        scopes = b["scopes"] || []
+        api? = "api" in scopes
+
+        %{
+          scopes: scopes,
+          expires_at: b["expires_at"],
+          writes: %{
+            "push" => "write_repository" in scopes,
+            "open_pull_requests" => api?,
+            "post_statuses" => api?
+          }
+        }
+
+      _ ->
+        %{}
+    end
+  end
+
+  # --- writes (14 §7.3) --------------------------------------------------------------------------------------------
+
+  defp post(inst, path, json), do: send_json(inst, "POST", path, json)
+
+  defp send_json(inst, method, path, json) do
+    with {:ok, h} <- auth(inst),
+         do: HTTP.request(method, base(inst), path, headers: h, json: json, tries: 1)
+  end
+
+  @impl Ket.Forges.Forge
+  def remote(inst, repo) do
+    with {:ok, %{body: b}} <- get(inst, project(repo)) do
+      {:ok,
+       %{
+         clone_url: b["http_url_to_repo"],
+         web_url: b["web_url"],
+         default_branch: b["default_branch"]
+       }}
+    end
+  end
+
+  @impl Ket.Forges.Forge
+  def git_auth(inst) do
+    with {:ok, [{_, token}]} <- auth(inst), do: {:ok, {"oauth2", token}}
+  end
+
+  # `push_access_levels` with nothing but "No one" (0) means merge requests only; other levels depend on the token's
+  # role, which the push itself finds out. Push rules exist on Premium only (404 elsewhere)
+  @impl Ket.Forges.Forge
+  def protection(inst, repo, branch) do
+    rules =
+      inst
+      |> paged(project(repo) <> "/protected_branches", [], 500)
+      |> Forge.rules()
+      |> Enum.filter(&Releases.glob?(&1["name"], branch))
+
+    signed =
+      case get(inst, project(repo) <> "/push_rule", tries: 1) do
+        {:ok, %{body: %{"reject_unsigned_commits" => true}}} -> true
+        _ -> false
+      end
+
+    {:ok, %{review: rules != [] and Enum.all?(rules, &no_one?/1), signed: signed}}
+  end
+
+  @impl Ket.Forges.Forge
+  def set_default_branch(inst, repo, branch),
+    do: send_json(inst, "PUT", project(repo), %{default_branch: branch})
+
+  @impl Ket.Forges.Forge
+  def ensure_webhook(inst, repo, hook) do
+    path = project(repo) <> "/hooks"
+
+    body = %{
+      url: hook.url,
+      token: hook.secret,
+      push_events: true,
+      tag_push_events: true,
+      merge_requests_events: true,
+      releases_events: true,
+      deployment_events: true,
+      pipeline_events: true,
+      job_events: true,
+      enable_ssl_verification: true
+    }
+
+    inst |> paged(path, [], 500) |> Forge.hook(hook.url, fn -> post(inst, path, body) end)
+  end
+
+  # 0: no one pushes, 40: maintainers merge
+  @impl Ket.Forges.Forge
+  def protect_branch(inst, repo, branch, review) do
+    path = project(repo) <> "/protected_branches"
+
+    with {:ok, rules, _} <- paged(inst, path, [], 500) do
+      if Enum.any?(rules, &(&1["name"] == branch)),
+        do: {:ok, :exists},
+        else:
+          post(inst, path, %{
+            name: branch,
+            push_access_level: if(review, do: 0, else: 40),
+            merge_access_level: 40,
+            allow_force_push: false
+          })
+    end
+  end
+
+  defp no_one?(%{"push_access_levels" => levels}),
+    do: Enum.all?(levels, &(&1["access_level"] == 0 and is_nil(&1["user_id"])))
+
+  defp no_one?(_rule), do: false
+
+  # the Commits API checks each changed file against the commit that last touched it, not the branch head
+  @impl Ket.Forges.Forge
+  def commit_files(inst, repo, c) do
+    body = %{
+      branch: c.branch,
+      commit_message: c.message,
+      author_name: c.author.name,
+      author_email: c.author.email
+    }
+
+    body = if c.create, do: Map.put(body, :start_sha, c.parent), else: body
+
+    with {:ok, actions} <- HTTP.collect(c.files, &actions(inst, repo, c.parent, &1)),
+         {:ok, %{body: %{"id" => sha}}} <-
+           post(inst, project(repo) <> "/repository/commits", Map.put(body, :actions, actions)) do
+      {:ok, sha}
+    else
+      {:ok, _} -> {:error, "unexpected answer of the Commits API"}
+      error -> error
+    end
+  end
+
+  defp actions(inst, repo, parent, f) do
+    with {:ok, last} <- last_commit(inst, repo, parent, f) do
+      base = %{file_path: f.path, last_commit_id: last}
+
+      {:ok,
+       if f.content == nil do
+         [Map.put(base, :action, "delete")]
+       else
+         write =
+           Map.merge(base, %{
+             action: if(f.old, do: "update", else: "create"),
+             content: Base.encode64(f.content),
+             encoding: "base64"
+           })
+
+         if f.mode == "100755",
+           do: [write, %{action: "chmod", file_path: f.path, execute_filemode: true}],
+           else: [write]
+       end}
+    end
+  end
+
+  defp last_commit(_inst, _repo, _parent, %{old: nil}), do: {:ok, nil}
+
+  defp last_commit(inst, repo, parent, f) do
+    path = "#{project(repo)}/repository/files/#{URI.encode_www_form(f.path)}"
+
+    case get(inst, path, query: %{"ref" => parent}) do
+      {:ok, %{body: %{"last_commit_id" => id}}} -> {:ok, id}
+      {:ok, _} -> {:ok, nil}
+      error -> error
+    end
+  end
+
+  @impl Ket.Forges.Forge
+  def create_pr(inst, repo, pr) do
+    body = %{
+      title: pr.title,
+      description: pr.body,
+      source_branch: pr.source,
+      target_branch: pr.target,
+      remove_source_branch: true
+    }
+
+    with {:ok, %{body: b}} <- post(inst, project(repo) <> "/merge_requests", body),
+         do: {:ok, %{number: b["iid"], url: b["web_url"]}}
+  end
+
+  # --- merge requests (14 §7.5) --------------------------------------------------------------------------------------
+
+  defp mr(repo, number), do: "#{project(repo)}/merge_requests/#{number}"
+
+  @impl Ket.Forges.Forge
+  def pulls(inst, repo, opts) do
+    with {:ok, list, _} <-
+           paged(
+             inst,
+             project(repo) <> "/merge_requests",
+             [query: %{"state" => "opened"}],
+             Keyword.get(opts, :limit, 1000)
+           ),
+         do: {:ok, Enum.map(list, &pull_of/1)}
+  end
+
+  @impl Ket.Forges.Forge
+  def pull(inst, repo, number, _opts) do
+    with {:ok, %{body: b}} <- get(inst, mr(repo, number)), do: {:ok, pull_of(b)}
+  end
+
+  defp pull_of(m) do
+    state = Map.get(%{"merged" => :merged, "closed" => :closed}, m["state"], :open)
+
+    %{
+      number: m["iid"],
+      url: m["web_url"],
+      title: m["title"],
+      state: state,
+      draft: m["draft"] == true,
+      fork: m["source_project_id"] != m["target_project_id"],
+      source: m["source_branch"],
+      target: m["target_branch"],
+      sha: m["sha"],
+      author: account(m["author"]),
+      # a fast-forward merge makes no commit: the head itself is on the target branch
+      merge_sha:
+        if(state == :merged, do: m["merge_commit_sha"] || m["squash_commit_sha"] || m["sha"]),
+      merged_by: account(m["merge_user"] || m["merged_by"]),
+      merge_base: get_in(m, ["diff_refs", "base_sha"]),
+      version: nil
+    }
+  end
+
+  defp account(%{"id" => id, "username" => login} = u) do
+    email = u["public_email"]
+    %{id: to_string(id), login: login, email: if(email in [nil, ""], do: nil, else: email)}
+  end
+
+  defp account(_), do: nil
+
+  # GitLab does not say which commit was approved: an approval is the head's when it came after the head did
+  @impl Ket.Forges.Forge
+  def reviews(inst, repo, pull) do
+    with {:ok, %{body: approvals}} <- get(inst, mr(repo, pull.number) <> "/approvals"),
+         {:ok, versions, _} <- paged(inst, mr(repo, pull.number) <> "/versions", [], 1000) do
+      since =
+        for %{"head_commit_sha" => sha, "created_at" => at} <- versions,
+            sha == pull.sha,
+            time = GitHub.parse_time(at),
+            do: time
+
+      # the newest: after a force-push back to the head an approval of what was there in between is not the head's
+      since = Enum.max(since, DateTime, fn -> nil end)
+
+      approved =
+        for a <- approvals["approved_by"] || [], user = account(a["user"]) do
+          at = GitHub.parse_time(a["approved_at"])
+          current? = since != nil and at != nil and DateTime.compare(at, since) != :lt
+          %{user: user, state: :approved, sha: if(current?, do: pull.sha), at: at}
+        end
+
+      {:ok, approved ++ change_requests(inst, repo, pull)}
+    end
+  end
+
+  # reviewer states exist on newer versions only
+  defp change_requests(inst, repo, pull) do
+    case get(inst, mr(repo, pull.number) <> "/reviewers", tries: 1) do
+      {:ok, %{body: list}} when is_list(list) ->
+        for %{"state" => "requested_changes"} = r <- list, user = account(r["user"]) do
+          %{user: user, state: :changes_requested, sha: nil, at: nil}
+        end
+
+      _ ->
+        []
+    end
+  end
+
+  # lists come without diff_refs
+  @impl Ket.Forges.Forge
+  def merge_base(_inst, _repo, %{merge_base: sha}) when is_binary(sha), do: {:ok, sha}
+
+  def merge_base(inst, repo, pull) do
+    case pull(inst, repo, pull.number, []) do
+      {:ok, %{merge_base: sha}} when is_binary(sha) -> {:ok, sha}
+      {:ok, _} -> {:error, "GitLab is still preparing the merge request's diff"}
+      error -> error
+    end
+  end
+
+  # `public_email` is one the user confirmed; only the account's own page has it
+  @impl Ket.Forges.Forge
+  def user(inst, %{id: nil, login: login}) do
+    case get(inst, "/users", query: %{"username" => login || ""}) do
+      {:ok, %{body: [%{"id" => id} | _]}} -> user(inst, %{id: to_string(id), login: login})
+      {:ok, _} -> {:error, "GitLab has no user #{login}"}
+      error -> error
+    end
+  end
+
+  def user(inst, %{id: id}) do
+    with {:ok, %{body: b}} <- get(inst, "/users/#{URI.encode(id)}") do
+      case account(b) do
+        nil -> {:error, "GitLab has no user #{id}"}
+        u -> {:ok, u}
+      end
+    end
+  end
+
+  @impl Ket.Forges.Forge
+  def approve(inst, repo, pull),
+    do: post(inst, mr(repo, pull.number) <> "/approve", %{sha: pull.sha})
+
+  @impl Ket.Forges.Forge
+  def merge(_inst, _repo, _pull, "rebase"),
+    do:
+      {:error,
+       "GitLab merges the way the project is set up (Settings > Merge requests): leave method out, or use merge or squash"}
+
+  def merge(inst, repo, pull, method) do
+    body = %{sha: pull.sha}
+    body = if method, do: Map.put(body, :squash, method == "squash"), else: body
+
+    with {:ok, %{body: b}} <- send_json(inst, "PUT", mr(repo, pull.number) <> "/merge", body),
+         do: {:ok, pull_of(b).merge_sha}
+  end
+
+  @impl Ket.Forges.Forge
+  def close_pull(inst, repo, pull),
+    do: send_json(inst, "PUT", mr(repo, pull.number), %{state_event: "close"})
+
+  @impl Ket.Forges.Forge
+  def post_status(inst, repo, sha, s) do
+    body = %{
+      name: s.context,
+      state: if(s.state in [:failure, :error], do: "failed", else: s.state),
+      description: Forge.cut(s.description, 255),
+      target_url: s.url
+    }
+
+    # the same state twice is refused as a transition
+    case post(inst, "#{project(repo)}/statuses/#{sha}", body) do
+      {:error, msg} = e -> if msg =~ "Cannot transition status", do: {:ok, nil}, else: e
+      ok -> ok
     end
   end
 
@@ -309,10 +654,12 @@ defmodule Ket.Forges.GitLab do
   @impl Ket.Forges.Forge
   def events(headers, nil) do
     if headers["x-gitlab-event"] in [
+         "Push Hook",
          "Release Hook",
          "Tag Push Hook",
          "Deployment Hook",
-         "Job Hook"
+         "Job Hook",
+         "Merge Request Hook"
        ],
        do: [:sync],
        else: []
@@ -326,6 +673,20 @@ defmodule Ket.Forges.GitLab do
     do: [{:release, release(Map.put(b, "tag_name", b["tag"]), b["url"] || "")}]
 
   defp event("Tag Push Hook", _b), do: [:sync]
+
+  defp event("Push Hook", %{"ref" => "refs/heads/" <> branch} = b) do
+    user = account(%{"id" => b["user_id"], "username" => b["user_username"]})
+
+    [
+      {:push,
+       %{branch: branch, sha: b["after"], user: if(b["user_id"] && b["user_username"], do: user)}}
+    ]
+  end
+
+  defp event("Push Hook", _b), do: [:sync]
+
+  defp event("Merge Request Hook", %{"object_attributes" => %{"iid" => n}}),
+    do: [{:pull_request, n}]
 
   defp event("Deployment Hook", %{"status" => "success"} = b),
     do: [

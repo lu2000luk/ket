@@ -1,0 +1,20 @@
+{
+  "vars_schema": {
+    "type": "object",
+    "properties": {
+      "sites": {
+        "type": "string",
+        "description": "The websites the policy covers",
+        "default": "its websites",
+        "maxLength": 500
+      },
+      "settings_link": {
+        "type": "string",
+        "description": "Page where visitors change their choice (https://…)",
+        "pattern": "^https://[^\\s()<>]+$",
+        "maxLength": 1000
+      }
+    }
+  },
+  "filled_by": {}
+}

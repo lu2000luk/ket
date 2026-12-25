@@ -4,7 +4,7 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Settings2, Sparkles } from "lucide-react";
+import { CircleDot, Settings2, Sparkles, UserCheck } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { ViewBand } from "@/components/dashboards/view-page";
 import { Choice } from "@/components/data/parts";
@@ -255,7 +255,7 @@ const BULK_MAX = 100;
 
 function FeedbackTable({ search }: { search: FeedbackSearch }) {
   const api = useApi();
-  const { org, project, env } = Route.useRouteContext();
+  const { org, project, env, me } = Route.useRouteContext();
   const params = Route.useParams();
   const navigate = useNavigate({ from: Route.fullPath });
   const members = useMembers(org.id);
@@ -275,6 +275,10 @@ function FeedbackTable({ search }: { search: FeedbackSearch }) {
   const rows = q.data?.pages.flatMap((p) => p.feedback);
   const list = rows ?? [];
   const writable = can(project, "feedback:write");
+  const bulk = useOpMutation<{ updated: number }>("feedback.bulk_update", {
+    onSuccess: (r) => toast.success(t("fb.bulk_done", { n: formatNumber(r.updated) })),
+    onError: (e) => toast.error(e),
+  });
   const allOn = list.length > 0 && selected.size >= Math.min(list.length, BULK_MAX);
   const toggle = (id: string, on: boolean) =>
     setSelected((s) => {
@@ -405,6 +409,26 @@ function FeedbackTable({ search }: { search: FeedbackSearch }) {
               state: (prev) => ({ ...prev, feedbackList: search }) as typeof prev,
             })
           }
+          rowActions={(r) => [
+            writable && {
+              id: "status",
+              label: t("fb.bulk_set_status"),
+              icon: <CircleDot aria-hidden />,
+              items: STATUSES.map((status) => ({
+                id: status,
+                label: t(`fb.status_${status}` as MessageKey),
+                checked: r.status === status,
+                onSelect: () => bulk.mutate({ env_id: env.id, ids: [r.id], status }),
+              })),
+            },
+            writable && {
+              id: "assign",
+              label: t("fb.assign_me"),
+              icon: <UserCheck aria-hidden />,
+              onSelect: () =>
+                bulk.mutate({ env_id: env.id, ids: [r.id], assignee_member_id: me.member.id }),
+            },
+          ]}
           toolbar={
             <FilterBar filters={filters} className="flex-1">
               <SearchBox search={search} />

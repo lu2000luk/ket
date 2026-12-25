@@ -3,7 +3,7 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ClipboardList, Plus } from "lucide-react";
+import { Archive, ArchiveRestore, ClipboardList, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -108,6 +108,15 @@ function SurveyTable({ archived }: { archived: boolean }) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next ?? undefined,
   });
+  const archive = useOpMutation<Survey>("surveys.update", {
+    onSuccess: (r) => toast.success(r.archived ? t("fb.survey_archived") : t("fb.survey_restored")),
+    onError: (e) => toast.error(e),
+  });
+  const remove = useOpMutation("surveys.delete", {
+    onSuccess: () => toast.success(t("fb.survey_deleted")),
+    onError: (e) => toast.error(e),
+  });
+  const write = can(project, "surveys:write");
   if (q.isError && !q.data)
     return <QueryError error={q.error} retry={() => q.refetch()} className="" />;
   const columns: Column<Survey>[] = [
@@ -170,6 +179,26 @@ function SurveyTable({ archived }: { archived: boolean }) {
           params: { ...params, surveyId: s.id },
         })
       }
+      rowActions={(s) => [
+        write && {
+          id: "archive",
+          label: s.archived ? t("fb.restore") : t("fb.archive"),
+          icon: s.archived ? <ArchiveRestore aria-hidden /> : <Archive aria-hidden />,
+          onSelect: () =>
+            archive.mutate({ project_id: project.id, id: s.id, archived: !s.archived }),
+        },
+        write && {
+          id: "delete",
+          label: t("fb.delete"),
+          icon: <Trash2 aria-hidden />,
+          destructive: true,
+          confirm: {
+            title: t("fb.delete_survey_title", { name: s.name }),
+            description: t("fb.delete_survey_body"),
+          },
+          onSelect: () => remove.mutateAsync({ project_id: project.id, id: s.id }),
+        },
+      ]}
       empty={
         <EmptyState
           icon={<ClipboardList aria-hidden />}

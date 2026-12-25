@@ -1,0 +1,195 @@
+{
+  "change": {
+    "group": "workers",
+    "kind": "deploy",
+    "ms": 1793491200000,
+    "script": "shop-api",
+    "source_ref": "cloudflare:f0a1b2c3-0001",
+    "tags": [
+      "cloudflare",
+      "workers"
+    ],
+    "text": "Cloudflare: update worker shop-api by d***@e***.com"
+  },
+  "edge": null,
+  "logs": [
+    {
+      "attrs": {
+        "cloudflare.dataset": "audit_logs_v2",
+        "cloudflare.AccountID": "9a7806061c88ada191ed06f989cc3dac",
+        "cloudflare.AccountName": "Shop",
+        "cloudflare.ActionDescription": "Update Worker script",
+        "cloudflare.ActionResult": "success",
+        "cloudflare.ActionTimestamp": 1793491200000000000,
+        "cloudflare.ActionType": "update",
+        "cloudflare.ActorContext": "dash",
+        "cloudflare.ActorEmail": "dana@example.com",
+        "cloudflare.ActorID": "a1",
+        "cloudflare.ActorIPAddress": "203.0.113.0",
+        "cloudflare.ActorType": "user",
+        "cloudflare.AuditLogID": "f0a1b2c3-0001",
+        "cloudflare.Raw": {
+          "cf_ray_id": "8f3a1c2d4e5f6080",
+          "method": "PUT",
+          "status_code": 200,
+          "uri": "/accounts/9a7806061c88ada191ed06f989cc3dac/workers/scripts/shop-api"
+        },
+        "cloudflare.ResourceID": "shop-api",
+        "cloudflare.ResourceProduct": "workers",
+        "cloudflare.ResourceType": "script"
+      },
+      "body": "update workers script shop-api success",
+      "event": "cloudflare.audit_logs_v2",
+      "ns": 1793491200000000000,
+      "service": "cloudflare-audit",
+      "severity": 9
+    }
+  ]
+}
+{
+  "change": {
+    "group": "dns",
+    "kind": "infra",
+    "ms": 1793491201000,
+    "script": null,
+    "source_ref": "cloudflare:f0a1b2c3-0002",
+    "tags": [
+      "cloudflare",
+      "dns"
+    ],
+    "text": "Cloudflare: create DNS record in example.com by d***@e***.com"
+  },
+  "edge": null,
+  "logs": [
+    {
+      "attrs": {
+        "cloudflare.dataset": "audit_logs_v2",
+        "cloudflare.ActionResult": "success",
+        "cloudflare.ActionTimestamp": 1793491201000000000,
+        "cloudflare.ActionType": "create",
+        "cloudflare.ActorEmail": "dana@example.com",
+        "cloudflare.ActorType": "user",
+        "cloudflare.AuditLogID": "f0a1b2c3-0002",
+        "cloudflare.Raw": {
+          "method": "POST",
+          "uri": "/zones/z1/dns_records"
+        },
+        "cloudflare.ResourceID": "rec1",
+        "cloudflare.ResourceProduct": "dns_records",
+        "cloudflare.ResourceType": "record",
+        "cloudflare.ZoneName": "example.com"
+      },
+      "body": "create dns_records record rec1 success",
+      "event": "cloudflare.audit_logs_v2",
+      "ns": 1793491201000000000,
+      "service": "cloudflare-audit",
+      "severity": 9
+    }
+  ]
+}
+{
+  "change": null,
+  "edge": null,
+  "logs": [
+    {
+      "attrs": {
+        "cloudflare.dataset": "audit_logs_v2",
+        "cloudflare.ActionResult": "success",
+        "cloudflare.ActionTimestamp": 1793491202000000000,
+        "cloudflare.ActionType": "view",
+        "cloudflare.AuditLogID": "f0a1b2c3-0003",
+        "cloudflare.ResourceProduct": "dns_records",
+        "cloudflare.ResourceType": "record",
+        "cloudflare.ZoneName": "example.com"
+      },
+      "body": "view dns_records record success",
+      "event": "cloudflare.audit_logs_v2",
+      "ns": 1793491202000000000,
+      "service": "cloudflare-audit",
+      "severity": 9
+    }
+  ]
+}
+{
+  "change": null,
+  "edge": null,
+  "logs": [
+    {
+      "attrs": {
+        "cloudflare.dataset": "audit_logs_v2",
+        "cloudflare.ActionResult": "failure",
+        "cloudflare.ActionTimestamp": 1793491203000000000,
+        "cloudflare.ActionType": "delete",
+        "cloudflare.AuditLogID": "f0a1b2c3-0004",
+        "cloudflare.ResourceProduct": "dns_records",
+        "cloudflare.ResourceType": "record",
+        "cloudflare.ZoneName": "example.com"
+      },
+      "body": "delete dns_records record failure",
+      "event": "cloudflare.audit_logs_v2",
+      "ns": 1793491203000000000,
+      "service": "cloudflare-audit",
+      "severity": 9
+    }
+  ]
+}
+{
+  "change": {
+    "group": "cache",
+    "kind": "infra",
+    "ms": 1793491204000,
+    "script": null,
+    "source_ref": "cloudflare:f0a1b2c3-0005",
+    "tags": [
+      "cloudflare",
+      "cache"
+    ],
+    "text": "Cloudflare: create cache in example.com"
+  },
+  "edge": null,
+  "logs": [
+    {
+      "attrs": {
+        "cloudflare.dataset": "audit_logs_v2",
+        "cloudflare.ActionResult": "success",
+        "cloudflare.ActionTimestamp": 1793491204000000000,
+        "cloudflare.ActionType": "create",
+        "cloudflare.AuditLogID": "f0a1b2c3-0005",
+        "cloudflare.Raw": {
+          "method": "POST",
+          "uri": "/zones/z1/purge_cache"
+        },
+        "cloudflare.ResourceProduct": "cache",
+        "cloudflare.ResourceType": "purge",
+        "cloudflare.ZoneName": "example.com"
+      },
+      "body": "create cache purge success",
+      "event": "cloudflare.audit_logs_v2",
+      "ns": 1793491204000000000,
+      "service": "cloudflare-audit",
+      "severity": 9
+    }
+  ]
+}
+{
+  "change": null,
+  "edge": null,
+  "logs": [
+    {
+      "attrs": {
+        "cloudflare.dataset": "audit_logs_v2",
+        "cloudflare.ActionResult": "success",
+        "cloudflare.ActionTimestamp": 1793491205000000000,
+        "cloudflare.ActionType": "update",
+        "cloudflare.AuditLogID": "f0a1b2c3-0006",
+        "cloudflare.ResourceProduct": "members",
+        "cloudflare.ResourceType": "member"
+      },
+      "body": "update members member success",
+      "event": "cloudflare.audit_logs_v2",
+      "ns": 1793491205000000000,
+      "service": "cloudflare-audit",
+      "severity": 9
+    }
+  ]
+}

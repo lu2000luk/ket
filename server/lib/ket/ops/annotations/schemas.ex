@@ -11,15 +11,23 @@ defmodule Ket.Ops.Annotations.Item do
     type: :object,
     properties: %{
       id: %Schema{type: :string, description: "`ann_` id"},
-      project_id: %Schema{type: :string},
+      project_id: %Schema{type: :string, description: "`prj_` id"},
       env_id: %Schema{
         type: :string,
         nullable: true,
         description: "null: every env of the project"
       },
-      scope: %Schema{type: :string, enum: Annotation.scopes()},
+      scope: %Schema{
+        type: :string,
+        enum: Annotation.scopes(),
+        description: "where it shows: every time chart, one dashboard's tiles or one insight"
+      },
       scope_id: %Schema{type: :string, nullable: true, description: "`dsh_` or `ins_` id"},
-      starts_at: %Schema{type: :string, format: :"date-time"},
+      starts_at: %Schema{
+        type: :string,
+        format: :"date-time",
+        description: "the moment, or the start of the range"
+      },
       ends_at: %Schema{
         type: :string,
         format: :"date-time",
@@ -31,26 +39,67 @@ defmodule Ket.Ops.Annotations.Item do
         description: "an automatic range still running (a firing incident)"
       },
       text: %Schema{type: :string, description: "inline Markdown (bold, italics, links, code)"},
-      kind: %Schema{type: :string, enum: Annotation.kinds()},
-      source: %Schema{type: :string, enum: Annotation.sources()},
+      kind: %Schema{
+        type: :string,
+        enum: Annotation.kinds(),
+        description: "what it marks: manual (a member's note), api, grafana or an automatic kind"
+      },
+      source: %Schema{type: :string, enum: Annotation.sources(), description: "what wrote it"},
       source_ref: %Schema{
         type: :string,
         nullable: true,
         description: "the entity an automatic annotation describes"
       },
-      tags: %Schema{type: :array, items: %Schema{type: :string}},
+      tags: %Schema{
+        type: :array,
+        items: %Schema{type: :string},
+        description: "labels to filter by, here and in Grafana"
+      },
       color: %Schema{type: :string, description: "chart-1..chart-8"},
-      url: %Schema{type: :string, nullable: true},
-      created_by: %Schema{type: :string, nullable: true},
+      url: %Schema{type: :string, nullable: true, description: "a link to what it marks"},
+      created_by: %Schema{
+        type: :string,
+        nullable: true,
+        description: "the member, key or script id, or the Grafana login; null: automatic"
+      },
       hidden: %Schema{type: :boolean, description: "hidden by a member (annotations.hide)"},
-      hidden_at: %Schema{type: :string, format: :"date-time", nullable: true},
+      hidden_at: %Schema{
+        type: :string,
+        format: :"date-time",
+        nullable: true,
+        description: "when it was hidden"
+      },
       visible: %Schema{
         type: :boolean,
         description:
           "shown on charts: not hidden and its kind on for its env (annotations.settings_get)"
       },
-      created_at: %Schema{type: :string, format: :"date-time"},
-      updated_at: %Schema{type: :string, format: :"date-time"}
+      grafana: %Schema{
+        type: :array,
+        description: "its copies in Grafana, one per `grafana` integration that syncs it",
+        items: %Schema{
+          type: :object,
+          properties: %{
+            integration_id: %Schema{type: :string, description: "`int_` id"},
+            url: %Schema{type: :string, nullable: true, description: "where it shows in Grafana"},
+            deleted: %Schema{
+              type: :boolean,
+              description:
+                "deleted in Grafana, so hidden here (annotations.unhide creates it again)"
+            }
+          }
+        }
+      },
+      created_at: %Schema{
+        type: :string,
+        format: :"date-time",
+        description: "when the row was written"
+      },
+      updated_at: %Schema{
+        type: :string,
+        format: :"date-time",
+        description: "when the row last changed"
+      }
     }
   })
 
@@ -76,6 +125,10 @@ defmodule Ket.Ops.Annotations.Item do
       hidden: a.hidden_at != nil,
       hidden_at: a.hidden_at,
       visible: Annotations.visible?(a, rules),
+      grafana:
+        for {int, %{"grafana_id" => _} = st} <- Enum.sort(a.grafana || %{}) do
+          %{integration_id: int, url: st["url"], deleted: st["deleted"] == true}
+        end,
       created_at: a.inserted_at,
       updated_at: a.updated_at
     }
@@ -105,6 +158,7 @@ defmodule Ket.Ops.Annotations.Item do
           hidden: false,
           hidden_at: nil,
           visible: true,
+          grafana: [],
           created_at: "2026-12-10T09:00:01.000000Z",
           updated_at: "2026-12-10T09:00:01.000000Z"
         },
@@ -167,7 +221,12 @@ defmodule Ket.Ops.Annotations.Common do
         description: "`dsh_` (scope dashboard) or `ins_` (scope insight)"
       },
       env_id: env(),
-      tags: %Schema{type: :array, maxItems: 20, items: %Schema{type: :string, maxLength: 64}},
+      tags: %Schema{
+        type: :array,
+        maxItems: 20,
+        items: %Schema{type: :string, maxLength: 64},
+        description: "labels to filter by"
+      },
       color: %Schema{
         type: :string,
         enum: Annotation.colors(),
@@ -176,7 +235,8 @@ defmodule Ket.Ops.Annotations.Common do
       url: %Schema{
         type: :string,
         maxLength: 2000,
-        description: "an http(s) link to what it marks"
+        nullable: true,
+        description: "an http(s) link to what it marks; null: none"
       }
     }
 

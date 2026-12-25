@@ -24,11 +24,11 @@ interface Utils {
   app: { db<N extends Open<Extract<keyof ConnectorMap, string>>>(name: N): ConnectorClient<N extends keyof ConnectorMap ? ConnectorMap[N] : unknown> };
   /** fetch with secret refs, timeout and JSON helpers. Sent as {url_ref, …} straight to bridge op net.fetch (no global fetch);
    *  global fetch() also works for plain URLs via the Egress entrypoint. */
-  fetch(url: string | SecretRef, init?: Omit<RequestInit, "headers" | "cache"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; /** Response cache (R-35, 16 §15; planned, #319): off unless set; "http" follows the response's cache headers (RFC 9111). The response carries ket-cache: hit | stale | revalidated | miss | bypass */ cache?: "http" | FetchCacheOptions; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>;
+  fetch(url: string | SecretRef, init?: Omit<RequestInit, "headers" | "cache"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; /** Response cache (planned): off unless set; "http" follows the response's cache headers (RFC 9111). The response carries ket-cache: hit | stale | revalidated | miss | bypass */ cache?: "http" | FetchCacheOptions; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>;
   /** Built on utils.fetch; multipart when files are present. */
   discordWebhook(url: string | SecretRef, msg: DiscordMessage): Promise<WebhookResult>;
   slackWebhook(url: string | SecretRef, msg: SlackMessage): Promise<WebhookResult>;
-  /** sign: Standard Webhooks (webhook-id / webhook-timestamp / webhook-signature "v1,<base64 HMAC-SHA256>"), same as every Ket-originated webhook (08 §3.3). */
+  /** sign: Standard Webhooks (webhook-id / webhook-timestamp / webhook-signature "v1,<base64 HMAC-SHA256>"), same as every Ket-originated webhook. */
   webhook(url: string | SecretRef, body: JsonValue, opts?: { method?: "POST" | "PUT"; headers?: Record<string, string | SecretRef>;
           sign?: { secret: SecretName } }): Promise<WebhookResult>;
   /** Sends through a notification_channel integration of the env (Discord, Slack, ntfy, Telegram, …). Background and durable hooks only:
@@ -42,22 +42,59 @@ interface Utils {
   smartDecide(req: DecideBase & { mode: "pickModel"; models: DecidingSet | ReadonlyArray<ModelRef> }): Promise<ModelRef | undefined>;
   smartDecide<T extends string>(req: DecideBase & { mode: "classify"; labels: ReadonlyArray<T> | Readonly<Record<T, string>> }): Promise<T | undefined>;
   smartDecide(req: DecideBase & { mode: "boolean"; question: string }): Promise<boolean | undefined>;
-  /** Functions exposed by Elixir hook modules via ext_functions/0 (§13). */
+  /** Functions exposed by Elixir hook modules via ext_functions/0. */
   ext: { readonly [name: string]: (args: JsonObject) => Promise<JsonValue> };
-  /** Scratch runs only (§22); elsewhere every call throws forbidden_capability. */
+  /** Scratch runs only; elsewhere every call throws forbidden_capability. */
   scratchpad: ScratchpadUtils;
-  /** The script's own spans in its invocation's request trace (13 §23); no capability; no-ops outside a recorded request. */
+  /** The script's own spans in its invocation's request trace; no capability; no-ops outside a recorded request. */
   trace: TraceUtils;
-  /** Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: "read" | "write" }). */
+  /** Ad spend rows of spend sources; needs capabilities({ adSpend: "read" | "write" }). */
   adSpend: AdSpendUtils;
-  /** Chart annotations of the script's project (22 §20); needs capabilities({ annotations: "read" | "write" }). */
+  /** Chart annotations of the script's project; needs capabilities({ annotations: "read" | "write" }). */
   annotations: AnnotationsUtils;
-  /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: "read" }). */
+  /** Legal documents of the script's project; needs capabilities({ legal: "read" | "write" }). */
+  legal: LegalUtils;
+  /** KRM series, PromQL and monitors of the env; needs capabilities({ metrics: "read" }). */
   metrics: MetricsApi;
-  /** Ket on Railway (27 §18.1); needs capabilities({ railway: "read" }), scale.apply needs railway: "admin". */
+  /** Ket on Railway; needs capabilities({ railway: "read" }), scale.apply needs railway: "admin". */
   railway: RailwayApi;
-  /** Surveys linked to form platforms (14 §10.4); no capability. */
+  /** Another Ket instance by the name of its integration; needs capabilities({ ketPeers: { "<name>": "read" | "write" } }).
+   *  `env`: the environment its calls name when they give none. */
+  ket: { connect<N extends Open<Extract<keyof PeerMap, string>>>(name: N, opts?: { env?: string }): KetPeerClient<N extends keyof PeerMap ? PeerMap[N] : unknown> };
+  /** Traces, logs and metrics of the env and its federated sources; needs capabilities({ obs: "read" }). */
+  obs: ObsUtils;
+  /** Cloudflare; needs capabilities({ cloudflare: "read" }), setWorkerExport needs cloudflare: "admin". */
+  cloudflare: CloudflareApi;
+  /** Surveys linked to form platforms; no capability. */
   surveys: SurveysUtils;
+  /** Cap, the proof-of-work CAPTCHA; no capability. */
+  cap: CapUtils;
+}
+```
+
+### `CapUtils`
+
+```ts
+interface CapUtils {
+  /** Checks a visitor's Cap token with the Cap server of a `cap` integration (cap.verify). Single use: a second check
+   *  of the same token fails. success is true only when Cap accepted it; unavailable: the Cap server did not answer,
+   *  so the token was not judged. Allowed in every hook class, within the hook's deadline. */
+  verify(integration: string, token: string): Promise<CapResult>;
+}
+```
+
+### `CapResult`
+
+```ts
+interface CapResult {
+  success: boolean;
+  /** Why not: "Token expired", "Token not found" (used before or made up) … */
+  error: string | null;
+  unavailable: boolean;
+  /** The action the widget was solved for, when it names one. */
+  action: string | null;
+  riskFlags: ReadonlyArray<string>;
+  behavior: JsonObject | null;
 }
 ```
 

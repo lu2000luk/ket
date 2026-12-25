@@ -3,7 +3,7 @@
 // insights.run returns for a saved one) as a table on the right. Save / Save as new / Delete go through
 // insights.create / update / delete like every insight.
 import { useNavigate } from "@tanstack/react-router";
-import { Copy, Ellipsis, LayoutDashboard, RefreshCw, Save, Trash2 } from "lucide-react";
+import { Copy, LayoutDashboard, RefreshCw, Save, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DataTable } from "@/components/charts/chart-frame";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
@@ -11,11 +11,10 @@ import { ConfirmDialog, SaveDialog } from "@/components/insights/dialogs";
 import { ChoiceField } from "@/components/insights/fields";
 import { Section } from "@/components/insights/options";
 import { Page, PageHeader, Panel } from "@/components/page";
-import { ChartSkeleton, EmptyState, QueryError } from "@/components/states";
+import { ChartSkeleton, EmptyState, ListSkeleton, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import type { SavedInsight } from "@/lib/insights/types";
@@ -153,32 +152,6 @@ export function SpendInsightEditor({
                 {t("dash.add_to")}
               </Button>
             )}
-            {canWrite && saved && (
-              <Menu>
-                <MenuTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("insights.more_actions")}
-                    />
-                  }
-                >
-                  <Ellipsis aria-hidden />
-                </MenuTrigger>
-                <MenuPopup align="end">
-                  <MenuItem onClick={() => setDialog("save_as")}>
-                    <Copy aria-hidden />
-                    {t("insights.save_as")}
-                  </MenuItem>
-                  <MenuSeparator />
-                  <MenuItem variant="destructive" onClick={() => setDialog("delete")}>
-                    <Trash2 aria-hidden />
-                    {t("insights.delete")}
-                  </MenuItem>
-                </MenuPopup>
-              </Menu>
-            )}
             {canWrite && (
               <Button size="sm" onClick={() => setDialog("save")}>
                 <Save aria-hidden />
@@ -186,6 +159,26 @@ export function SpendInsightEditor({
               </Button>
             )}
           </>
+        }
+        overflow={
+          canWrite && saved
+            ? [
+                {
+                  id: "save-as",
+                  label: t("insights.save_as"),
+                  icon: <Copy aria-hidden />,
+                  onSelect: () => setDialog("save_as"),
+                },
+                {
+                  id: "delete",
+                  label: t("insights.delete"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDialog("delete"),
+                },
+              ]
+            : []
         }
       />
 
@@ -206,7 +199,9 @@ export function SpendInsightEditor({
               </div>
             </Section>
             <Section title={t("ads.sources")}>
-              {!sources.isPending && list.length === 0 ? (
+              {sources.isPending ? (
+                <ListSkeleton rows={4} />
+              ) : list.length === 0 ? (
                 <p className="text-meta text-muted-foreground">{t("ads.no_sources")}</p>
               ) : (
                 <div className="flex flex-col gap-2">

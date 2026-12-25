@@ -25,13 +25,13 @@ defmodule Ket.Ops.Krm.MonitorsList do
           os: %Schema{type: :string, description: "linux, macos, windows or freebsd"},
           platform: %Schema{
             type: :string,
-            enum: ["railway"],
+            enum: ["railway", "cloudflare"],
             description: "only monitors a platform feeds (no agent)"
           },
           group_key: %Schema{
             type: :string,
             description:
-              "one platform group, e.g. `railway:<service id>` (a service and its replicas)"
+              "one platform group: `railway:<service id>` (a service and its replicas) or `cloudflare:<account id>`"
           },
           label: %Schema{type: :string, description: "`key` (has the label) or `key=value`"},
           profile_id: %Schema{type: :string, description: "monitors using this `krp_` profile"},
@@ -66,10 +66,10 @@ defmodule Ket.Ops.Krm.MonitorsList do
     limit/after. With env_id: that environment's; without: every environment of the org the caller may read.
     Filters: state (pending = never connected, online, degraded = collector errors, buffer drops, a rejected config
     or clock skew > 30 s, offline = silent past offline_after, disabled, retired = a platform replica that is gone),
-    os, label (`key` or `key=value`), profile_id, platform (railway: monitors fed by Railway, no agent), group_key,
-    q (name, description, hostname), hide_retired (leave out replicas that are gone). Railway rows carry
+    os, label (`key` or `key=value`), profile_id, platform (railway or
+    cloudflare: monitors fed by it, no agent), group_key, q (name, description, hostname), hide_retired (leave out replicas that are gone). Railway rows carry
     platform_ref (service, replica id, region, deployment, Railway status; on Ket's replicas the Erlang node and
-    roles) and group_key (a service and its replicas). Each row has its agent version, update_available, config_version
+    roles) and group_key (a service and its replicas), Cloudflare rows the Worker or zone and its account. Each row has its agent version, update_available, config_version
     and applied_version. Live collector states and the inventory: krm_monitors.status.
     """,
     permission: "monitors:read",
@@ -253,7 +253,7 @@ end
 
 defmodule Ket.Ops.Krm.MonitorsCreate do
   @moduledoc "Op `krm_monitors.create` (26 §9.1)."
-  alias Ket.Ops.Krm.{MonitorFields, MonitorView, Schemas}
+  alias Ket.Ops.Krm.{MonitorFields, MonitorView, Schemas, VaultRefs}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -320,15 +320,18 @@ defmodule Ket.Ops.Krm.MonitorsCreate do
 
   @impl true
   def run(actor, input, opts) do
+    seen = VaultRefs.seen(opts[:target], [])
+
     with {:ok, m} <-
            Ket.Krm.create_monitor(opts[:target], MonitorFields.attrs(input, opts), actor.id),
+         :ok <- VaultRefs.allowed(actor, opts[:target], [m.id], seen),
          do: {:ok, Schemas.monitor(m)}
   end
 end
 
 defmodule Ket.Ops.Krm.MonitorsUpdate do
   @moduledoc "Op `krm_monitors.update` (26 §9.1)."
-  alias Ket.Ops.Krm.{MonitorFields, MonitorView, Schemas}
+  alias Ket.Ops.Krm.{MonitorFields, MonitorView, Schemas, VaultRefs}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -375,7 +378,9 @@ defmodule Ket.Ops.Krm.MonitorsUpdate do
   @impl true
   def run(actor, input, opts) do
     with {:ok, m} <- Ket.Krm.get_monitor(opts[:target], input.monitor),
+         seen = VaultRefs.seen(opts[:target], [m.id]),
          {:ok, m} <- Ket.Krm.update_monitor(m, MonitorFields.attrs(input, opts), actor.id),
+         :ok <- VaultRefs.allowed(actor, opts[:target], [m.id], seen),
          do: {:ok, Schemas.monitor(Ket.Krm.status(m))}
   end
 end
@@ -515,7 +520,7 @@ end
 defmodule Ket.Ops.Krm.MonitorsInstallCommands do
   @moduledoc "Op `krm_monitors.install_commands` (26 §13.1)."
   alias Ket.Krm.Install
-  alias Ket.Ops.Krm.Schemas
+  alias Ket.Ops.Krm.{Schemas, VaultRefs}
   alias Ket.Ops.Proposals
   alias OpenApiSpex.Schema
 
@@ -562,6 +567,12 @@ defmodule Ket.Ops.Krm.MonitorsInstallCommands do
               command: %Schema{
                 type: :string,
                 description: "copyable; `<TOKEN>` unless a token was minted"
+              },
+              note: %Schema{
+                type: :string,
+                nullable: true,
+                description:
+                  "what the command still needs, e.g. this Ket has no binary for that system"
               }
             }
           }
@@ -583,6 +594,7 @@ defmodule Ket.Ops.Krm.MonitorsInstallCommands do
     Copyable commands that install the KRM agent for one monitor (`krm_` id or name): a service install per
     platform (linux, macos, freebsd on x86_64/aarch64 with curl + sha256 check + `krm service install`; windows in
     elevated PowerShell), the docker one-liner, Helm values and a manual krm.toml. Narrow with os, arch, method.
+    `note` says what a command still needs, e.g. when this Ket has no binary for that system (krm_downloads.list).
     The token shows as `<TOKEN>`; mint_token: true (monitors:admin, humans only) mints a new monitor token, embeds
     it and returns it once. endpoint defaults to this Ket's public URL.
     """,
@@ -606,7 +618,8 @@ defmodule Ket.Ops.Krm.MonitorsInstallCommands do
               arch: nil,
               command:
                 "docker run -d --name ket-krm --restart unless-stopped -e KRM_NAME=web-1 " <>
-                  "-e KRM_ENDPOINT=https://ket.example.com -e KRM_TOKEN=<TOKEN> ket-krm:1.4.0"
+                  "-e KRM_ENDPOINT=https://ket.example.com -e KRM_TOKEN=<TOKEN> ghcr.io/acme/ket-krm:1.4.0",
+              note: nil
             }
           ],
           token: nil,
@@ -637,9 +650,12 @@ defmodule Ket.Ops.Krm.MonitorsInstallCommands do
   end
 
   defp mint(actor, m, %{mint_token: true}, target) do
-    if Ket.Authz.can?(actor, "monitors:admin", target),
-      do: Ket.Krm.mint_token(m, %{}, actor.id),
-      else: {:error, Ket.Error.new(:forbidden, "minting a monitor token needs monitors:admin")}
+    if Ket.Authz.can?(actor, "monitors:admin", target) do
+      with :ok <- VaultRefs.token_allowed(actor, target, Ket.Krm.token_secrets(m, %{})),
+           do: Ket.Krm.mint_token(m, %{}, actor.id)
+    else
+      {:error, Ket.Error.new(:forbidden, "minting a monitor token needs monitors:admin")}
+    end
   end
 
   defp mint(_actor, _m, _input, _target), do: {:ok, nil, nil}
@@ -708,7 +724,7 @@ end
 
 defmodule Ket.Ops.Krm.MonitorsRotateToken do
   @moduledoc "Op `krm_monitors.rotate_token` (26 §9.2)."
-  alias Ket.Ops.Krm.Schemas
+  alias Ket.Ops.Krm.{Schemas, VaultRefs}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -787,11 +803,21 @@ defmodule Ket.Ops.Krm.MonitorsRotateToken do
     attrs = Map.take(Ket.Op.params(input), [:name, :scopes, :ip_allow, :expires_at])
 
     with {:ok, m} <- Ket.Krm.get_monitor(opts[:target], input.monitor),
+         scopes = rotated_scopes(m, attrs),
+         :ok <- VaultRefs.token_allowed(actor, opts[:target], Ket.Krm.token_secrets(m, scopes)),
          {:ok, token, key} <- Ket.Krm.rotate_token(m, input.grace_s || 86_400, attrs, actor.id) do
       {:ok, %{token: token, key: Schemas.token(key)}, %{token: [nil, key.id]}}
     else
       {:error, :not_live} -> {:error, Ket.Error.new(:conflict, "the token was revoked meanwhile")}
       error -> error
+    end
+  end
+
+  # a rotation keeps the newest token's scopes, `scopes` counts for a first token only
+  defp rotated_scopes(m, attrs) do
+    case Ket.Krm.tokens(m) do
+      [newest | _] -> %{scopes: newest.scopes}
+      [] -> attrs
     end
   end
 end

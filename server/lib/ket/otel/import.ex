@@ -13,6 +13,13 @@ defmodule Ket.Otel.Import do
   page could not keep its token. When the anti-join read fails the page is written whole and the token still
   guards the retry.
 
+  When a forward rule of the env takes pulled telemetry (`include_pulled`, 21 §5.2) the new items also go to the
+  WAL for the forwarders (`Ket.Otel.Forward.pulled/2`).
+
+  The install's `pull_filter` (KEX over a forward rule's variables) drops items before the anti-join: they count as
+  `filtered`. Of a trace every span of the page stays when one matches. A filter that no longer compiles fails the
+  page, so the pull's cursor stays before it.
+
   shortcut: the anti-join reads one statement per page with every trace id / metric name of the page as a bound
   array; split it into chunks if pages ever pass 10 000 items.
   """
@@ -20,8 +27,10 @@ defmodule Ket.Otel.Import do
   require Logger
 
   alias Ket.Error
+  alias Ket.Flags.KIR.Eval
   alias Ket.Ingest.{EnvConfig, Rows}
   alias Ket.Otel
+  alias Ket.Otel.Forward.{Item, Rule}
   alias Ket.Otel.{Normalize, Read, Settings}
 
   @signals %{"traces" => :traces, "logs" => :logs, "metrics" => :metrics}
@@ -31,7 +40,7 @@ defmodule Ket.Otel.Import do
 
   @doc """
   Writes one page of `signal` pulled by install `inst` (`id`, `kind`) into `env_id`: `{:ok, %{"read", "written",
-  "deduped", "rejected"}}` or `{:error, message}`. `opts` (after `config :ket, Ket.Otel.Import`): `:conn` (the
+  "deduped", "rejected", "filtered"}}` or `{:error, message}`. `opts` (after `config :ket, Ket.Otel.Import`): `:conn` (the
   insert's, default `:write`), `:read_conn` (the anti-join's, default `:read`), `:database` (default the
   configured analytics database), `:source` (default `import:<kind>`; Railway's log import writes `railway`, #573).
   """
@@ -40,7 +49,8 @@ defmodule Ket.Otel.Import do
   def write(inst, env_id, signal, request, token, opts \\ []) do
     opts = Keyword.merge(Application.get_env(:ket, __MODULE__, []), opts)
 
-    with {:ok, cfg} <- EnvConfig.fetch(env_id),
+    with {:ok, filter} <- filter(Map.get(inst, :config) || %{}),
+         {:ok, cfg} <- EnvConfig.fetch(env_id),
          {:ok, env} <- uuid(env_id, "env"),
          {:ok, int} <- uuid(inst.id, "int") do
       settings = cfg.otel |> Settings.effective() |> Map.put("max_items", @max_items)
@@ -56,22 +66,60 @@ defmodule Ket.Otel.Import do
         integration_id: Ecto.UUID.dump!(int)
       }
 
-      entries = Enum.map(result.entries, fn {k, c} -> {k, Map.merge(c, marks)} end)
+      marked = Enum.map(result.entries, fn {k, c} -> {k, Map.merge(c, marks)} end)
+      entries = keep(signal, marked, filter)
       fresh = fresh(signal, {env, int}, entries, opts)
 
       with :ok <- insert(signal, env_id, fresh, token, opts) do
+        forward(cfg, env_id, fresh)
+
         {:ok,
          %{
            "read" => result.items,
            "written" => length(fresh),
            "deduped" => length(entries) - length(fresh),
-           "rejected" => result.rejected
+           "rejected" => result.rejected,
+           "filtered" => length(marked) - length(entries)
          }}
       end
     else
       {:error, %Error{message: m}} -> {:error, m}
       {:error, m} when is_binary(m) -> {:error, m}
     end
+  end
+
+  @doc "`:ok`, or why `src` is not a filter of pulled items."
+  @spec check_filter(String.t()) :: :ok | {:error, String.t()}
+  def check_filter(src) do
+    case Rule.compile_filter(src) do
+      {:ok, _} -> :ok
+      {:error, %Error{message: m}} -> {:error, "pull_" <> m}
+    end
+  end
+
+  defp filter(%{"pull_filter" => src}) when is_binary(src) and src != "" do
+    with {:error, %Error{message: m}} <- Rule.compile_filter(src),
+         do:
+           {:error,
+            "nothing was imported: this version of Ket cannot read the integration's pull_filter (pull_#{m}). Correct it, or clear it to keep every item (integrations.update, config.pull_filter); the next run continues where this one stopped"}
+  end
+
+  defp filter(_config), do: {:ok, nil}
+
+  defp keep(_signal, entries, nil), do: entries
+
+  # shortcut: a trace is decided by its spans in this page; one that spans two pages can lose the spans of the page
+  # without a match, look the other page's up in otel_spans if that ever matters
+  defp keep("traces", entries, kir) do
+    kept = for {_, c} = e <- entries, keep?(kir, e), into: MapSet.new(), do: c.trace_id
+    Enum.filter(entries, fn {_, c} -> MapSet.member?(kept, c.trace_id) end)
+  end
+
+  defp keep(_signal, entries, kir), do: Enum.filter(entries, &keep?(kir, &1))
+
+  defp keep?(kir, entry) do
+    item = Item.new(entry, false)
+    Eval.eval_condition(kir, Item.vars(item), unit: item.trace_id) == {:ok, true}
   end
 
   defp uuid(id, prefix) do
@@ -81,6 +129,9 @@ defmodule Ket.Otel.Import do
       _ -> {:error, "invalid #{prefix} id"}
     end
   end
+
+  defp forward(%{forward: %{pulled: true}}, env_id, fresh), do: Otel.Forward.pulled(env_id, fresh)
+  defp forward(_cfg, _env_id, _fresh), do: :ok
 
   defp insert(_signal, _env_id, [], _token, _opts), do: :ok
 

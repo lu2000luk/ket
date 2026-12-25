@@ -15,7 +15,7 @@ import {
 } from "@/components/marketing/attribution";
 import { label, useScope } from "@/components/marketing/shared";
 import { Page, PageHeader, Panel } from "@/components/page";
-import { EmptyState, NoAccess, QueryError } from "@/components/states";
+import { ChartPanelSkeleton, EmptyState, NoAccess, QueryError } from "@/components/states";
 import { useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -86,6 +86,7 @@ function AttributionPage() {
   return (
     <Page>
       <PageHeader
+        loading={q.isPending}
         title={t("mk.attribution")}
         tabs={attributionTabs(base, can(project, "ad_spend:read"))}
         description={
@@ -104,6 +105,7 @@ function AttributionPage() {
         <QueryError error={q.error} retry={() => q.refetch()} />
       ) : (
         <>
+          {q.isPending && <ChartPanelSkeleton height={370} />}
           {r && groups.length > 0 && (
             <Panel className="p-4">
               <ChartFrame

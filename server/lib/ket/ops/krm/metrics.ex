@@ -939,8 +939,9 @@ defmodule Ket.Ops.Krm.MetricsProcesses do
     summary: "List the processes KRM agents report",
     description: """
     The Processes tab of a node: one row per monitor and process (process.pid, process.name) with the newest value
-    of each process.* metric (CPU, RSS, threads, FDs, IO, up) reported within lookback_s (default 300): the top N
-    by CPU and memory each agent sends and its named process watches. monitors (ids, names, globs) narrows.
+    of each process.* metric (CPU, RSS, threads, FDs, IO, uptime) reported within lookback_s (default 300): the top N
+    by CPU and memory each agent sends. Named process watches are the krm.watch.* metrics (krm.watch.up by watch):
+    read them with krm_metrics.latest or krm_metrics.query. monitors (ids, names, globs) narrows.
     """,
     permission: "analytics:read",
     scope: :environment,
@@ -989,8 +990,9 @@ defmodule Ket.Ops.Krm.MetricsContainers do
     summary: "List the containers KRM agents report",
     description: """
     The Containers tab of a node: one row per monitor and container (container.id, container.name) with the newest
-    value of each container.* metric (CPU, memory usage and limit, IO, network, restarts, state, health) reported
-    within lookback_s (default 300), with the container's labels (image, runtime). monitors narrows.
+    value of each container.* metric (CPU, memory usage and limit, IO, network, restarts, healthy) reported
+    within lookback_s (default 300), with the container's labels (image, runtime). The state (running, exited, ...)
+    is krm.container.state, 1 for the current state: read it with krm_metrics.latest. monitors narrows.
     """,
     permission: "analytics:read",
     scope: :environment,
@@ -1039,10 +1041,12 @@ defmodule Ket.Ops.Krm.MetricsRuntimes do
     name: "krm_metrics.runtimes",
     summary: "List the language runtimes KRM agents measure",
     description: """
-    The Runtimes tab of a node: one row per monitor and attached runtime process (runtime, process.pid) with the
-    newest value of each of its metrics (JVM heap and GC, V8 heap and event loop, CPython GC, Go goroutines, .NET
-    GC, BEAM schedulers…) reported within lookback_s (default 300). Runtimes detected but not attached:
-    krm_runtimes.detected. monitors narrows.
+    The Runtimes tab of a node: one row per monitor, runtimes[] target and process (runtime, target,
+    process.pid) with the newest value of each of its metrics reported within lookback_s (default 300): for every
+    runtime krm.runtime.up, krm.runtime.cpu.utilization, krm.runtime.memory.usage, krm.runtime.memory.heap and
+    krm.runtime.thread.count, plus its own (JVM GC, V8 event loop, Go goroutines, .NET GC, BEAM schedulers…). A
+    metric with several series (a JVM memory pool each) shows one of them: read it with krm_metrics.query. A target
+    KRM cannot read has krm.runtime.up 0. Runtimes detected but not read: krm_runtimes.detected. monitors narrows.
     """,
     permission: "analytics:read",
     scope: :environment,
@@ -1055,8 +1059,9 @@ defmodule Ket.Ops.Krm.MetricsRuntimes do
       %{
         input: %{env_id: C.ids().env_id},
         output:
-          T.example(%{"runtime" => "node", "process.pid" => "4121"}, %{
-            "v8js.memory.heap.used" => 58_720_256
+          T.example(%{"runtime" => "node", "target" => "api", "process.pid" => "4121"}, %{
+            "krm.runtime.up" => 1,
+            "krm.runtime.memory.heap" => 58_720_256
           }),
         note: "a Node.js process"
       }

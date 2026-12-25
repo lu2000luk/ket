@@ -6,6 +6,10 @@ runtime dependencies, Docker as the only thing it touches.
   `NO_COLOR`).
 - `src/install.ts` steps 1–5 of §12.3: Docker checks, ghcr.io login (token on stdin), pull, questions
   (`src/questions.ts`), the Docker plan (`src/plan.ts`, pure), apply with health waits, the first owner account.
+- `src/preflight.ts` what is checked before anything is created: engine and architecture, memory, disk, ports, storage,
+  and what a registry error means; every problem carries the exact fix for the host's OS.
+- `src/saved.ts` and `src/resume.ts` make a second run safe: the bill (and the mark of an unfinished restore) is kept
+  in the secrets volume, and an install that stopped half-way is continued from it.
 - `src/env-catalog.ts` (expert mode) is generated from `deploy/compose/.env.example`: `pnpm --filter
   @ket/setup-cli gen`; a test fails when it is stale.
 

@@ -58,6 +58,7 @@ const SCRIPTS = [
     43_200,
   ],
   ["scr_6", "feedback-router", "Feedback router", "js", "dashboard", 2880],
+  ["scr_7", "order-sync", "Order sync in n8n", "external", "dashboard", 4300],
 ] as const;
 
 const deployments = (input: Record<string, unknown>) => {
@@ -112,7 +113,7 @@ const deployments = (input: Record<string, unknown>) => {
   };
 };
 
-const listOps: Record<string, Fixture> = {
+export const listOps: Record<string, Fixture> = {
   "scripts.list": {
     scripts: SCRIPTS.map(([id, slug, name, runtime, origin, mins]) => ({
       id,
@@ -436,6 +437,8 @@ const invocationDetailOps: Record<string, Fixture> = {
 };
 
 const gitOps: Record<string, Fixture> = {
+  "git_source.get": { source: null },
+  "git_source.migration_status": { migration: null, plan: null },
   "git_repos.get": {
     default_branch: "main",
     envs: [{ slug: "production", branch: "env/production", head: HEAD, deployed: HEAD, ahead: 0 }],
@@ -512,13 +515,16 @@ type CatalogFamily = {
     effects_allowed: string[];
   };
   background: { effects_allowed: string[] } | null;
+  external: { sync: string | null; background: string | null };
 };
 const HOOKS_JSON = JSON.parse(
   readFileSync(join(import.meta.dirname, "../../../packages/script-types/hooks.json"), "utf8"),
 ) as { families: CatalogFamily[] };
-const catalog = HOOKS_JSON.families.map((f) => ({
+export const catalog = HOOKS_JSON.families.map((f) => ({
   id: f.id,
   background_id: f.no_background ? null : `${f.id}.background`,
+  external_id: f.external.sync ? f.id : f.external.background ? `${f.id}.background` : null,
+  external_mode: f.external.sync ?? f.external.background,
   keyed: f.keyed,
   api: f.api,
   fires: f.fires,
@@ -822,7 +828,7 @@ export const SCRIPT_SHOTS: Shot[] = [
     route: route("/scripts/welcome-email/invocations"),
     ops: invocationDetailOps,
     play: async (page) => {
-      await page.getByRole("button", { name: /Open invocation inv_01hw400k3m/ }).click();
+      await page.getByRole("button", { name: /^(?!More).*Open invocation inv_01hw400k3m/ }).click();
       await page.getByText("user has no email").waitFor();
     },
   },

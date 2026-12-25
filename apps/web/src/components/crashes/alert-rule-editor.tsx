@@ -7,6 +7,7 @@ import { Info, Plus, X } from "lucide-react";
 import { type ComponentProps, type FormEvent, type ReactNode, useState } from "react";
 import { kindIcon } from "@/components/brand-icons";
 import { Choice } from "@/components/data/parts";
+import { ErrorFix } from "@/components/error-fix";
 import { kindOptions } from "@/components/kind-label";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { NewHookScript } from "@/components/scripts/hooks-list";
@@ -31,7 +32,6 @@ import { type AlertRule, CONDITION_TYPES, FILTER_TYPES, type Json } from "@/lib/
 import { type MessageKey, t } from "@/lib/i18n";
 import { ALERT_JOB, type Out } from "@/lib/scripts";
 import { can } from "@/lib/session";
-import { errorMessage } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export interface RuleDraft {
@@ -489,11 +489,7 @@ function RuleForm({
             </Field>
           </OptionalField>
         </OptionalFields>
-        {error != null && (
-          <p role="alert" className="text-destructive-foreground text-sm">
-            {errorMessage(error)}
-          </p>
-        )}
+        {error != null && <ErrorFix error={error} className="text-sm" />}
       </SheetBody>
       <SheetFooter>
         <SheetClose render={<Button variant="outline" />}>{t("common.cancel")}</SheetClose>

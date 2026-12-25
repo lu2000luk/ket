@@ -3,7 +3,7 @@
 // memory, swap, filesystems, temperatures; network as a rate from krm_metrics.query), each with "Create alert",
 // beside its facts and collectors. The Ket tab (self-monitors only) charts Ket's own internals the same way.
 import { Outlet, useNavigate } from "@tanstack/react-router";
-import { ArrowUpCircle, Pencil } from "lucide-react";
+import { ArrowUpCircle, Pause, Pencil, Play, Trash2 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { ConfirmDelete } from "@/components/ai/parts";
 import { parseLabels, useProfileOptions } from "@/components/nodes/add-node";
@@ -22,7 +22,6 @@ import { NoAccess, QueryError } from "@/components/states";
 import { StatusBadge, type Tone } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { Picker } from "@/components/ui/picker";
 import {
   Sheet,
@@ -102,6 +101,7 @@ export function NodeLayout({ monitorId }: { monitorId: string }) {
   return (
     <Page>
       <PageHeader
+        loading={q.isPending}
         breadcrumb={[
           { label: t("nodes.title"), href: `${base}/nodes` },
           { label: m?.name ?? monitorId },
@@ -155,21 +155,31 @@ export function NodeLayout({ monitorId }: { monitorId: string }) {
           )
         }
         overflow={
-          write && m ? (
-            <>
-              <MenuItem
-                onClick={() =>
-                  (disabled ? enable : disable).mutate({ env_id: env.id, monitor: monitorId })
-                }
-              >
-                {disabled ? t("nodes.enable") : t("nodes.disable")}
-              </MenuItem>
-              <MenuSeparator />
-              <MenuItem variant="destructive" onClick={() => setDeleting(true)}>
-                {t("nodes.delete")}
-              </MenuItem>
-            </>
-          ) : undefined
+          write && m
+            ? [
+                {
+                  id: "toggle",
+                  label: disabled ? t("nodes.enable") : t("nodes.disable"),
+                  icon: disabled ? <Play aria-hidden /> : <Pause aria-hidden />,
+                  confirm: disabled
+                    ? undefined
+                    : {
+                        title: t("nodes.disable_title", { name: m.name ?? "" }),
+                        description: t("nodes.disable_body"),
+                      },
+                  onSelect: () =>
+                    (disabled ? enable : disable).mutate({ env_id: env.id, monitor: monitorId }),
+                },
+                {
+                  id: "delete",
+                  label: t("nodes.delete"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDeleting(true),
+                },
+              ]
+            : undefined
         }
         tabs={tabs}
       />

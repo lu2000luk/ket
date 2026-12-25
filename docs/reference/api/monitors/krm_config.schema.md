@@ -19,8 +19,8 @@ GET /api/v1/environments/{env_id}/krm-config/schema
 | MCP tool | [`krm_config_schema`](../../mcp/monitors.md#krm_config_schema) |
 
 The JSON Schema of a KRM monitor config, generated from the agent's own types and bundled with this Ket, with
-the built-in defaults: collectors (cpu, memory, disk, network, uptime, temperature, fds, self; enabled,
-interval, deadline, filters, per-metric settings), flush_interval, batching, compression, labels,
+the built-in defaults: collectors (cpu, memory, disk, network, uptime, temperature, fds, runtimes, self;
+enabled, interval, deadline, filters, per-metric settings), runtimes (language runtimes to read), flush_interval, batching, compression, labels,
 drop_labels, rename_labels, retention, buffer, transport, max_series, agent and lock. Profiles, overrides and
 env defaults are partial configs of this shape.
 

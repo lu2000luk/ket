@@ -101,6 +101,6 @@ Doris's own compaction.
 Doris is never run in Ket's CI or tests. The Doris backend is proven with golden SQL per migration and query, a fake
 MySQL-protocol server and a fake Stream Load endpoint (redirects, labels, rejected rows, timeouts). They check the
 protocol and the SQL Ket sends, not how a real Doris executes it: several points (aggregate state column syntax,
-`hll_hash(NULL)`, string to `VARIANT` parsing on Stream Load, long `VARCHAR` key columns, physical purge) are
-marked unverified in plan 11 §7.5. Treat Doris as tested by fakes until you have run it against your own cluster,
-and report what fails.
+`hll_hash(NULL)`, string to `VARIANT` parsing on Stream Load, long `VARCHAR` key columns, physical purge)
+have not been checked. Treat Doris as tested by fakes until you have run it against your own cluster, and report
+what fails.

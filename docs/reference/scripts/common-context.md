@@ -48,11 +48,11 @@ interface BaseContext {
   waitUntil(p: Promise<unknown>): void;
   /** Serializable snapshot (what events.trigger(name, ctx) forwards as data). Excludes config and secrets. */
   toJSON(): JsonObject;
-  /** Direct chat inference through the Ket AI proxy (R-29, 04 §16.1): a full OpenAI Chat Completions body in, the full
+  /** Direct chat inference through the Ket AI proxy: a full OpenAI Chat Completions body in, the full
    *  chat.completion object out. Routing, budgets, guardrails and logging (origin "script") apply; no streaming
-   *  (`stream: true` is invalid_input). Needs `ai: ["complete"]`. Unsupported params are dropped per 04 §5.3 and listed in `ket.droppedParams`. */
+   *  (`stream: true` is invalid_input). Needs `ai: ["complete"]`. Unsupported params are dropped and listed in `ket.droppedParams`. */
   textModelInference(model: ModelRef | ModelAlias | string, request: ChatCompletionRequest, opts?: { timeoutMs?: number }): Promise<ChatCompletion>;
-  /** Embeddings through the Ket AI proxy (R-29): OpenAI embeddings body in, the OpenAI list object out (float vectors). Needs `ai: ["complete"]`. */
+  /** Embeddings through the Ket AI proxy: OpenAI embeddings body in, the OpenAI list object out (float vectors). Needs `ai: ["complete"]`. */
   embeddingModelInference(model: ModelRef | ModelAlias | string, request: EmbeddingRequest, opts?: { timeoutMs?: number }): Promise<EmbeddingResult>;
 }
 ```

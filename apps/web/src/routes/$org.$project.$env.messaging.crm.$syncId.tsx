@@ -2,11 +2,12 @@
 // what happens on exit, property mapping, schedule), a preview of what the next run would change, the last run's
 // counts and errors, and the members Ket has written. Run now, pause/resume and delete act on it.
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Plus, X } from "lucide-react";
+import { ArrowRight, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, Mono } from "@/components/detail";
+import { ErrorFix } from "@/components/error-fix";
 import {
   DestinationLabel,
   resultLine,
@@ -20,7 +21,6 @@ import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { JsonInspector } from "@/components/ui/json-inspector";
-import { MenuItem } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
@@ -84,6 +84,7 @@ function SyncPage() {
   return (
     <Page>
       <PageHeader
+        loading={dests.isPending}
         breadcrumb={[{ label: t("mk.crm_sync"), href: `${base}/messaging/crm` }, { label: name }]}
         title={name}
         meta={
@@ -91,7 +92,7 @@ function SyncPage() {
             <span className="inline-flex items-center gap-1.5">
               <Mono copy={false}>{s.membership.name}</Mono>
               <ArrowRight aria-hidden className="size-3.5" />
-              <DestinationLabel d={d} />
+              {dests.isPending ? <Skeleton className="h-3 w-24" /> : <DestinationLabel d={d} />}
             </span>
             <SyncStatus sync={s} />
             <span>
@@ -122,11 +123,18 @@ function SyncPage() {
           )
         }
         overflow={
-          write && (
-            <MenuItem variant="destructive" onClick={() => setDeleting(true)}>
-              {t("mk.delete_sync")}
-            </MenuItem>
-          )
+          write
+            ? [
+                {
+                  id: "delete",
+                  label: t("mk.delete_sync"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDeleting(true),
+                },
+              ]
+            : undefined
         }
       />
       <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
@@ -317,7 +325,7 @@ function Preview({ id }: { id: string }) {
       {q.isPending ? (
         <Skeleton className="h-24 w-full" />
       ) : q.isError ? (
-        <p className="text-body text-destructive-foreground">{q.error.message}</p>
+        <ErrorFix error={q.error} className="text-body" />
       ) : (
         <>
           <dl className="grid grid-cols-3 gap-3">

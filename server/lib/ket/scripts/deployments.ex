@@ -46,6 +46,7 @@ defmodule Ket.Scripts.Deployments do
     Capabilities,
     Deployment,
     Dispatch,
+    External,
     GitDeploy,
     Hook,
     HookCatalog,
@@ -69,6 +70,7 @@ defmodule Ket.Scripts.Deployments do
   on `env/<env>` (03 §21.4). In an environment that requires approval for `scripts:deploy` (01 §4.5) nothing goes
   live: the commit is written and a pending deploy request is returned instead (`{:ok, %DeployRequest{}}`).
   """
+  # `input.commit`: the env branch commit of this deploy, already on the project's forge (14 §7.3)
   def deploy(%Actor{} = actor, t, input) do
     if GitDeploy.protected?(env(t)),
       do: request(actor, t, input, input[:track] || :stable),
@@ -77,13 +79,55 @@ defmodule Ket.Scripts.Deployments do
 
   defp deploy_recorded(actor, t, input) do
     with {:ok, d} <- deploy_now(actor, t, input) do
-      GitDeploy.record(actor.id, t.env_id, message(d, input[:reason]))
+      s = Repo.get!(Script, d.script_id)
+      v = Repo.get!(Version, d.script_version_id)
+
+      GitDeploy.record(actor.id, t.env_id, message(s, v, d.track, input[:reason]),
+        commit: input[:commit]
+      )
+
       {:ok, d}
+    end
+  end
+
+  @doc """
+  What `deploy/3` (or, with `to_version_id`, a rollback to an explicit version) would commit to `env/<env>`, after
+  every check it makes: `{:ok, %{slug, tree, message}}`. For a write that has to reach the project's forge before it
+  takes effect here (14 §7.3).
+  """
+  @spec preview(Actor.t(), map(), map()) ::
+          {:ok, %{slug: String.t(), tree: binary(), message: String.t()}} | {:error, Error.t()}
+  def preview(%Actor{} = actor, t, input) do
+    track = input[:track] || :stable
+
+    checked =
+      if GitDeploy.protected?(env(t)),
+        do: request_plan(t, input, track),
+        else: deploy_plan(actor, t, input, track)
+
+    with {:ok, %{script: s, version: v} = p} <- checked do
+      message =
+        case p do
+          %{change: c} -> GitDeploy.request_message(c)
+          _ -> message(s, v, track, input[:reason])
+        end
+
+      {:ok, %{slug: s.slug, tree: GitDeploy.tree_sha(v), message: message}}
     end
   end
 
   # the deploy request of a dashboard/API deploy to a protected env: same checks as a deploy, then the request
   defp request(actor, t, input, track) do
+    with {:ok, p} <- request_plan(t, input, track) do
+      GitDeploy.propose(actor, env(t), p.change, p.cap_diff,
+        source: :dashboard,
+        message: input[:reason],
+        commit: input[:commit]
+      )
+    end
+  end
+
+  defp request_plan(t, input, track) do
     with {:ok, s} <- Store.get_script(t.project_id, input[:script_id]),
          {:ok, v} <- ready_version(s, input[:version_id] || input[:to_version_id]),
          :ok <- plugin_track(v, track),
@@ -104,11 +148,7 @@ defmodule Ket.Scripts.Deployments do
 
       diff = Capabilities.escalation(stable && stable.granted_caps, v.manifest["capabilities"])
       cap_diff = if diff == [], do: %{}, else: %{s.slug => diff}
-
-      GitDeploy.propose(actor, env(t), change, cap_diff,
-        source: :dashboard,
-        message: input[:reason]
-      )
+      {:ok, %{script: s, version: v, change: change, cap_diff: cap_diff}}
     end
   end
 
@@ -122,10 +162,8 @@ defmodule Ket.Scripts.Deployments do
     end
   end
 
-  defp message(d, reason) do
-    v = Repo.get!(Version, d.script_version_id)
-    s = Repo.get!(Script, d.script_id)
-    head = "deploy scripts/#{s.slug} v#{v.number} (#{d.track})"
+  defp message(s, v, track, reason) do
+    head = "deploy scripts/#{s.slug} v#{v.number} (#{track})"
     if reason, do: head <> "\n\n" <> reason, else: head
   end
 
@@ -137,8 +175,24 @@ defmodule Ket.Scripts.Deployments do
     track = input[:track] || :stable
     branch = input[:branch] || ""
 
+    with {:ok, %{script: s, version: v} = p} <- deploy_plan(actor, t, input, track) do
+      put(actor, t, s, v, %{
+        track: track,
+        rollout_bp: input[:rollout_bp] || if(track == :canary, do: 1_000, else: 10_000),
+        auto_rollback: p.auto,
+        reason: input[:reason],
+        approved_by: input[:approved_by] || p.approved_by,
+        created_by: input[:created_by],
+        branch: branch,
+        replaces: live(t.env_id, s.id, track, branch),
+        replaced_status: :superseded
+      })
+    end
+  end
+
+  defp deploy_plan(actor, t, input, track) do
     with {:ok, s} <- Store.get_script(t.project_id, input.script_id),
-         {:ok, v} <- ready_version(s, input.version_id),
+         {:ok, v} <- ready_version(s, input[:version_id] || input[:to_version_id]),
          :ok <- plugin_track(v, track),
          :ok <- deploy_checks(t, s, v),
          stable = live(t.env_id, s.id, :stable),
@@ -146,17 +200,7 @@ defmodule Ket.Scripts.Deployments do
          {:ok, approved_by} <-
            gate(actor, t, stable && stable.granted_caps, v.manifest["capabilities"]),
          {:ok, auto} <- auto_rollback(input[:auto_rollback]) do
-      put(actor, t, s, v, %{
-        track: track,
-        rollout_bp: input[:rollout_bp] || if(track == :canary, do: 1_000, else: 10_000),
-        auto_rollback: auto,
-        reason: input[:reason],
-        approved_by: input[:approved_by] || approved_by,
-        created_by: input[:created_by],
-        branch: branch,
-        replaces: live(t.env_id, s.id, track, branch),
-        replaced_status: :superseded
-      })
+      {:ok, %{script: s, version: v, approved_by: approved_by, auto: auto}}
     end
   end
 
@@ -166,6 +210,11 @@ defmodule Ket.Scripts.Deployments do
   defp deploy_checks(t, s, v) do
     ids = for %{"id" => id} <- List.wrap((v.manifest || %{})["hooks"]), do: id
 
+    # 12 §5.1: an external version's integration must work in the target env
+    with :ok <- External.check_deploy(t, v), do: plugged_checks(t, s, ids)
+  end
+
+  defp plugged_checks(t, s, ids) do
     :ket
     |> Application.get_env(__MODULE__, [])
     |> Keyword.get(:deploy_checks, [])
@@ -307,7 +356,6 @@ defmodule Ket.Scripts.Deployments do
       if o.track == :stable and attrs.branch == "", do: sync_schedules(t.env_id, s, v)
       if o.track == :canary, do: Repo.after_commit(fn -> CanaryMonitor.start(d.id) end)
       committed(t.env_id, [Version.version_key(v, t.env_id)], d.id)
-      Repo.after_commit(fn -> annotate(t, s, v, o) end)
 
       # 22 §19: every version going live is an automatic `script_deploy` annotation
       :ok =
@@ -323,18 +371,6 @@ defmodule Ket.Scripts.Deployments do
 
       {:ok, d}
     end
-  end
-
-  # 12 §7.4: deploys and rollbacks as Grafana annotations (never blocks the deploy)
-  defp annotate(t, s, v, o) do
-    verb = if o.replaced_status == :rolled_back, do: "Rolled back", else: "Deployed"
-    track = if o.track == :stable, do: "", else: " (#{o.track})"
-
-    Ket.Integrations.annotate(
-      Map.take(t, [:org_id, :project_id, :env_id]),
-      "deploys",
-      %{text: "#{verb} #{s.slug} v#{v.number}#{track}", tags: ["script:" <> s.slug]}
-    )
   end
 
   defp finish!(d, status, now, reason) do
@@ -714,7 +750,9 @@ defmodule Ket.Scripts.Deployments do
     )
   end
 
-  defp active(env_id) do
+  @doc "The env's active deployments with their versions and scripts: `[{deployment, version, script}]`."
+  @spec active(String.t()) :: [{Deployment.t(), Version.t(), Script.t()}]
+  def active(env_id) do
     Repo.all(
       from(d in Deployment,
         join: v in Version,
@@ -858,6 +896,8 @@ defmodule Ket.Scripts.Deployments do
   end
 
   # 03 §13: an Elixir version runs in the dispatching BEAM, loading its stored archive there on first use
+  # 12 §5: an external version is sent to its integration
+  defp runtime(%Version{manifest: %{"external" => _}} = v), do: External.target(v)
   defp runtime(%Version{elixir_module: nil}), do: %{}
   defp runtime(%Version{elixir_module: "plugin:" <> _}), do: %{runtime: :elixir}
 
@@ -1115,6 +1155,28 @@ defmodule Ket.Scripts.Deployments do
 
   @doc "Marks the active deployments of version `scv` in `env_id` `quarantined` (actor `system`, audited)."
   def quarantine(env_id, scv) do
+    ids = take_down(env_id, scv, :quarantined, "quarantined after repeated watchdog kills")
+
+    for id <- ids do
+      :telemetry.execute([:ket, :scripts, :deployment, :quarantined], %{}, %{
+        env_id: env_id,
+        deployment_id: id
+      })
+    end
+
+    {:ok, ids}
+  end
+
+  @doc """
+  Pauses the active deployments of version `scv` in `env_id` for `reason` (actor `system`, audited): the external
+  tool answered 410 for its route (12 §5.3). `scripts.resume` turns them on again.
+  """
+  @spec pause_version(String.t(), String.t(), String.t()) :: {:ok, [String.t()]}
+  def pause_version(env_id, scv, reason), do: {:ok, take_down(env_id, scv, :paused, reason)}
+
+  defp take_down(env_id, scv, status, reason) do
+    op = if status == :paused, do: "scripts.pause", else: "scripts.quarantine"
+
     {:ok, ds} =
       Repo.transact_write(fn ->
         ds =
@@ -1124,43 +1186,44 @@ defmodule Ket.Scripts.Deployments do
             )
           )
 
-        # conditional on `active`: a concurrent quarantine from another node changes the row once, so one
+        # conditional on `active`: a concurrent call from another node changes the row once, so one
         # audit row and one alert
         ds =
           Enum.filter(ds, fn d ->
             {n, _} =
               Repo.update_all(
                 from(x in Deployment, where: x.id == ^d.id and x.status == :active),
-                set: [status: :quarantined, reason: "quarantined after repeated watchdog kills"]
+                set: [status: status, reason: reason]
               )
 
             n == 1
           end)
 
         for d <- ds do
-          system_audit(env_id, d.id, "scripts.quarantine", %{
-            "status" => ["active", "quarantined"],
+          system_audit(env_id, d.id, op, %{
+            "status" => ["active", to_string(status)],
+            "reason" => [d.reason, reason],
             "script_version_id" => [nil, scv]
           })
 
-          webhook("script.quarantined", d, %{
-            track: to_string(d.track),
-            outcome: "quarantined",
-            reason: "quarantined after repeated watchdog kills"
-          })
+          announce(status, d, reason)
         end
 
         if ds != [], do: committed(env_id, [], nil)
         {:ok, ds}
       end)
 
-    for d <- ds do
-      :telemetry.execute([:ket, :scripts, :deployment, :quarantined], %{}, %{
-        env_id: env_id,
-        deployment_id: d.id
-      })
-    end
-
-    {:ok, Enum.map(ds, & &1.id)}
+    Enum.map(ds, & &1.id)
   end
+
+  defp announce(:quarantined, d, reason),
+    do:
+      webhook("script.quarantined", d, %{
+        track: to_string(d.track),
+        outcome: "quarantined",
+        reason: reason
+      })
+
+  # a paused route is announced by its integration's `integration.failing`
+  defp announce(:paused, _d, _reason), do: :ok
 end

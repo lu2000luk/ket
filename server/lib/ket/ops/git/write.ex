@@ -90,7 +90,8 @@ defmodule Ket.Ops.Git.RefsUpdate do
     `env/<env>` (fast-forward only) deploys the diff to that env, or writes a pending deploy request when the env
     needs approval or the caller lacks scripts:deploy or scripts:grant. Non-fast-forward moves need `force`, never
     on protected branches; the default branch and env branches cannot be deleted; `refs/ket/*` is refused. Each ref
-    answers ok or ng with a reason and messages; `atomic` fails all refs together (409 with details.refs).
+    answers ok or ng with a reason and messages; `atomic` fails all refs together (409 with details.refs). With a
+    forge as primary repository (git_source.get) every ref answers `primary is <url>`: push there.
     """,
     permission: "scripts:write",
     resource_key: {:branch, :list},
@@ -156,6 +157,9 @@ defmodule Ket.Ops.Git.RefsUpdate do
           sha != nil,
           do: sha
 
+    # `Ket.Git.Apply` refuses them all when the primary repository is on a forge
+    shas = if GitDeploy.repo(opts[:target].project_id).forge_url, do: [], else: shas
+
     {:ok,
      Keyword.put(opts, :built, GitDeploy.prebuild(actor, Schemas.project(opts[:target]), shas))}
   end
@@ -205,8 +209,9 @@ defmodule Ket.Ops.Git.RefsUpdate do
 end
 
 defmodule Ket.Ops.Git.BranchesCreate do
-  @moduledoc "Op `git_branches.create` (03 §18)."
-  alias Ket.Git.{Apply, Store}
+  @moduledoc "Op `git_branches.create` (03 §18; on the project's forge first, 14 §7.3)."
+  alias Ket.{Error, GitSource}
+  alias Ket.Git.{Apply, Object, Store}
   alias Ket.Ops.Git.Schemas
   alias Ket.Scripts.GitDeploy
   alias OpenApiSpex.Schema
@@ -237,7 +242,8 @@ defmodule Ket.Ops.Git.BranchesCreate do
     description: """
     Creates branch `name` at revision `from` (default `HEAD`). Names follow `git check-ref-format`, at most 100
     bytes; `env/` is reserved for environments. The repository holds at most `max_branches` branches (default 100).
-    Script directories of the commit are built first (deduped by tree); a failed build refuses the branch.
+    Script directories of the commit are built first (deduped by tree); a failed build refuses the branch. When the
+    primary repository is on a forge the branch is created there first (`forge`).
     """,
     permission: "scripts:write",
     resource_key: {:branch, :list},
@@ -259,10 +265,23 @@ defmodule Ket.Ops.Git.BranchesCreate do
   def prepare(actor, input, opts) do
     t = opts[:target]
 
-    with {:ok, sha} <- Schemas.resolve(actor, t, GitDeploy.repo(t.project_id), input.from) do
-      GitDeploy.prebuild(actor, Schemas.project(t), [sha])
-      {:ok, opts}
+    with {:ok, sha} <- Schemas.resolve(actor, t, GitDeploy.repo(t.project_id), input.from),
+         {:ok, f} <- forward(actor, input, t, sha) do
+      if f == nil, do: GitDeploy.prebuild(actor, Schemas.project(t), [sha])
+      {:ok, Keyword.put(opts, :forward, f)}
     end
+  end
+
+  defp forward(actor, input, t, sha) do
+    opts = [message: "create branch #{input.name}", create: true, bare: true]
+
+    GitSource.write(actor, Schemas.project(t), input.name, opts, fn
+      nil ->
+        {:ok, sha}
+
+      head ->
+        {:error, Error.new(:conflict, "the branch already exists", %{head: Object.hex(head)})}
+    end)
   end
 
   @impl true
@@ -272,20 +291,24 @@ defmodule Ket.Ops.Git.BranchesCreate do
     name = "refs/heads/" <> input.name
 
     with {:ok, sha} <- Schemas.resolve(actor, t, repo, input.from),
-         {:ok, _} <-
-           Schemas.single(
-             Apply.ref_update(actor, Schemas.project(t), [%{name: name, old: nil, new: sha}],
-               effects: GitDeploy
-             )
-           ) do
-      {:ok, Schemas.render_ref(Store.ref(repo, name))}
+         {:ok, f} <- Schemas.forwarded(opts, fn -> forward(actor, input, t, sha) end),
+         {:ok, _} <- move(actor, t, f, %{name: name, old: nil, new: sha}) do
+      out = Schemas.render_ref(Store.ref(repo, name))
+      changes = Schemas.forge_changes(%{name: [nil, name], from: [nil, input.from]}, f)
+      {:ok, Map.put(out, :forge, Schemas.render_forge(f)), changes}
     end
   end
+
+  defp move(actor, t, nil, update),
+    do: Schemas.single(Apply.ref_update(actor, Schemas.project(t), [update], effects: GitDeploy))
+
+  defp move(actor, t, f, _update),
+    do: GitSource.land(actor, Schemas.project(t), f, effects: GitDeploy)
 end
 
 defmodule Ket.Ops.Git.BranchesDelete do
-  @moduledoc "Op `git_branches.delete` (03 §18)."
-  alias Ket.Error
+  @moduledoc "Op `git_branches.delete` (03 §18; on the project's forge first, 14 §7.3)."
+  alias Ket.{Error, GitSource}
   alias Ket.Git.{Apply, Store}
   alias Ket.Ops.Git.Schemas
   alias Ket.Scripts.GitDeploy
@@ -315,7 +338,8 @@ defmodule Ket.Ops.Git.BranchesDelete do
     summary: "Delete a git branch",
     description: """
     Deletes branch `name`. The default branch, protected branches and `env/*` branches cannot be deleted. Its commits
-    stay reachable from the ref log for 90 days before GC.
+    stay reachable from the ref log for 90 days before GC. When the primary repository is on a forge the branch is
+    deleted there first (`forge`).
     """,
     permission: "scripts:write",
     resource_key: {:branch, :list},
@@ -335,29 +359,46 @@ defmodule Ket.Ops.Git.BranchesDelete do
     ]
 
   @impl true
-  def run(actor, input, opts) do
-    t = opts[:target]
-    repo = GitDeploy.repo(t.project_id)
-    name = "refs/heads/" <> input.name
+  def prepare(actor, input, opts) do
+    with {:ok, _ref} <- ref(opts[:target], input),
+         {:ok, f} <- forward(actor, input, opts[:target]),
+         do: {:ok, Keyword.put(opts, :forward, f)}
+  end
 
-    case Store.ref(repo, name) do
-      nil ->
-        {:error, Error.new(:not_found, "no branch #{inspect(input.name)}")}
-
-      ref ->
-        with {:ok, _} <-
-               Schemas.single(
-                 Apply.ref_update(
-                   actor,
-                   Schemas.project(t),
-                   [%{name: name, old: ref.sha, new: nil}],
-                   effects: GitDeploy
-                 )
-               ) do
-          {:ok, Schemas.render_ref(ref), %{name: [name, nil]}}
-        end
+  defp ref(t, input) do
+    case Store.ref(GitDeploy.repo(t.project_id), "refs/heads/" <> input.name) do
+      nil -> {:error, Error.new(:not_found, "no branch #{inspect(input.name)}")}
+      ref -> {:ok, ref}
     end
   end
+
+  defp forward(actor, input, t), do: GitSource.delete(actor, Schemas.project(t), input.name)
+
+  @impl true
+  def run(actor, input, opts) do
+    t = opts[:target]
+
+    with {:ok, ref} <- ref(t, input),
+         {:ok, f} <- Schemas.forwarded(opts, fn -> forward(actor, input, t) end),
+         {:ok, _} <- delete(actor, t, f, ref) do
+      out = Map.put(Schemas.render_ref(ref), :forge, Schemas.render_forge(f))
+      {:ok, out, %{name: [ref.name, nil]}}
+    end
+  end
+
+  defp delete(actor, t, nil, ref) do
+    Schemas.single(
+      Apply.ref_update(
+        actor,
+        Schemas.project(t),
+        [%{name: ref.name, old: ref.sha, new: nil}],
+        effects: GitDeploy
+      )
+    )
+  end
+
+  defp delete(actor, t, f, _ref),
+    do: GitSource.land(actor, Schemas.project(t), f, effects: GitDeploy)
 end
 
 defmodule Ket.Ops.Git.SettingsUpdate do
@@ -458,9 +499,10 @@ end
 defmodule Ket.Ops.Git.CommitsCreate do
   @moduledoc """
   Op `git_commits.create` (03 §18): a contents API. Files JSON → blobs, trees and a commit on a branch, then the
-  same ref-update pipeline as a push.
+  same ref-update pipeline as a push. With a forge as primary repository (`Ket.GitSource`) the commit is made on the
+  forge's head and sent there first (14 §7.3, §7.4).
   """
-  alias Ket.Error
+  alias Ket.{Error, GitSource}
   alias Ket.Git.{Apply, Object, Store}
   alias Ket.Ops.Git.Schemas
   alias Ket.Scripts.GitDeploy
@@ -528,7 +570,13 @@ defmodule Ket.Ops.Git.CommitsCreate do
           rebase: %Schema{
             type: :boolean,
             description:
-              "with `parent`: when the branch moved but none of the changed paths differ between `parent` and the head, commit on the head instead of failing"
+              "with `parent`: when the branch moved but none of the changed paths differ between `parent` and the head, commit on the head instead of failing (same as on_conflict rebase)"
+          },
+          on_conflict: %Schema{
+            type: :string,
+            enum: ["fail", "rebase", "branch"],
+            description:
+              "with `parent`, when the branch moved: fail (default), rebase (see `rebase`), or, with a forge as primary repository, branch: push the commit on `parent` as a new branch and open a pull request"
           },
           canary: %Schema{
             type: :integer,
@@ -567,7 +615,8 @@ defmodule Ket.Ops.Git.CommitsCreate do
           items: %Schema{type: :string},
           description: "builds, deploys, or where the deploy request waits"
         },
-        deploy_request_id: %Schema{type: :string, nullable: true}
+        deploy_request_id: %Schema{type: :string, nullable: true},
+        forge: Schemas.Forge
       }
     })
   end
@@ -578,12 +627,13 @@ defmodule Ket.Ops.Git.CommitsCreate do
     description: """
     Writes files (`content` utf-8 or base64, optional `mode`), removes them (`delete: true`) or renames them
     (`from_path`) on `branch` as one commit; the REST alternative to a push. The parent is the branch head; pass
-    `parent` to fail (409, details `head` and `conflicts`) if it moved, plus `rebase` to commit on the new head when
-    the changed paths are untouched there. A missing branch is created from `from` (a revision; omitted = a root
-    commit); `create` refuses an existing one. Author defaults to the caller.
+    `parent` to fail (409 `stale_base`, details `head`, `conflicts`) if it moved, plus `rebase` to commit on the new
+    head when the changed paths are untouched there. A missing branch is created from `from` (a revision; omitted = a
+    root commit); `create` refuses an existing one. Author defaults to the caller.
     Changed `scripts/<slug>/` dirs are built first (a failed build refuses the commit). On `env/<env>` the commit is
     a deploy (`canary` for a canary), or a pending deploy request when the env needs approval or the caller lacks
-    scripts:deploy or scripts:grant; env branches are never created here.
+    scripts:deploy or scripts:grant; env branches are never created here. With a forge as primary repository the
+    commit goes there first; on a protected branch it becomes a pull request (`forge.pull_request`) instead.
     """,
     permission: "scripts:write",
     resource_key: {:branch, :list},
@@ -608,6 +658,36 @@ defmodule Ket.Ops.Git.CommitsCreate do
           deploy_request_id: nil
         },
         note: "one file"
+      },
+      %{
+        input: %{
+          project_id: Schemas.ids().prj,
+          branch: "main",
+          message: "add welcome-mail\n",
+          files: [%{path: "scripts/welcome-mail/index.ts", content: "export default {}\n"}],
+          parent: Schemas.sha2(),
+          on_conflict: "branch"
+        },
+        output: %{
+          branch: "refs/heads/main",
+          commit: Schemas.commit_example(),
+          messages: ["main was not changed: https://github.com/acme/app/pull/42 holds the change"],
+          deploy_request_id: nil,
+          forge: %{
+            repository: "acme/app",
+            branch: "ket/ada/3b18e512db",
+            sha: Schemas.sha(),
+            url: "https://github.com/acme/app/commit/" <> Schemas.sha(),
+            pull_request: %{
+              id: "fpr_01h455vb4pex5vsknk084sn02q",
+              number: 42,
+              url: "https://github.com/acme/app/pull/42",
+              source_branch: "ket/ada/3b18e512db",
+              target_branch: "main"
+            }
+          }
+        },
+        note: "main moved on the project's GitHub repository: the change is a pull request"
       }
     ]
 
@@ -616,8 +696,12 @@ defmodule Ket.Ops.Git.CommitsCreate do
   def prepare(actor, input, opts) do
     t = opts[:target]
 
-    with {:ok, made} <- make(actor, input, t) do
-      built = GitDeploy.prebuild(actor, Schemas.project(t), [made.sha])
+    with {:ok, made} <- made(actor, input, t) do
+      built =
+        if made.forge,
+          do: made.forge.messages,
+          else: GitDeploy.prebuild(actor, Schemas.project(t), [made.sha])
+
       {:ok, Keyword.put(opts, :made, Map.put(made, :built, built))}
     end
   end
@@ -626,34 +710,99 @@ defmodule Ket.Ops.Git.CommitsCreate do
   def run(actor, input, opts) do
     t = opts[:target]
 
-    with {:ok, made} <- if(opts[:made], do: {:ok, opts[:made]}, else: make(actor, input, t)),
-         {:ok, r} <-
-           Schemas.single(
-             Apply.ref_update(
-               actor,
-               Schemas.project(t),
-               [%{name: made.name, old: made.head, new: made.sha}],
-               effects: GitDeploy,
-               options: %{message: input.message, canary: input.canary}
-             )
-           ) do
-      {:ok, c} = Object.parse_commit(made.commit)
-
+    with {:ok, made} <- if(opts[:made], do: {:ok, opts[:made]}, else: made(actor, input, t)),
+         {:ok, r} <- move(actor, t, made, options(input)),
+         {:ok, c} <- Schemas.commit(t.project_id, made.sha) do
       {:ok,
        %{
          branch: made.name,
          commit: Schemas.render_commit(made.sha, c),
          messages: Map.get(made, :built, []) ++ r.messages,
-         deploy_request_id: r.deploy_request_id
-       }, %{branch: [nil, made.name], commit: [nil, Object.hex(made.sha)]}}
+         deploy_request_id: r.deploy_request_id,
+         forge: Schemas.render_forge(made.forge)
+       },
+       Schemas.forge_changes(
+         %{branch: [nil, made.name], commit: [nil, Object.hex(made.sha)]},
+         made.forge
+       )}
     end
   end
 
-  defp make(actor, input, t) do
+  defp options(input), do: %{message: input.message, canary: input.canary}
+
+  # a pull request holds the change: no branch of Ket's moves
+  defp move(_actor, _t, %{forge: %{pull_request: %{}}}, _options),
+    do: {:ok, %{messages: [], deploy_request_id: nil}}
+
+  defp move(actor, t, %{forge: nil} = made, options) do
+    Schemas.single(
+      Apply.ref_update(
+        actor,
+        Schemas.project(t),
+        [%{name: made.name, old: made.head, new: made.sha}],
+        effects: GitDeploy,
+        options: options
+      )
+    )
+  end
+
+  defp move(actor, t, made, options),
+    do:
+      GitSource.land(actor, Schemas.project(t), made.forge, effects: GitDeploy, options: options)
+
+  # the commit written, and accepted by the project's forge when it has one
+  defp made(actor, input, t) do
+    name = "refs/heads/" <> input.branch
+
+    write = [
+      message: input.message,
+      create: input.create == true,
+      options: options(input)
+    ]
+
+    case GitSource.write(
+           actor,
+           Schemas.project(t),
+           input.branch,
+           write,
+           &build(actor, input, t, &1)
+         ) do
+      {:ok, nil} -> local(actor, input, t, Store.ref(GitDeploy.repo(t.project_id), name))
+      {:ok, f} -> {:ok, %{name: name, sha: f.sha, forge: f}}
+      {:error, _} = e -> e
+    end
+  end
+
+  defp local(_actor, %{on_conflict: "branch"}, _t, _head),
+    do:
+      {:error,
+       Error.new(
+         :invalid_input,
+         "on_conflict branch opens a pull request, which needs a primary repository on a forge (git_source.get): " <>
+           "commit to another branch instead",
+         %{reason: "no_forge"}
+       )}
+
+  defp local(actor, input, t, head) do
+    with {:ok, sha} <- make(actor, input, t, head && head.sha),
+         do:
+           {:ok,
+            %{name: "refs/heads/" <> input.branch, head: head && head.sha, sha: sha, forge: nil}}
+  end
+
+  # the commit on the forge's head; one on an older `parent` is kept apart when the caller asked for a branch
+  defp build(actor, input, t, head) do
+    with {:error, %Error{details: %{reason: "stale_base"}}} when input.on_conflict == "branch" <-
+           make(actor, input, t, head),
+         {:ok, parent} <- Schemas.resolve(actor, t, GitDeploy.repo(t.project_id), input.parent),
+         {:ok, sha} <- make(actor, input, t, parent),
+         do: {:diverged, sha}
+  end
+
+  # the commit of `input` on branch head `head` (nil: no such branch), stored
+  defp make(actor, input, t, head) do
     pid = t.project_id
     repo = GitDeploy.repo(pid)
-    name = "refs/heads/" <> input.branch
-    head = Store.ref(repo, name)
 
     with :ok <- fresh(head, input),
          {:ok, changes, blobs} <- changes(input.files),
@@ -662,10 +811,8 @@ defmodule Ket.Ops.Git.CommitsCreate do
          {:ok, changes} <- moves(pid, base_tree, changes),
          {:ok, tree, trees} <- build(pid, base_tree, changes),
          {:ok, tree, trees} <- root(tree, trees),
-         commit = commit_body(actor, input, tree, parent),
-         {:ok, [sha]} <- write(pid, blobs ++ trees, commit) do
-      {:ok, %{name: name, head: head && head.sha, sha: sha, commit: commit}}
-    end
+         {:ok, [sha]} <- write(pid, blobs ++ trees, commit_body(actor, input, tree, parent)),
+         do: {:ok, sha}
   end
 
   # path => {:put, mode, sha} | :delete, plus the blob objects to store
@@ -749,7 +896,7 @@ defmodule Ket.Ops.Git.CommitsCreate do
   end
 
   defp fresh(head, %{create: true}) when head != nil,
-    do: {:error, Error.new(:conflict, "the branch already exists", %{head: Object.hex(head.sha)})}
+    do: {:error, Error.new(:conflict, "the branch already exists", %{head: Object.hex(head)})}
 
   defp fresh(_head, _input), do: :ok
 
@@ -776,11 +923,11 @@ defmodule Ket.Ops.Git.CommitsCreate do
 
   defp parent(_actor, t, _repo, head, %{parent: hex} = input, paths) when is_binary(hex) do
     case Object.from_hex(hex) do
-      {:ok, sha} when head != nil and head.sha == sha ->
-        {:ok, sha}
+      {:ok, ^head} ->
+        {:ok, head}
 
       {:ok, sha} when head != nil ->
-        moved(t.project_id, sha, head.sha, paths, input.rebase == true)
+        moved(t.project_id, sha, head, paths, input)
 
       {:ok, _} ->
         {:error, Error.new(:conflict, "the branch no longer exists", %{head: nil})}
@@ -790,12 +937,14 @@ defmodule Ket.Ops.Git.CommitsCreate do
     end
   end
 
-  defp parent(_actor, _t, _repo, %{sha: sha}, _input, _paths), do: {:ok, sha}
   defp parent(_actor, _t, _repo, nil, %{from: nil}, _paths), do: {:ok, nil}
   defp parent(actor, t, repo, nil, %{from: rev}, _paths), do: Schemas.resolve(actor, t, repo, rev)
+  defp parent(_actor, _t, _repo, head, _input, _paths), do: {:ok, head}
 
   # the branch moved from `base` to `head`: changed paths that differ between the two block a rebase
-  defp moved(pid, base, head, paths, rebase?) do
+  defp moved(pid, base, head, paths, input) do
+    rebase? = input.rebase == true or input.on_conflict == "rebase"
+
     conflicts =
       case {Schemas.commit(pid, base), Schemas.commit(pid, head)} do
         {{:ok, b}, {:ok, h}} ->
@@ -805,7 +954,7 @@ defmodule Ket.Ops.Git.CommitsCreate do
           paths
       end
 
-    details = %{head: Object.hex(head), conflicts: Enum.sort(conflicts)}
+    details = %{reason: "stale_base", head: Object.hex(head), conflicts: Enum.sort(conflicts)}
 
     cond do
       rebase? and conflicts == [] ->

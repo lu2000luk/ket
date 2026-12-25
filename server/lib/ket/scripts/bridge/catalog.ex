@@ -140,8 +140,24 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "annotations.create" => {"annotations:write", {:op, "annotations.create", "insights:write"}},
     "annotations.update" => {"annotations:write", {:op, "annotations.update", "insights:write"}},
     "annotations.delete" => {"annotations:write", {:op, "annotations.delete", "insights:write"}},
+    # utils.legal (22 §18, #424): issue and look up documents, and send those of a template a
+    # member approved for it (#426); signing stays with people
+    "legal_documents.list" => {"legal:read", {:op, "legal_documents.list", "legal:read"}},
+    "legal_documents.get" => {"legal:read", {:op, "legal_documents.get", "legal:read"}},
+    "legal_documents.create" => {"legal:write", {:op, "legal_documents.create", "legal:write"}},
+    "legal_envelopes.request" => {"legal:write", {:op, "legal_envelopes.request", "legal:write"}},
     # utils.metrics (26 §15.2, #554): KRM series, PromQL and the monitors; read only (configuration Ops need
     # monitors:write through their own grants)
+    # utils.ket.connect(name) (21 §10, #413): the grant of each peer and the risk of its Op are the handler's; Peering
+    # depends on this boundary, so its module is named at run time
+    "ket_peers.info" => {"ket_peers:read", {Module.concat(["Ket", "Peering", "Script"]), :info}},
+    "ket_peers.op" => {"ket_peers:read", {Module.concat(["Ket", "Peering", "Script"]), :op}},
+    "ket_peers.sql" => {"ket_peers:read", {Module.concat(["Ket", "Peering", "Script"]), :sql}},
+    # utils.obs (21 §4.4, §5.3); obs.promql is below, under metrics
+    "obs.query" => {"obs:read", {:op, "obs.query", "analytics:read"}},
+    "obs.sources" => {"obs:read", {:op, "obs.sources", "analytics:read"}},
+    "obs.logql" => {"obs:read", {:op, "obs.logql", "analytics:read"}},
+    "obs.traceql" => {"obs:read", {:op, "obs.traceql", "analytics:read"}},
     "krm_metrics.query" => {"metrics:read", {:op, "krm_metrics.query", "analytics:read"}},
     "krm_metrics.latest" => {"metrics:read", {:op, "krm_metrics.latest", "analytics:read"}},
     "obs.promql" => {"metrics:read", {:op, "obs.promql", "analytics:read"}},
@@ -160,8 +176,22 @@ defmodule Ket.Scripts.Bridge.Catalog do
       {"railway:read", {Module.concat(["Ket", "Railway", "Script"]), :scale_preview}},
     "railway_scale.apply" =>
       {"railway:admin", {Module.concat(["Ket", "Railway", "Script"]), :scale_apply}},
+    # utils.cloudflare (28 §18.1, #586): the destinations, workers and Logpush jobs of the invocation's env (their Ops
+    # are org or instance level); the edge log runs its Op; set_worker_export only with `cloudflare: "admin"`
+    "cloudflare.destinations" =>
+      {"cloudflare:read", {Module.concat(["Ket", "Cloudflare", "Script"]), :destinations}},
+    "cloudflare.workers" =>
+      {"cloudflare:read", {Module.concat(["Ket", "Cloudflare", "Script"]), :workers}},
+    "cloudflare.logpush_jobs" =>
+      {"cloudflare:read", {Module.concat(["Ket", "Cloudflare", "Script"]), :logpush_jobs}},
+    "cloudflare_edge.http_log" =>
+      {"cloudflare:read", {:op, "cloudflare_edge.http_log", "analytics:read"}},
+    "cloudflare.set_worker_export" =>
+      {"cloudflare:admin", {Module.concat(["Ket", "Cloudflare", "Script"]), :set_worker_export}},
     # utils.surveys.link (14 §10.4): a user's form link, allowed in every hook class without a capability
-    "surveys.link" => {nil, {:op, "surveys.link", "surveys:read"}}
+    "surveys.link" => {nil, {:op, "surveys.link", "surveys:read"}},
+    # utils.cap.verify (12 §8): a visitor's Cap token, allowed in every hook class without a capability
+    "cap.verify" => {nil, {:op, "cap.verify", "integrations:read"}}
   }
 
   @spec fetch(String.t()) :: {:ok, {String.t() | nil, term()}} | :error

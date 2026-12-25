@@ -22,6 +22,71 @@ defmodule Ket.Krm.ConfigTest do
         )
   end
 
+  test "process watches and container sockets are checked as the agent checks them" do
+    check = fn collectors ->
+      Config.defaults() |> Config.merge(%{"collectors" => collectors}) |> Config.check()
+    end
+
+    paths = fn collectors -> for p <- check.(collectors), do: p.path end
+
+    watch = fn attrs ->
+      Map.merge(%{"name" => "db", "match" => %{"name" => "postgres"}}, attrs)
+    end
+
+    watches = fn list -> %{"process_watch" => %{"watches" => list}} end
+
+    assert check.(
+             watches.([
+               watch.(%{"aggregate" => "each"}),
+               watch.(%{"name" => "api", "match" => %{"pidfile" => "/x"}})
+             ])
+           ) == []
+
+    assert paths.(watches.([watch.(%{}), watch.(%{})])) == [
+             "collectors.process_watch.watches.1.name"
+           ]
+
+    assert paths.(watches.([watch.(%{"match" => %{}})])) == [
+             "collectors.process_watch.watches.0.match"
+           ]
+
+    assert paths.(watches.([watch.(%{"match" => %{"exe" => "/a(/"}})])) == [
+             "collectors.process_watch.watches.0.match.exe"
+           ]
+
+    assert paths.(
+             Map.put(
+               watches.([watch.(%{"match" => %{"container" => "web"}})]),
+               "containers",
+               %{"enabled" => false}
+             )
+           ) == ["collectors.process_watch.watches.0.match.container"]
+
+    # the schema's own rules: a name, a known aggregate, the bounds of top_n and ports
+    assert [_] = check.(watches.([%{"match" => %{"name" => "x"}}]))
+    assert [_] = check.(watches.([watch.(%{"aggregate" => "avg"})]))
+    assert ["collectors.processes.top_n"] = paths.(%{"processes" => %{"top_n" => 101}})
+    assert [_] = check.(%{"tcp" => %{"ports" => [0]}})
+
+    assert check.(%{"systemd" => %{"max_items" => 700}, "gpu" => %{"max_processes" => 5}}) == []
+    assert ["collectors.gpu.max_items"] = paths.(%{"gpu" => %{"max_items" => 0}})
+
+    assert [%{path: "collectors.processes.max_items", message: "the processes" <> _}] =
+             check.(%{"processes" => %{"max_items" => 5}})
+
+    sockets = [
+      "unix:///run/podman/podman.sock",
+      "npipe:////./pipe/docker_engine",
+      "http://h:1",
+      "tcp://h:1"
+    ]
+
+    assert paths.(%{"containers" => %{"sockets" => sockets, "labels" => ["app", "/a(/"]}}) == [
+             "collectors.containers.sockets.3",
+             "collectors.containers.labels.1"
+           ]
+  end
+
   property "the highest level that sets a key wins and names the source" do
     check all(
             env <- one_of([constant(nil), member_of(@durations)]),
@@ -149,6 +214,142 @@ defmodule Ket.Krm.ConfigTest do
     assert Config.ms(250) == 250
   end
 
+  # the agent's cases (`bad_targets_say_what_to_change` in packages/krm/src/config/runtimes.rs)
+  test "runtime targets: the agent's rules" do
+    good = [
+      %{"name" => "api", "runtime" => "java", "match" => %{"exe" => "/usr/bin/java"}},
+      %{"name" => "web", "runtime" => "php", "endpoint" => "unix:///run/php-fpm.sock"},
+      %{
+        "name" => "beam",
+        "runtime" => "beam",
+        "method" => "distribution",
+        "options" => %{"node" => "app@web-1", "cookie" => "vault:beam"}
+      },
+      %{"name" => "misc", "runtime" => "other", "pid" => 12}
+    ]
+
+    check = &Config.check(Map.put(Config.defaults(), "runtimes", &1))
+    assert check.(good) == []
+
+    too_many = put_in(hd(good), ["options"], %{"ets_top" => 900})
+    assert [%{path: "runtimes.0.options.ets_top"}] = check.([too_many])
+
+    problems =
+      check.([
+        %{"name" => "a", "runtime" => "java"},
+        %{
+          "name" => "a",
+          "runtime" => "node",
+          "method" => "expvar",
+          "pid" => 1,
+          "match" => %{"exe" => "/(/"}
+        },
+        %{
+          "name" => "b",
+          "runtime" => "go",
+          "method" => "expvar",
+          "pid" => 1,
+          "interval" => "10ms"
+        },
+        %{
+          "name" => "c",
+          "runtime" => "python",
+          "method" => "py-spy",
+          "pid" => 1,
+          "endpoint" => "unix:///x"
+        },
+        %{
+          "name" => "d",
+          "runtime" => "beam",
+          "options" => %{"node" => "app", "sampler_interval" => "5s"}
+        },
+        %{
+          "name" => "e",
+          "runtime" => "go",
+          "endpoint" => "http://x",
+          "auth" => %{"username" => "u", "bearer_token" => "vault:t"}
+        }
+      ])
+
+    text = Enum.map_join(problems, "\n", &"#{&1.path}: #{&1.message}")
+
+    for want <- [
+          "runtimes.0: set match, pid or endpoint",
+          "runtimes.1.name: another target is named \"a\"",
+          "runtimes.1.method: expvar is not a method of node (use auto, process, prometheus, inspector)",
+          "runtimes.1.match.exe: ",
+          "runtimes.1.pid: set match or pid",
+          "runtimes.2.endpoint: the expvar method needs",
+          "runtimes.2.interval: ",
+          "runtimes.3.options.py_spy_path: the py-spy method needs it",
+          "runtimes.3.endpoint: must be an http(s) URL",
+          "runtimes.4.options.node: must be name@host",
+          "runtimes.4.options.sampler_interval",
+          "runtimes.5.auth"
+        ],
+        do: assert(text =~ want)
+  end
+
+  test "secrets: no plain value in a target, references resolved wherever a credential goes" do
+    target = %{
+      "name" => "a",
+      "runtime" => "go",
+      "endpoint" => "http://u:hunter2@x/metrics?a=b@c",
+      "auth" => %{"username" => "u", "password" => "hunter2"},
+      "headers" => %{"x-key" => "k"}
+    }
+
+    assert [
+             %{path: "runtimes.0.auth.password", message: msg},
+             %{path: "runtimes.0.headers.x-key"},
+             %{path: "runtimes.0.endpoint", message: url}
+           ] =
+             Config.check_partial(%{"runtimes" => [target]})
+
+    assert msg =~ "vault:" and not String.contains?(msg, "hunter2")
+    assert url =~ "auth" and not String.contains?(url, "hunter2")
+    fine = %{"name" => "a", "runtime" => "go", "endpoint" => "http://x/metrics?a=b@c"}
+    assert Config.check_partial(%{"runtimes" => [fine]}) == []
+
+    config = %{
+      "labels" => %{"password" => "vault:one"},
+      "transport" => %{"otlp" => %{"headers" => %{"x-key" => "vault:one"}}},
+      "runtimes" => [
+        %{"auth" => %{"password" => "vault:two"}, "options" => %{"cookie" => "vault:missing"}}
+      ]
+    }
+
+    {out, values} = Config.resolve_secrets(config, &%{"one" => "1", "two" => "2"}[&1])
+
+    assert out == %{
+             "labels" => %{"password" => "vault:one"},
+             "transport" => %{"otlp" => %{"headers" => %{"x-key" => "1"}}},
+             "runtimes" => [
+               %{"auth" => %{"password" => "2"}, "options" => %{"cookie" => "vault:missing"}}
+             ]
+           }
+
+    assert values == %{"one" => "1", "two" => "2", "missing" => nil}
+  end
+
+  test "secret_uses: what a target sends where, without what does not matter for it" do
+    target = %{
+      "name" => "a",
+      "interval" => "5s",
+      "endpoint" => "http://x",
+      "auth" => %{"password" => "vault:two"}
+    }
+
+    config = %{
+      "labels" => %{"a" => "vault:one"},
+      "transport" => %{"otlp" => %{"headers" => %{"x" => "vault:one"}, "endpoint" => "https://o"}},
+      "runtimes" => [target, %{"name" => "b", "pid" => 1}]
+    }
+
+    assert Enum.sort(Config.secret_uses(config)) ==
+             Enum.sort([{"https://o", "vault:one"}, Map.drop(target, ["name", "interval"])])
+  end
+
   test "sha256 ignores key order; diff lists changed leaves" do
     a = %{"b" => 1, "a" => %{"y" => 2, "x" => 1}}
     b = %{"a" => %{"x" => 1, "y" => 2}, "b" => 1}
@@ -159,5 +360,162 @@ defmodule Ket.Krm.ConfigTest do
              %{path: "b", op: "removed", from: 1, to: nil},
              %{path: "c", op: "added", from: nil, to: true}
            ]
+  end
+
+  # #549 (26 §7): the rules of the custom collectors, and each message's path
+
+  defp custom(collector, value),
+    do:
+      Config.defaults()
+      |> Config.merge(%{"collectors" => %{collector => value}})
+      |> Config.check()
+      |> Enum.map(& &1.path)
+      |> Enum.map(&String.replace_prefix(&1, "collectors.#{collector}.", ""))
+      |> Enum.sort()
+
+  test "custom collectors: valid configs" do
+    assert custom("exec", %{
+             "commands" => [
+               %{"name" => "q", "command" => ["queue", "--json"], "parse" => "json"}
+               |> Map.merge(%{"json_paths" => %{"queue.depth" => "$.d"}, "timeout" => "5s"}),
+               %{"name" => "n", "command" => ["/check_disk"], "parse" => "nagios"}
+             ]
+           }) == []
+
+    assert custom("scrape", %{
+             "targets" => [
+               %{
+                 "name" => "node",
+                 "url" => "http://[::1]:9100/metrics",
+                 "auth" => %{"username" => "a", "password" => "vault:p"},
+                 "metric_relabel" => [
+                   %{"action" => "drop", "source_labels" => ["__name__"], "regex" => "go_.*"}
+                 ]
+               }
+             ]
+           }) == []
+
+    assert custom("checks", %{
+             "checks" => [
+               %{
+                 "name" => "a",
+                 "kind" => "http",
+                 "url" => "https://x.test/",
+                 "expect_body" => "/ok/"
+               },
+               %{"name" => "b", "kind" => "tcp", "host" => "db", "port" => 5432},
+               %{"name" => "c", "kind" => "dns", "host" => "x.test", "server" => "[::1]:53"},
+               %{"name" => "d", "kind" => "tls", "host" => "x.test", "interval" => "1h"},
+               %{"name" => "e", "kind" => "ping", "host" => "10.0.0.1"}
+             ]
+           }) == []
+
+    assert custom("logs", %{
+             "files" => [
+               %{"name" => "a", "paths" => ["/v/*.log"], "severity_from" => "/(WARN|ERROR)/"}
+             ],
+             "journald" => %{"matches" => ["_UID=0"]}
+           }) == []
+
+    assert custom("otlp_local", %{"enabled" => true, "grpc" => "127.0.0.1:4317"}) == []
+  end
+
+  test "custom collectors: what is refused, by path" do
+    assert custom("exec", %{
+             "deadline" => "5s",
+             "metrics" => %{"krm.exec.up" => %{"interval" => "5s"}},
+             "commands" => [
+               %{"name" => "a", "command" => [""], "interval" => "10s", "timeout" => "20s"},
+               %{"name" => "a", "command" => ["x"], "parse" => "json", "run_as" => "root"},
+               %{"name" => "c", "command" => ["x"], "labels" => %{"monitor" => "x"}}
+             ]
+           }) == [
+             "commands.0.command",
+             "commands.0.timeout",
+             "commands.1.json_paths",
+             "commands.1.name",
+             "commands.1.run_as",
+             "commands.2.labels.monitor",
+             "deadline",
+             "metrics.krm.exec.up.interval"
+           ]
+
+    assert custom("scrape", %{
+             "targets" => [
+               %{"name" => "a", "url" => "ftp://x", "auth" => %{"username" => "u"}},
+               %{
+                 "name" => "b",
+                 "url" => "http://x",
+                 "metric_relabel" => [
+                   %{"action" => "keep"},
+                   %{"action" => "replace", "regex" => "("}
+                 ]
+               }
+             ]
+           }) == [
+             "targets.0.auth",
+             "targets.0.url",
+             "targets.1.metric_relabel.0.source_labels",
+             "targets.1.metric_relabel.1.regex",
+             "targets.1.metric_relabel.1.target_label"
+           ]
+
+    assert custom("checks", %{
+             "checks" => [
+               %{"name" => "a", "kind" => "http", "url" => "https://u:p@x.test"},
+               %{"name" => "b", "kind" => "tcp", "host" => "x"},
+               %{"name" => "c", "kind" => "ping"},
+               %{"name" => "d", "kind" => "dns", "host" => "x", "server" => "one.one"},
+               %{
+                 "name" => "e",
+                 "kind" => "http",
+                 "url" => "http://x",
+                 "expect_status" => "400-200"
+               }
+             ]
+           }) == [
+             "checks.0.url",
+             "checks.1.port",
+             "checks.2.host",
+             "checks.3.server",
+             "checks.4.expect_status"
+           ]
+
+    assert custom("logs", %{
+             "poll_interval" => "1ms",
+             "files" => [
+               %{"name" => "a", "paths" => ["/x"], "parse" => "regex", "include" => ["("]}
+             ],
+             "journald" => %{"matches" => ["--root=/"]}
+           }) == ["files.0.include.0", "files.0.regex", "journald.matches.0", "poll_interval"]
+
+    assert custom("otlp_local", %{"http" => "localhost", "enabled" => true}) == ["http"]
+  end
+
+  test "secrets: every string but labels resolves; values stay out of the config they are missing from" do
+    config = %{
+      "labels" => %{"password" => "vault:one"},
+      "transport" => %{"otlp" => %{"headers" => %{"x" => "vault:one"}, "endpoint" => "https://o"}},
+      "collectors" => %{
+        "exec" => %{"commands" => [%{"name" => "c", "command" => ["x", "vault:two"]}]},
+        "scrape" => %{
+          "targets" => [%{"auth" => %{"bearer" => "vault:gone"}, "url" => "a vault:one"}]
+        }
+      }
+    }
+
+    {out, values} = Config.resolve_secrets(config, &%{"one" => "1", "two" => "2"}[&1])
+    assert values == %{"one" => "1", "two" => "2", "gone" => nil}
+    assert out["labels"] == config["labels"]
+    assert out["transport"]["otlp"]["headers"] == %{"x" => "1"}
+    assert [%{"command" => ["x", "2"]}] = out["collectors"]["exec"]["commands"]
+    assert out["collectors"]["scrape"] == config["collectors"]["scrape"]
+
+    assert Enum.sort(Config.secret_uses(config)) ==
+             Enum.sort([
+               {"https://o", "vault:one"},
+               %{"command" => ["x", "vault:two"]},
+               %{"auth" => %{"bearer" => "vault:gone"}, "url" => "a vault:one"}
+             ])
   end
 end

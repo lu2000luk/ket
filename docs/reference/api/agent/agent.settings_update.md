@@ -17,7 +17,7 @@ PUT /api/v1/environments/{env_id}/agent/settings
 | Risk | write |
 | Confirmation | never |
 
-Points the agent's modes at models in this environment (Settings → Agent, OD-66): smart, fast and small each
+Points the agent's modes at models in this environment (Settings → Agent): smart, fast and small each
 take {provider_id, upstream_model} (written as the env mapping of the reserved alias ket.agent.<mode>, so
 routing, fallbacks and observability apply) or null to go back to the provider default. Omitted modes keep
 their setting. Returns the resulting settings as agent.settings_get does. Human only: models cannot call it.

@@ -2,11 +2,11 @@
 // `scripts.generate_test_input`, `feedback.suggest_triage`) and shows the answer as a proposal to apply or discard.
 import { WandSparkles } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/lib/i18n";
-import { errorMessage } from "@/lib/toast";
 
 export function GenerateWand({
   label,
@@ -27,7 +27,7 @@ export function GenerateWand({
   const [open, setOpen] = useState(false);
   const [instruction, setInstruction] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   async function submit(e?: FormEvent) {
     e?.preventDefault();
@@ -37,7 +37,7 @@ export function GenerateWand({
       await onGenerate(instruction.trim());
       setOpen(false);
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -75,11 +75,7 @@ export function GenerateWand({
               }
             }}
           />
-          {error && (
-            <p role="alert" className="break-words text-destructive-foreground text-meta">
-              {error}
-            </p>
-          )}
+          <ErrorFix error={error} className="break-words" />
           <Button type="submit" size="sm" loading={busy}>
             {t("wand.run")}
           </Button>

@@ -1,0 +1,68 @@
+{
+  "id": "legal_draft_template",
+  "category": "legal",
+  "op": "legal_assist.run",
+  "input": {
+    "task": "draft",
+    "prompt": "A mutual NDA with a term in months and liability capped at 100,000 euros.",
+    "key": "acme-nda",
+    "save": true
+  },
+  "expect": {
+    "output": {
+      "status": "ok",
+      "repaired": true,
+      "change_summary": "A mutual NDA with a term variable and capped liability.",
+      "diff": null,
+      "saved": {
+        "op": "legal_templates.create"
+      }
+    },
+    "model_calls": 2,
+    "prompt_contains": ["owner.* (legal_name", "does not declare"],
+    "after": [
+      {
+        "op": "legal_templates.get",
+        "input": {
+          "id": "acme-nda"
+        },
+        "output": {
+          "has_draft": true,
+          "version": 0,
+          "draft_note": "A mutual NDA with a term variable and capped liability.",
+          "content": {
+            "locales": {
+              "en": {
+                "title": "Mutual NDA"
+              }
+            }
+          }
+        }
+      },
+      {
+        "op": "legal_templates.publish",
+        "input": {
+          "id": "acme-nda"
+        },
+        "output": {
+          "version": 1,
+          "draft_note": null
+        }
+      },
+      {
+        "op": "legal_templates.versions",
+        "input": {
+          "id": "acme-nda"
+        },
+        "output": {
+          "versions": [
+            {
+              "version": 1,
+              "note": "A mutual NDA with a term variable and capped liability."
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

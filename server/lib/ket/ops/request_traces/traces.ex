@@ -83,9 +83,15 @@ defmodule Ket.Ops.RequestTraces.Trace do
         description:
           "who sent it: the dashboard, a script, a script's HTTP route, the AI proxy or other"
       },
-      edge_kind: %Schema{@str | description: "railway when it came through Railway's edge"},
-      edge_request_id: %Schema{@str | description: "the edge's request id (X-Railway-Request-Id)"},
-      edge_region: %Schema{@str | description: "the edge's region (X-Railway-Edge)"},
+      edge_kind: %Schema{@str | description: "railway or cloudflare: the edge it came through"},
+      edge_request_id: %Schema{
+        @str
+        | description: "the edge's request id (X-Railway-Request-Id, or Cloudflare's CF-Ray)"
+      },
+      edge_region: %Schema{
+        @str
+        | description: "the edge's region (X-Railway-Edge, or Cloudflare's data center)"
+      },
       edge_queue_us: %Schema{
         type: :integer,
         nullable: true,
@@ -280,6 +286,7 @@ end
 defmodule Ket.Ops.RequestTraces.Shared do
   @moduledoc false
   # the list and get bodies shared by the env and instance Ops
+  alias Ket.Cloudflare.Edge, as: CloudflareEdge
   alias Ket.Obs.{Federation, Query}
   alias Ket.Ops.Obs.Common, as: ObsCommon
   alias Ket.Ops.RequestTraces.Trace
@@ -314,9 +321,11 @@ defmodule Ket.Ops.RequestTraces.Shared do
 
     with {:ok, %{trace: row, spans: spans, invocations: invs}} <- Read.get(env_id, input.id, o) do
       allowed = Trace.allow(actor, target)
-      # 27 §11.1: the edge's HTTP log, fetched once on demand when not stored
+
+      # 27 §11.1: the edge's HTTP log, Railway's fetched once on demand when not stored; 28 §14: Cloudflare's
       edge =
-        Edge.for_trace(env_id, row, spans, o ++ Keyword.take(opts, [:sink, :install]))
+        Edge.for_trace(env_id, row, spans, o ++ Keyword.take(opts, [:sink, :install])) ||
+          CloudflareEdge.for_trace(env_id, row, spans, o)
 
       resolved =
         Links.resolve(
@@ -357,7 +366,9 @@ defmodule Ket.Ops.RequestTraces.Shared do
   defp customer_parent(actor, target, row, spans, opts) do
     root = Enum.find(spans, &(&1.span_id == row.root_span_id))
 
+    # a parent among the request's own spans (an edge or a Worker) is drawn there
     with %{parent_span_id: parent} when is_binary(parent) <- root,
+         false <- Enum.any?(spans, &(&1.span_id == parent)),
          at = DateTime.to_unix(row.ts, :millisecond),
          root_ns = at * 1_000_000,
          {:ok, q} <-
@@ -405,7 +416,9 @@ defmodule Ket.Ops.RequestTraces.Shared do
   end
 
   defp edge_line(%{http_log: %{} = l}) do
-    up = if l.upstream_errors, do: " [" <> l.upstream_errors <> "]", else: ""
+    cf = l.cloudflare || %{}
+    why = l.upstream_errors || cf[:security_action]
+    up = if why, do: " [" <> why <> "]", else: ""
 
     [
       "edge #{l.edge_region || "?"} #{l.status} #{ms(round(l.total_ms * 1000))} " <>
@@ -491,9 +504,19 @@ defmodule Ket.Ops.RequestTraces.Schemas do
           enum: ~w(dashboard scripts custom_route ai_proxy other),
           description: "who sent it (requests stored before sources were recorded count as other)"
         },
-        edge_kind: %Schema{type: :string, description: "railway: came through Railway's edge"},
-        edge_request_id: %Schema{type: :string, description: "the edge's request id"},
-        edge_region: %Schema{type: :string, description: "the edge's region, e.g. us-west2"},
+        edge_kind: %Schema{
+          type: :string,
+          description: "railway or cloudflare: came through that edge"
+        },
+        edge_request_id: %Schema{
+          type: :string,
+          description:
+            "the edge's request id; a Cloudflare ray id with or without its data center"
+        },
+        edge_region: %Schema{
+          type: :string,
+          description: "the edge's region, e.g. us-west2, or a Cloudflare data center, e.g. FRA"
+        },
         min_edge_queue_ms: %Schema{
           type: :number,
           minimum: 0,
@@ -661,8 +684,8 @@ defmodule Ket.Ops.RequestTraces.List do
     error counts, keep_reason and the kinds of linked records you may open. Default range: the last 24 hours
     (from/to). Filters: type, route, method, op, status, status_class (5 = 5xx), min_duration_ms, error_code,
     has_error, model, provider, keep_reason, user_id, key_id, script_id, link_kind, source (dashboard, scripts,
-    custom_route, ai_proxy, other), and on Railway edge_kind, edge_region, edge_request_id, min_edge_queue_ms,
-    replica_id, replica_region, deployment_id. ip and distinct_id are null without pii:read. Open one with request_traces.get. Paged with limit (default 50) and after.
+    custom_route, ai_proxy, other), behind an edge edge_kind (railway, cloudflare), edge_region, edge_request_id (a
+    ray id), min_edge_queue_ms, and on Railway replica_id, replica_region, deployment_id. ip and distinct_id are null without pii:read. Open one with request_traces.get. Paged with limit (default 50) and after.
     """,
     permission: "analytics:read",
     scope: :environment,
@@ -727,13 +750,14 @@ defmodule Ket.Ops.RequestTraces.Get do
     summary: "Get a request trace",
     description: """
     Opens one kept request by id: a req_ or air_ id (from the ket-request-id header), a 32-hex trace id, the
-    client's x-request-id or the edge's request id (X-Railway-Request-Id) (those in from/to, default the last 24
-    hours). Returns the summary, the span tree
+    client's x-request-id or the edge's request id (X-Railway-Request-Id, a Cloudflare ray id) (those in from/to,
+    default the last 24 hours). Returns the summary, the span tree
     (name, kind, start_us offset, duration_us, status, cached, phase: work after the response, aggregate for hot
     loops, attributes, events), the linked records you may open (AI request, script invocations, crash, agent run,
     webhook delivery, ...) with their dashboard path, and the script invocations that name the request (follow_up:
-    ran after it), and edge: Railway's HTTP log when it came through Railway's edge (edge status, region, replica,
-    time at the edge vs upstream; fetched once when not stored). format "tree" returns a compact indented tree in
+    ran after it), and edge: the HTTP log of Railway's or Cloudflare's edge (edge status, region, time at the edge vs
+    upstream; Cloudflare: cache, firewall events, Worker outcome). Cloudflare Worker spans of the trace or ray id are
+    among the spans (ket.source cloudflare). format "tree" returns a compact indented tree in
     tree instead of spans, to explain where the time went. not_found when the request was not kept or expired.
     """,
     permission: "analytics:read",

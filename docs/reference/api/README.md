@@ -14,27 +14,29 @@ Ops are MCP tools: see the [MCP reference](../mcp/README.md). The machine-readab
 | [ai](ai/README.md) | 152 |  |
 | [api](api/README.md) | 12 | App API plumbing: the batch call and this document |
 | [cohorts](cohorts/README.md) | 13 |  |
-| [compliance](compliance/README.md) | 33 |  |
+| [compliance](compliance/README.md) | 52 |  |
 | [computed](computed/README.md) | 5 |  |
 | [connectors](connectors/README.md) | 11 |  |
 | [crashes](crashes/README.md) | 50 |  |
 | [docs](docs/README.md) | 10 |  |
-| [edge](edge/README.md) | 43 | SDK and app endpoints |
+| [edge](edge/README.md) | 77 | SDK and app endpoints |
 | [events](events/README.md) | 43 |  |
 | [experiments](experiments/README.md) | 52 |  |
 | [exports](exports/README.md) | 18 |  |
 | [feedback](feedback/README.md) | 30 |  |
 | [flags](flags/README.md) | 42 |  |
-| [insights](insights/README.md) | 103 |  |
-| [integrations](integrations/README.md) | 50 |  |
+| [insights](insights/README.md) | 109 |  |
+| [integrations](integrations/README.md) | 90 |  |
 | [keys](keys/README.md) | 14 |  |
+| [legal](legal/README.md) | 75 |  |
 | [messaging](messaging/README.md) | 117 |  |
 | [meta](meta/README.md) | 7 |  |
-| [monitors](monitors/README.md) | 62 |  |
+| [monitors](monitors/README.md) | 68 |  |
 | [offers](offers/README.md) | 10 |  |
-| [projects](projects/README.md) | 102 |  |
+| [peering](peering/README.md) | 33 |  |
+| [projects](projects/README.md) | 105 |  |
 | [revenue](revenue/README.md) | 11 |  |
-| [scripts](scripts/README.md) | 102 |  |
+| [scripts](scripts/README.md) | 112 |  |
 | [ui_kit](ui_kit/README.md) | 23 |  |
 | [users](users/README.md) | 22 |  |
 | [webhooks](webhooks/README.md) | 18 |  |

@@ -11,6 +11,7 @@ import { PriorityBadge, StateBadge } from "@/components/crashes/issue-parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, AsideSection, DetailLayout, Facts } from "@/components/detail";
 import { OptionMenu } from "@/components/filter-bar";
+import { ReleaseCommits, ReleaseNotes } from "@/components/forges/commits";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { Page, PageHeader, Section } from "@/components/page";
 import {
@@ -76,6 +77,7 @@ function ReleaseView() {
   return (
     <Page>
       <PageHeader
+        loading={rel.isPending}
         breadcrumb={[
           {
             label: t("releases.title"),
@@ -90,6 +92,20 @@ function ReleaseView() {
               <span>
                 {t("releases.first_seen_at", { at: formatDateTime(release.first_seen_at) })}
               </span>
+              {release.source === "forge" &&
+                (release.external_url ? (
+                  <a
+                    href={release.external_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 underline-offset-4 hover:underline"
+                  >
+                    {t("rel.from_forge")}
+                    <ExternalLink aria-hidden className="size-3" />
+                  </a>
+                ) : (
+                  <span>{t("rel.from_forge")}</span>
+                ))}
               {!release.semver && (
                 <Tip label={t("releases.not_semver_help")}>
                   <span>{t("releases.not_semver")}</span>
@@ -101,7 +117,6 @@ function ReleaseView() {
       />
       <Section
         title={t("releases.health")}
-        description={health.data?.approximate ? t("releases.approx_help") : undefined}
         actions={
           <>
             {n <= 7 && (
@@ -128,7 +143,13 @@ function ReleaseView() {
         asideLabel={t("releases.details")}
         aside={
           <>
-            {h && <Sessions h={h} />}
+            {health.isPending ? (
+              <AsideSection title={t("releases.sessions")}>
+                <ListSkeleton rows={5} />
+              </AsideSection>
+            ) : (
+              h && <Sessions h={h} />
+            )}
             <Deploys version={version} release={release} q={rel} />
           </>
         }
@@ -137,6 +158,12 @@ function ReleaseView() {
           <Issues version={version} />
         ) : (
           <p className="text-body text-muted-foreground">{t("releases.no_issue_read")}</p>
+        )}
+        {release?.source === "forge" && (
+          <>
+            <ReleaseNotes release={release} />
+            <ReleaseCommits version={version} />
+          </>
         )}
       </DetailLayout>
     </Page>
@@ -150,27 +177,32 @@ function Health({ q, h }: { q: UseQueryResult<ReleaseHealth>; h: ReleaseHealthRo
   const approx = q.data.approximate ? "≈ " : "";
   const rate = (n: number) => approx + formatRate(n);
   return (
-    <KpiStrip label={t("releases.health")}>
-      <KpiCard
-        label={t("releases.crash_free_sessions")}
-        value={h.crash_free_sessions}
-        format={rate}
-        exact={formatRate}
-      />
-      <KpiCard
-        label={t("releases.crash_free_users")}
-        value={h.crash_free_users}
-        format={rate}
-        exact={formatRate}
-      />
-      <KpiCard
-        label={t("releases.adoption")}
-        value={h.adoption}
-        format={formatRate}
-        exact={formatRate}
-      />
-      <KpiCard label={t("releases.sessions")} value={h.sessions} />
-    </KpiStrip>
+    <>
+      <KpiStrip label={t("releases.health")}>
+        <KpiCard
+          label={t("releases.crash_free_sessions")}
+          value={h.crash_free_sessions}
+          format={rate}
+          exact={formatRate}
+        />
+        <KpiCard
+          label={t("releases.crash_free_users")}
+          value={h.crash_free_users}
+          format={rate}
+          exact={formatRate}
+        />
+        <KpiCard
+          label={t("releases.adoption")}
+          value={h.adoption}
+          format={formatRate}
+          exact={formatRate}
+        />
+        <KpiCard label={t("releases.sessions")} value={h.sessions} />
+      </KpiStrip>
+      {q.data.approximate && (
+        <p className="text-meta text-muted-foreground">{t("releases.approx_help")}</p>
+      )}
+    </>
   );
 }
 

@@ -1,14 +1,15 @@
 defmodule Ket.Compliance.DSR do
   @moduledoc """
-  Data subject requests (06 §5.6): access, erase, object, restrict and rectify, from `dsr.create` to the
-  completion report.
+  Data subject requests (06 §5.6): access, erase, object, restrict, rectify, opt_out_sale, limit_sensitive, and the
+  member-worked manual and appeal, from `dsr.create` to the completion report.
 
   Lifecycle (`status`): `received` → `resolving` (`Jobs.ResolveSubject`: `Ket.Compliance.Subject.resolve/3`, the
   set stored `Ket.Vault`-encrypted in object storage) → `processing` → `logically_complete` → `complete`, or
   `failed` / `canceled`.
 
     * **erase**: an erasure watermark per id (`Ket.Compliance.Suppression`: the edge drops their events with
-      `ts ≤ requested_at`), one `dsr_tasks` row per registered store (`Ket.Compliance.DSR.Registry`); app-DB
+      `ts ≤ requested_at`), a tombstone per id for the Ket instances that synced the env
+      (`Ket.Compliance.Tombstones`), one `dsr_tasks` row per registered store (`Ket.Compliance.DSR.Registry`); app-DB
       stores erase at once (`Jobs.EraseStore`), ClickHouse stores join the env's delete batch
       (`Ket.Compliance.DeleteBatcher`). When every task is done, `verify/1` of every store must find 0 rows
       (else the store runs again, up to its attempts): `logically_complete`, webhook `dsr.logically_complete`, the
@@ -21,6 +22,12 @@ defmodule Ket.Compliance.DSR do
       `dsr.download` gives a 15-minute link.
     * **object** / **restrict**: permanent edge suppressions (and `restrict/2` of every store that supports it)
       until `cancel/2` withdraws them; complete at once.
+    * **opt_out_sale** (14 §14.1): a `$consent` record per id with `source: "dsr"` and marketing denied, and the
+      `marketing_opt_out` suppression the edge, messaging and audience syncs honour, until withdrawn.
+    * **limit_sensitive**: the `limit_sensitive` suppression, and the properties tagged `special` or `sensitive`
+      removed from the person's stored events and profile (`CH.drop_properties/3`), until withdrawn.
+    * **appeal** / **manual** (and any request filed with `manual: true`): no automation; members move it with
+      `update_status/4` (`received` → `processing` → `complete` | `rejected`).
     * **rectify**: the profile `$set` is applied by the Op (`users.set_properties` path); complete at once.
 
   The deadline defaults to the request's SLA (`region` `gdpr` 30 days, the default; `ccpa` 45; `lgpd` 15). An
@@ -32,52 +39,80 @@ defmodule Ket.Compliance.DSR do
   require Logger
 
   alias Ket.{Actor, Error, Repo, Storage}
-  alias Ket.Compliance.{DeleteBatcher, ExportSink, Subject, Suppression}
-  alias Ket.Compliance.DSR.{CH, Registry, Request, Task}
-  alias Ket.Compliance.Jobs.{EraseStore, Export, ResolveSubject, SweepLate, UserDeleted}
 
-  @types ~w(access erase object restrict rectify)
+  alias Ket.Compliance.{
+    DeleteBatcher,
+    ExportSink,
+    Jurisdictions,
+    Records,
+    Subject,
+    Suppression,
+    Tombstones
+  }
+
+  alias Ket.Compliance.DSR.{CH, Registry, Request, Task}
+  alias Ket.Compliance.Jobs.{Deadline, EraseStore, Export, ResolveSubject, SweepLate, UserDeleted}
+
+  @types ~w(access erase object restrict rectify opt_out_sale limit_sensitive appeal manual)
+  # member-worked, no store tasks
+  @manual ~w(appeal manual)
+  # in force until withdrawn (`cancel/2`), never purged while active
+  @standing ~w(object restrict opt_out_sale limit_sensitive)
   @open ~w(received resolving processing logically_complete)
-  @sla %{"gdpr" => 30, "ccpa" => 45, "lgpd" => 15}
+  @regions ~w(ccpa gdpr lgpd)
   @kinds Map.new(Subject.kinds(), &{Atom.to_string(&1), &1})
   @max_attempts 10
   @export_days 7
+  @consent_batch 500
   @system %Actor{kind: :system, id: "dsr"}
 
   @doc "The request types."
   def types, do: @types
 
   @doc "The request statuses."
-  def statuses, do: ~w(received resolving processing logically_complete complete failed canceled)
+  def statuses,
+    do: ~w(received resolving processing logically_complete complete failed canceled rejected)
 
-  @doc "The SLA regions (`gdpr` is the default)."
-  def regions, do: Map.keys(@sla)
+  @doc "The `region` values, older names of the jurisdictions they equal (`Ket.Compliance.Jurisdictions`)."
+  def regions, do: @regions
 
   # -- requests
 
   @doc """
   Creates a request in `env` (an environment struct) for `actor`. `attrs`: `type`, `subject` (exactly one of
-  `app_user_id`, `anonymous_id`, `user_id`, `email`), optional `reference`, `deadline_at`, `region`, `options`
-  (`retain_consent_proof`, `include_derived`; both default true). `{:ok, request, :created | :existing}`.
+  `app_user_id`, `anonymous_id`, `user_id`, `email`), optional `reference`, `deadline_at`, `jurisdiction` (or
+  its alias `region`; default gdpr), `options` (`retain_consent_proof`, `include_derived`; both default true),
+  `manual` (true: members work it, nothing runs), and from a data request form `submission_id` and `contact`
+  (`email`: the requester is written to). `{:ok, request, :created | :existing}`; manual and appeal requests are
+  never merged into an open one.
   """
   @spec create(map(), map(), Actor.t()) ::
           {:ok, Request.t(), :created | :existing} | {:error, Error.t()}
   def create(env, attrs, %Actor{} = actor) do
-    with :ok <- check_backend(),
-         {:ok, type} <- check_type(attrs[:type]),
+    with {:ok, type} <- check_type(attrs[:type]),
+         manual = type in @manual or attrs[:manual] == true,
+         :ok <- if(manual, do: :ok, else: check_backend()),
          {:ok, {kind, value}} <- subject(attrs[:subject]),
-         :ok <- check_rectify(type, kind),
-         {:ok, region} <- check_region(attrs[:region]) do
+         :ok <- if(manual, do: :ok, else: check_rectify(type, kind)),
+         {:ok, jurisdiction} <- check_jurisdiction(attrs) do
       hash = Subject.hash(env.id, Atom.to_string(kind) <> ":", value)
+      attrs = Map.put(attrs, :manual, manual)
 
-      case existing(env.id, type, hash) do
-        %Request{} = r -> {:ok, r, :existing}
-        nil -> insert(env, type, kind, value, hash, region, attrs, actor)
-      end
+      open = if not manual, do: existing(env.id, type, hash)
+
+      if open,
+        do: {:ok, adopt(open, attrs), :existing},
+        else: insert(env, type, kind, value, hash, jurisdiction, attrs, actor)
     end
   end
 
-  defp insert(env, type, kind, value, hash, region, attrs, actor) do
+  # a submission joining an open request filed another way still gets its messages
+  defp adopt(%Request{submission_id: nil} = r, %{submission_id: "dss_" <> _ = id} = attrs),
+    do: update!(r, submission_id: id, contact: attrs[:contact] || r.contact)
+
+  defp adopt(r, _attrs), do: r
+
+  defp insert(env, type, kind, value, hash, jurisdiction, attrs, actor) do
     id = Ket.ID.generate("dsr")
     now = DateTime.utc_now()
 
@@ -91,15 +126,21 @@ defmodule Ket.Compliance.DSR do
           subject_value: ct,
           subject_hash: hash,
           status: "received",
-          options: options(attrs[:options]),
+          options: options(attrs[:options], attrs[:manual]),
           reference: attrs[:reference],
-          region: region,
+          region: if(jurisdiction in @regions, do: jurisdiction),
+          jurisdiction: jurisdiction,
+          submission_id: attrs[:submission_id],
+          contact: attrs[:contact] || "none",
           requested_by: actor.id || to_string(actor.kind),
           requested_at: now,
-          deadline_at: attrs[:deadline_at] || DateTime.add(now, @sla[region], :day)
+          deadline_at: attrs[:deadline_at] || Jurisdictions.deadline(type, jurisdiction, now)
         })
 
-      insert_job(ResolveSubject.new(%{"dsr_id" => id}))
+      for {stage, at} <- Jurisdictions.notices(r.deadline_at, now),
+          do: insert_job(Deadline.new(%{"dsr_id" => id, "stage" => stage}, scheduled_at: at))
+
+      if not attrs[:manual], do: insert_job(ResolveSubject.new(%{"dsr_id" => id}))
       {:ok, r, :created}
     end
   end
@@ -157,11 +198,15 @@ defmodule Ket.Compliance.DSR do
 
   defp check_rectify(_, _), do: :ok
 
-  defp check_region(nil), do: {:ok, "gdpr"}
-  defp check_region(r) when is_map_key(@sla, r), do: {:ok, r}
-  defp check_region(_), do: invalid("region must be gdpr, ccpa or lgpd")
+  defp check_jurisdiction(attrs) do
+    j = attrs[:jurisdiction] || attrs[:region] || "gdpr"
 
-  defp options(o) do
+    if j in Jurisdictions.names(),
+      do: {:ok, j},
+      else: invalid("jurisdiction must be one of #{Enum.join(Jurisdictions.names(), ", ")}")
+  end
+
+  defp options(o, manual) do
     o = o || %{}
     get = fn k -> Map.get(o, k, Map.get(o, Atom.to_string(k))) end
 
@@ -169,6 +214,7 @@ defmodule Ket.Compliance.DSR do
       "retain_consent_proof" => get.(:retain_consent_proof) != false,
       "include_derived" => get.(:include_derived) != false
     }
+    |> then(&if(manual, do: Map.put(&1, "manual", true), else: &1))
   end
 
   @doc "The request `id` of `env_id`."
@@ -217,8 +263,10 @@ defmodule Ket.Compliance.DSR do
   def tasks(id), do: Repo.all(from(t in Task, where: t.dsr_id == ^id, order_by: t.store))
 
   @doc """
-  Cancels a request before its erasure or export ran (`received`, `resolving`), or withdraws an object /
-  restrict request (its suppressions go). An erasure already running cannot be undone: `conflict`.
+  Cancels a request before its work ran (`received`, `resolving`; a member-worked one until it is closed), or
+  withdraws an object, restrict, opt_out_sale or limit_sensitive request (its suppressions go; what a limit erased
+  stays erased and the profile's `$marketing_opt_out` stays until the person's next consent choice). An erasure
+  already running cannot be undone: `conflict`.
   """
   @spec cancel(String.t(), String.t()) :: {:ok, Request.t()} | {:error, Error.t()}
   def cancel(env_id, id) do
@@ -226,7 +274,7 @@ defmodule Ket.Compliance.DSR do
   end
 
   defp do_cancel(%Request{type: type, status: status} = r)
-       when type in ~w(object restrict) and status != "canceled" do
+       when type in @standing and status not in ~w(canceled rejected received resolving) do
     Suppression.remove(r.env_id, r.id)
     if type == "restrict", do: restrict(r, false)
     {:ok, update!(r, status: "canceled")}
@@ -237,6 +285,9 @@ defmodule Ket.Compliance.DSR do
     {:ok, update!(r, status: "canceled")}
   end
 
+  defp do_cancel(%Request{status: "processing", options: %{"manual" => true}} = r),
+    do: {:ok, update!(r, status: "canceled")}
+
   defp do_cancel(r),
     do:
       {:error,
@@ -244,15 +295,71 @@ defmodule Ket.Compliance.DSR do
          status: r.status
        })}
 
-  @doc "A 15-minute download link of an access request's export: `{:ok, %{url, expires_at}}`."
-  @spec download(String.t(), String.t()) :: {:ok, map()} | {:error, Error.t()}
-  def download(env_id, id) do
+  @doc """
+  Moves a member-worked request (manual, appeal, or one filed with `manual: true`) to `processing`, `complete` or
+  `rejected`; `note` is what the requester is told. Any other request runs by itself: `conflict`.
+  """
+  @spec update_status(String.t(), String.t(), String.t(), String.t() | nil) ::
+          {:ok, Request.t()} | {:error, Error.t()}
+  def update_status(env_id, id, status, note \\ nil) do
+    with {:ok, r} <- get(env_id, id), do: move(r, status, note)
+  end
+
+  defp move(%Request{status: from, options: %{"manual" => true}} = r, to, note)
+       when from in ~w(received processing) and to in ~w(processing complete rejected) do
+    r = if note, do: update!(r, options: Map.put(r.options, "note", note)), else: r
+
+    case to do
+      "processing" ->
+        {:ok, update!(r, status: "processing")}
+
+      "complete" ->
+        done(r)
+        get(r.env_id, r.id)
+
+      "rejected" ->
+        r = update!(r, status: "rejected", completed_at: DateTime.utc_now()) |> write_report()
+        progress(r, "rejected")
+        {:ok, r}
+    end
+  end
+
+  defp move(%Request{options: %{"manual" => true}} = r, _to, _note),
+    do: {:error, Error.new(:conflict, "the request is already #{r.status}", %{status: r.status})}
+
+  defp move(r, _to, _note),
+    do:
+      {:error,
+       Error.new(
+         :conflict,
+         "a #{r.type} request runs by itself: only manual and appeal requests are moved by members",
+         %{type: r.type}
+       )}
+
+  @doc """
+  `Jobs.Deadline`: `dsr.overdue` when the request is still open 7 days before its deadline (`due_soon`) or at it
+  (`overdue`). A failed request is still owed an answer.
+  """
+  @spec deadline(String.t(), String.t()) :: :ok
+  def deadline(id, stage) do
+    case Repo.get(Request, id) do
+      %Request{status: s} = r when s in ~w(received resolving processing failed) ->
+        notify("dsr.overdue", r, %{stage: stage, submission_id: r.submission_id})
+
+      _ ->
+        :ok
+    end
+  end
+
+  @doc "A download link of an access request's export, 15 minutes by default: `{:ok, %{url, expires_at}}`."
+  @spec download(String.t(), String.t(), pos_integer()) :: {:ok, map()} | {:error, Error.t()}
+  def download(env_id, id, ttl_s \\ 900) do
     with {:ok, r} <- get(env_id, id) do
       now = DateTime.utc_now()
 
       if r.type == "access" and is_binary(r.export_key) and
            DateTime.compare(r.export_expires_at, now) == :gt do
-        link(r.export_key, 900, "dsr-#{r.id}.zip")
+        link(r.export_key, ttl_s, "dsr-#{r.id}.zip")
       else
         {:error, Error.new(:not_found, "no export is ready for this request")}
       end
@@ -303,6 +410,10 @@ defmodule Ket.Compliance.DSR do
              {:ok, key} <- store_set(r, set) do
           start(update!(r, resolved_set_key: key), set)
         else
+          # a verified requester gets their answer: nothing is stored about them
+          {:error, %Error{code: :not_found}} when is_binary(r.submission_id) ->
+            done(update!(r, options: Map.put(r.options, "no_data", true)))
+
           {:error, %Error{code: :unavailable} = e} ->
             {:error, e}
 
@@ -321,6 +432,7 @@ defmodule Ket.Compliance.DSR do
 
     Repo.transact_write(fn ->
       Suppression.put(set, :erasure_watermark, r.id, ms(r.requested_at))
+      Tombstones.put(set, r.reference)
       new_tasks(r, stores)
       {:ok, update!(r, status: "processing")}
     end)
@@ -347,7 +459,88 @@ defmodule Ket.Compliance.DSR do
     done(r)
   end
 
+  defp start(%Request{type: "opt_out_sale"} = r, set) do
+    with :ok <- record_opt_out(r, set) do
+      Suppression.put(set, :marketing_opt_out, r.id, 0)
+      done(r)
+    end
+  end
+
+  # the suppression first: no new sensitive value lands while the stored ones go
+  defp start(%Request{type: "limit_sensitive"} = r, set) do
+    keys = Suppression.sensitive_keys(r.env_id)
+    Suppression.put(set, :limit_sensitive, r.id, 0)
+
+    with {:ok, n} <- CH.drop_properties(set, keys) do
+      # events accepted before the suppression reached the edge, written since
+      insert_job(SweepLate.new(%{"dsr_id" => r.id}, schedule_in: 3_600))
+
+      done(
+        update!(r,
+          options: Map.merge(r.options, %{"properties" => length(keys), "rows_changed" => n})
+        )
+      )
+    end
+  end
+
   defp start(%Request{type: "rectify"} = r, _set), do: done(r)
+
+  # the decision as a `$consent` per app user id (per anonymous id when the person has none): marketing denied, the
+  # other purposes as last recorded, so the ledger never claims a grant nobody gave. Appended before the
+  # suppression: a retry records it again, which the ledger allows
+  defp record_opt_out(r, set) do
+    ids =
+      case set do
+        %{app_user_ids: [_ | _] = ids} -> Enum.map(ids, &{"app_user_id", &1})
+        %{anonymous_ids: ids} -> Enum.map(ids, &{"anonymous_id", &1})
+      end
+
+    ids
+    |> Enum.chunk_every(@consent_batch)
+    |> Enum.reduce_while(:ok, fn chunk, :ok ->
+      case append(r.env_id, Enum.map(chunk, &opt_out_event(r, &1))) do
+        {:ok, _} -> {:cont, :ok}
+        _ -> {:halt, {:error, Error.new(:unavailable, "the consent record was not written")}}
+      end
+    end)
+  end
+
+  # every purpose bit but marketing, and "a choice was recorded"
+  @other_purposes 0x1D
+  @present 0x4000
+  defp opt_out_event(r, {key, id}) do
+    last = last_consent(r.env_id, id)
+
+    %{
+      "event" => "$consent",
+      "uuid" => Ecto.UUID.generate(),
+      key => id,
+      "consent" => Bitwise.bor(Bitwise.band(last, @other_purposes), @present),
+      "properties" => %{"purposes" => %{"marketing" => false}, "source" => "dsr"}
+    }
+  end
+
+  defp last_consent(env_id, id) do
+    case Records.list(env_id, %{user: id, limit: 1}, conn: CH.conn([])) do
+      {:ok, %{records: [%{consent: c} | _]}} when is_integer(c) -> c
+      _ -> 0
+    end
+  end
+
+  @doc "Appends server events (the consent record of an opt-out, a rectification's `$set`) through an edge node."
+  @spec append(String.t(), [map()]) :: {:ok, map()} | {:error, term()}
+  def append(env_id, events),
+    do: (Application.get_env(:ket, __MODULE__, [])[:emit] || (&append_events/2)).(env_id, events)
+
+  # server ingest runs where the WAL is: an edge node (this one when it is one, or there is no cluster). Ingest
+  # depends on Compliance: it is reached as a module name, like the DSR stores of other contexts
+  defp append_events(env_id, events) do
+    nodes = Ket.Cluster.members(:edge)
+    target = if nodes == [] or node() in nodes, do: node(), else: Enum.random(nodes)
+    :erpc.call(target, Ket.Ingest, :append_server, [env_id, events, [key_id: "dsr"]], 60_000)
+  catch
+    kind, e -> {:error, {kind, e}}
+  end
 
   defp done(r) do
     now = DateTime.utc_now()
@@ -502,7 +695,8 @@ defmodule Ket.Compliance.DSR do
 
   @doc """
   `Jobs.SweepLate` (24 h after the request): a request still `processing` is advanced (a lost verify); an erased
-  one runs every store again, ClickHouse tables only up to the request time (late offline queues, WAL replays).
+  one runs every store again, ClickHouse tables only up to the request time (late offline queues, WAL replays). A
+  limit_sensitive request clears the stored properties once more, an hour after it ran.
   """
   @spec sweep_late(String.t()) :: :ok | {:error, Error.t()}
   def sweep_late(id) do
@@ -512,6 +706,11 @@ defmodule Ket.Compliance.DSR do
 
       %Request{status: s, type: "erase"} = r when s in ~w(logically_complete complete) ->
         run_stores(r, Registry.stores(), true)
+
+      %Request{status: "complete", type: "limit_sensitive"} = r ->
+        with {:ok, set} <- subject_set(r),
+             {:ok, _} <- CH.drop_properties(set, Suppression.sensitive_keys(r.env_id)),
+             do: :ok
 
       _ ->
         :ok
@@ -730,11 +929,11 @@ defmodule Ket.Compliance.DSR do
   """
   @spec purge({:env, String.t()} | {:except, [String.t()]}, DateTime.t()) :: non_neg_integer()
   def purge(scope, cutoff) do
-    # object/restrict suppressions are permanent until withdrawn (06 §5.6.5): never purged while active
+    # standing suppressions are permanent until withdrawn (06 §5.6.5): never purged while active
     q =
       from(r in Request,
         where: r.requested_at < ^cutoff,
-        where: r.type not in ~w(object restrict) or r.status == "canceled",
+        where: r.type not in ^@standing or r.status == "canceled",
         limit: 1_000
       )
 
@@ -934,6 +1133,8 @@ defmodule Ket.Compliance.DSR do
       subject_kind: r.subject_kind,
       reference: r.reference,
       region: r.region,
+      jurisdiction: r.jurisdiction,
+      submission_id: r.submission_id,
       requested_by: r.requested_by,
       requested_at: r.requested_at,
       deadline_at: r.deadline_at,
@@ -947,8 +1148,23 @@ defmodule Ket.Compliance.DSR do
     if Oban.whereis(Oban) != nil,
       do: Ket.Webhooks.enqueue(type, r.env_id, @system, Map.merge(object(r), extra))
 
+    if type == "dsr.completed", do: progress(r, "completed")
     :ok
   end
+
+  # a request from a data request form: its submission writes to the requester (`Ket.DataRequests`, which depends on
+  # Compliance, so the job is named, not called)
+  defp progress(%Request{submission_id: "dss_" <> _} = r, event),
+    do:
+      insert_job(
+        Oban.Job.new(%{"dsr_id" => r.id, "event" => event},
+          worker: "Ket.DataRequests.Jobs.Progress",
+          queue: :default,
+          max_attempts: 10
+        )
+      )
+
+  defp progress(_r, _event), do: :ok
 
   defp insert_job(changeset) do
     # every node with an app DB runs Oban (`Ket.Jobs`); only tests run without one

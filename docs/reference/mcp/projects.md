@@ -235,6 +235,17 @@ Verify a backup. Permission `backups:write`, risk write · REST: [`backups.verif
 | `level` | "header" \| "full" \| "deep" |  | header (default, now), full or deep (queued) |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 
+### `cloudflare_edge_http_log_instance`
+
+Get Cloudflare's side of an env-less request. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`cloudflare_edge.http_log_instance`](../api/projects/cloudflare_edge.http_log_instance.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `from` | string (date-time) |  | for a ray id without an HTTP row: default 24 hours ago |
+| `id` | string | yes | a ray id (`cf-ray`, with or without the data center) or Ket's `req_...` |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `to` | string (date-time) |  |  |
+
 ### `environments_create`
 
 Create an environment in a project. Permission `projects:admin`, risk write · REST: [`environments.create`](../api/projects/environments.create.md).
@@ -339,28 +350,73 @@ Store instance settings. Permission `instance:admin`, risk write (idempotent) ·
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `ai_conversation_retention_days` | integer \| null |  | KET_AI_CONVERSATION_RETENTION_DAYS; null clears back to the default |
 | `client_ip_headers` | string[] \| null |  | KET_CLIENT_IP_HEADERS; null clears back to the default |
+| `cloudflare_api_max_pages` | integer \| null |  | KET_CLOUDFLARE_API_MAX_PAGES; null clears back to the default |
+| `cloudflare_api_timeout_ms` | integer \| null |  | KET_CLOUDFLARE_API_TIMEOUT_MS; null clears back to the default |
+| `cloudflare_crashes` | boolean \| null |  | KET_CLOUDFLARE_CRASHES; null clears back to the default |
+| `cloudflare_cron_grace_s` | integer \| null |  | KET_CLOUDFLARE_CRON_GRACE_S; null clears back to the default |
+| `cloudflare_dedupe_s` | integer \| null |  | KET_CLOUDFLARE_DEDUPE_S; null clears back to the default |
+| `cloudflare_exception_wait_s` | integer \| null |  | KET_CLOUDFLARE_EXCEPTION_WAIT_S; null clears back to the default |
+| `cloudflare_first_delivery_h` | integer \| null |  | KET_CLOUDFLARE_FIRST_DELIVERY_H; null clears back to the default |
+| `cloudflare_flush_s` | integer \| null |  | KET_CLOUDFLARE_FLUSH_S; null clears back to the default |
+| `cloudflare_items_per_min` | integer \| null |  | KET_CLOUDFLARE_ITEMS_PER_MIN; null clears back to the default |
+| `cloudflare_join_window_s` | integer \| null |  | KET_CLOUDFLARE_JOIN_WINDOW_S; null clears back to the default |
+| `cloudflare_max_accounts` | integer \| null |  | KET_CLOUDFLARE_MAX_ACCOUNTS; null clears back to the default |
+| `cloudflare_max_destinations` | integer \| null |  | KET_CLOUDFLARE_MAX_DESTINATIONS; null clears back to the default |
+| `cloudflare_max_installs` | integer \| null |  | KET_CLOUDFLARE_MAX_INSTALLS; null clears back to the default |
+| `cloudflare_max_services` | integer \| null |  | KET_CLOUDFLARE_MAX_SERVICES; null clears back to the default |
+| `cloudflare_max_traffic_zones` | integer \| null |  | KET_CLOUDFLARE_MAX_TRAFFIC_ZONES; null clears back to the default |
+| `cloudflare_max_workers` | integer \| null |  | KET_CLOUDFLARE_MAX_WORKERS; null clears back to the default |
+| `cloudflare_metrics_catchup_h` | integer \| null |  | KET_CLOUDFLARE_METRICS_CATCHUP_H; null clears back to the default |
+| `cloudflare_restrict_ips` | boolean \| null |  | KET_CLOUDFLARE_RESTRICT_IPS; null clears back to the default |
+| `cloudflare_retired_keep_days` | integer \| null |  | KET_CLOUDFLARE_RETIRED_KEEP_DAYS; null clears back to the default |
+| `cloudflare_scripts_every_s` | integer \| null |  | KET_CLOUDFLARE_SCRIPTS_EVERY_S; null clears back to the default |
+| `cloudflare_silence_after_s` | integer \| null |  | KET_CLOUDFLARE_SILENCE_AFTER_S; null clears back to the default |
+| `cloudflare_token_check_timeout_ms` | integer \| null |  | KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS; null clears back to the default |
+| `cloudflare_token_warn_days` | integer \| null |  | KET_CLOUDFLARE_TOKEN_WARN_DAYS; null clears back to the default |
+| `cloudflare_usage_every_s` | integer \| null |  | KET_CLOUDFLARE_USAGE_EVERY_S; null clears back to the default |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `connectors_allow_local_files` | boolean \| null |  | KET_CONNECTORS_ALLOW_LOCAL_FILES; null clears back to the default |
+| `crash_attachment_retention_days` | integer \| null |  | KET_CRASH_ATTACHMENT_RETENTION_DAYS; null clears back to the default |
 | `crash_spool_max_bytes` | integer \| null |  | KET_CRASH_SPOOL_MAX_BYTES; null clears back to the default |
 | `crash_spool_retention_s` | integer \| null |  | KET_CRASH_SPOOL_RETENTION_S; null clears back to the default |
+| `debug_artifact_retention_days` | integer \| null |  | KET_DEBUG_ARTIFACT_RETENTION_DAYS; null clears back to the default |
 | `docs_auto_refresh` | "off" \| "daily" \| "weekly" \| null |  | KET_DOCS_AUTO_REFRESH; null clears back to the default |
 | `docs_bundle_url` | string \| null |  | KET_DOCS_BUNDLE_URL; null clears back to the default |
 | `docs_mcp` | string \| null |  | KET_DOCS_MCP; null clears back to the default |
 | `docs_public_url` | string \| null |  | KET_DOCS_PUBLIC_URL; null clears back to the default |
 | `esm_url` | string \| null |  | KET_ESM_URL; null clears back to the default |
 | `exports_allow_private_network` | boolean \| null |  | KET_EXPORTS_ALLOW_PRIVATE_NETWORK; null clears back to the default |
+| `forward_max_lag_bytes` | integer \| null |  | KET_FORWARD_MAX_LAG_BYTES; null clears back to the default |
+| `forward_max_lag_s` | integer \| null |  | KET_FORWARD_MAX_LAG_S; null clears back to the default |
+| `forward_pending_bytes` | integer \| null |  | KET_FORWARD_PENDING_BYTES; null clears back to the default |
+| `forward_stats_days` | integer \| null |  | KET_FORWARD_STATS_DAYS; null clears back to the default |
 | `geo_custom_headers` | string[] \| null |  | KET_GEO_CUSTOM_HEADERS; null clears back to the default |
 | `geo_headers` | "auto" \| "off" \| "cloudflare" \| "vercel" \| "cloudfront" \| "fastly" \| "custom" \| null |  | KET_GEO_HEADERS; null clears back to the default |
 | `geo_source` | "headers_then_geoip" \| "geoip" \| "headers" \| null |  | KET_GEO_SOURCE; null clears back to the default |
+| `grafana_import_max_kb` | integer \| null |  | KET_GRAFANA_IMPORT_MAX_KB; null clears back to the default |
+| `grafana_import_timeout_ms` | integer \| null |  | KET_GRAFANA_IMPORT_TIMEOUT_MS; null clears back to the default |
 | `ingest_region_header` | string \| null |  | KET_INGEST_REGION_HEADER; null clears back to the default |
 | `ingest_region_subdivision_header` | string \| null |  | KET_INGEST_REGION_SUBDIVISION_HEADER; null clears back to the default |
 | `ingest_skew_threshold_ms` | integer \| null |  | KET_INGEST_SKEW_THRESHOLD_MS; null clears back to the default |
 | `ingest_sync_hook_max_ms` | integer \| null |  | KET_INGEST_SYNC_HOOK_MAX_MS; null clears back to the default |
 | `ingest_trusted_proxies` | string[] \| null |  | KET_INGEST_TRUSTED_PROXIES; null clears back to the default |
+| `instance_name` | string \| null |  | KET_INSTANCE_NAME; null clears back to the default |
+| `job_history_retention_days` | integer \| null |  | KET_JOB_HISTORY_RETENTION_DAYS; null clears back to the default |
+| `logpush_edge_rows_per_s` | integer \| null |  | KET_LOGPUSH_EDGE_ROWS_PER_S; null clears back to the default |
+| `logpush_max_annotations` | integer \| null |  | KET_LOGPUSH_MAX_ANNOTATIONS; null clears back to the default |
+| `logpush_max_body_mb` | integer \| null |  | KET_LOGPUSH_MAX_BODY_MB; null clears back to the default |
+| `logpush_max_jobs` | integer \| null |  | KET_LOGPUSH_MAX_JOBS; null clears back to the default |
+| `logpush_max_lines` | integer \| null |  | KET_LOGPUSH_MAX_LINES; null clears back to the default |
+| `logpush_max_ratio` | integer \| null |  | KET_LOGPUSH_MAX_RATIO; null clears back to the default |
+| `logpush_timeout_s` | integer \| null |  | KET_LOGPUSH_TIMEOUT_S; null clears back to the default |
+| `logpush_upload_interval_s` | integer \| null |  | KET_LOGPUSH_UPLOAD_INTERVAL_S; null clears back to the default |
 | `mcp_profile` | "full" \| "docs-only" \| null |  | KET_MCP_PROFILE; null clears back to the default |
 | `mcp_public_docs` | boolean \| null |  | KET_MCP_PUBLIC_DOCS; null clears back to the default |
+| `oauth_refresh_ttl_days` | integer \| null |  | KET_OAUTH_REFRESH_TTL_DAYS; null clears back to the default |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `peering_requests` | boolean \| null |  | KET_PEERING_REQUESTS; null clears back to the default |
 | `plugins_enabled` | boolean \| null |  | KET_PLUGINS_ENABLED; null clears back to the default |
 | `proxy_ranges_auto_update` | boolean \| null |  | KET_PROXY_RANGES_AUTO_UPDATE; null clears back to the default |
 | `public_url` | string \| null |  | KET_PUBLIC_URL; null clears back to the default |
@@ -369,9 +425,13 @@ Store instance settings. Permission `instance:admin`, risk write (idempotent) ·
 | `scripts_sandbox_procs` | integer \| null |  | KET_SCRIPTS_SANDBOX_PROCS; null clears back to the default |
 | `scripts_wal_hook_max_bytes` | integer \| null |  | KET_SCRIPTS_WAL_HOOK_MAX_BYTES; null clears back to the default |
 | `scripts_wal_hook_max_lag_s` | integer \| null |  | KET_SCRIPTS_WAL_HOOK_MAX_LAG_S; null clears back to the default |
+| `session_ttl_days` | integer \| null |  | KET_SESSION_TTL_DAYS; null clears back to the default |
 | `symbolizer_threads` | integer \| null |  | KET_SYMBOLIZER_THREADS; null clears back to the default |
 | `trusted_proxies` | string[] \| null |  | KET_TRUSTED_PROXIES; null clears back to the default |
+| `upload_max_mb` | integer \| null |  | KET_UPLOAD_MAX_MB; null clears back to the default |
 | `wal_max_bytes` | integer \| null |  | KET_WAL_MAX_BYTES; null clears back to the default |
+| `webhook_delivery_retention_days` | integer \| null |  | KET_WEBHOOK_DELIVERY_RETENTION_DAYS; null clears back to the default |
+| `webhook_disable_after_days` | integer \| null |  | KET_WEBHOOK_DISABLE_AFTER_DAYS; null clears back to the default |
 | `webhooks_allow_private_network` | boolean \| null |  | KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK; null clears back to the default |
 | `workerd_memory_max` | integer \| null |  | KET_WORKERD_MEMORY_MAX; null clears back to the default |
 | `workerd_procs` | integer \| null |  | KET_WORKERD_PROCS; null clears back to the default |
@@ -396,6 +456,28 @@ Turn maintenance mode on or off. Permission `backups:admin`, risk irreversible (
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `reason` | string |  | shown in the dashboard banner |
 | `scope` | "instance" \| "env" | yes | instance needs instance admin; env needs env_id |
+
+### `members_forge_identities_get`
+
+Get a member's forge accounts. Permission `projects:read`, risk read (read-only, idempotent) · REST: [`members.forge_identities_get`](../api/projects/members.forge_identities_get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `member_id` | string | yes | Member id (`mem_...`) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `members_forge_identities_update`
+
+Link or unlink a member's forge accounts. Permission `projects:read`, risk egress (open world) · REST: [`members.forge_identities_update`](../api/projects/members.forge_identities_update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `link` | object[] |  | accounts to link; the forge is asked for their ids |
+| `member_id` | string | yes | Member id (`mem_...`) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | look for the integration in this project too, not only in the organization |
+| `unlink` | object[] |  | accounts to unlink |
 
 ### `members_list`
 
@@ -666,8 +748,9 @@ List Railway's HTTP logs of Ket's own service. Permission `instance:admin`, risk
 |---|---|---|---|
 | `after` | string |  | `next` of the previous page |
 | `deployment_id` | string |  |  |
+| `edge_kind` | "railway" \| "cloudflare" |  | only this edge's logs (default both) |
 | `edge_only` | boolean |  | true: only requests Ket never saw; false: only requests Ket kept |
-| `edge_region` | string |  |  |
+| `edge_region` | string |  | a Railway region or a Cloudflare data center (FRA) |
 | `from` | string (date-time) |  | default 24 hours ago |
 | `limit` | integer |  | page size (default 50) |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
@@ -898,9 +981,9 @@ List kept env-less request traces. Permission `instance:admin`, risk read (read-
 |---|---|---|---|
 | `after` | string |  | `next` of the previous page |
 | `deployment_id` | string |  | a Railway deployment id |
-| `edge_kind` | string |  | railway: came through Railway's edge |
-| `edge_region` | string |  | the edge's region, e.g. us-west2 |
-| `edge_request_id` | string |  | the edge's request id |
+| `edge_kind` | string |  | railway or cloudflare: came through that edge |
+| `edge_region` | string |  | the edge's region, e.g. us-west2, or a Cloudflare data center, e.g. FRA |
+| `edge_request_id` | string |  | the edge's request id; a Cloudflare ray id with or without its data center |
 | `error_code` | string |  |  |
 | `from` | string (date-time) |  | default 24 hours ago |
 | `has_error` | boolean |  | 5xx, a failed span or an error code |

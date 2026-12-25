@@ -230,14 +230,15 @@ Create a data subject request. Permission `dsr:write`, risk destructive (destruc
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
-| `deadline_at` | string (date-time) |  | default: the region's SLA (gdpr 30 days, ccpa 45, lgpd 15) |
+| `deadline_at` | string (date-time) |  | default: the jurisdiction's time for the type (gdpr 30 days, ccpa and us_state 45, lgpd 15; the two opt-outs 15 business days, an appeal 45 days) |
 | `env_id` | string | yes | Environment id (`env_...`) |
+| `jurisdiction` | "gdpr" \| "uk_gdpr" \| "ch_fadp" \| "ccpa" \| "us_state" \| "lgpd" \| "pipeda" \| "other" |  | whose law applies; sets the deadline; default gdpr |
 | `options` | object |  |  |
 | `rectify` | object |  | type rectify only: the profile properties to set |
 | `reference` | string |  | your ticket id |
-| `region` | "ccpa" \| "gdpr" \| "lgpd" |  | the SLA; default gdpr |
+| `region` | "ccpa" \| "gdpr" \| "lgpd" |  | older name of jurisdiction, which wins |
 | `subject` | object | yes | exactly one identifier of the person |
-| `type` | "access" \| "erase" \| "object" \| "restrict" \| "rectify" | yes |  |
+| `type` | string | yes |  |
 
 ### `dsr_download`
 
@@ -267,9 +268,241 @@ List data subject requests. Permission `dsr:read`, risk read (read-only, idempot
 | `app_user_id` | string |  | requests naming this app user id (with user_id: either) |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `limit` | integer |  | page size (default 50) |
-| `status` | "received" \| "resolving" \| "processing" \| "logically_complete" \| "complete" \| "failed" \| "canceled" |  |  |
-| `type` | "access" \| "erase" \| "object" \| "restrict" \| "rectify" |  |  |
+| `status` | "received" \| "resolving" \| "processing" \| "logically_complete" \| "complete" \| "failed" \| "canceled" \| "rejected" |  |  |
+| `type` | string |  |  |
 | `user_id` | string |  | requests naming this `usr_` id |
+
+### `dsr_update_status`
+
+Move a manual data subject request. Permission `dsr:write`, risk egress (open world) · REST: [`dsr.update_status`](../api/compliance/dsr.update_status.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `dsr_` id |
+| `note` | string |  | the outcome in words; a requester of a data request form gets it |
+| `status` | "processing" \| "complete" \| "rejected" | yes |  |
+
+### `dsr_forms_close`
+
+Close a data request form. Permission `compliance:write`, risk write · REST: [`dsr_forms.close`](../api/compliance/dsr_forms.close.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | the form's `dsf_` id or slug |
+
+### `dsr_forms_create`
+
+Create a data request form. Permission `compliance:write`, risk write · REST: [`dsr_forms.create`](../api/compliance/dsr_forms.create.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `content` | object |  | texts per locale over the built-in English ones: `{locale: {strings: {key: text}, emails: {kind: {subject, body}}}}`. String keys: title, intro_md, legal_md, success_md, closed_md, submit, field.<key>, type.<type>, …; email kinds: accepted, completed, export_code, export_ready, needs_info, received, rejected, verify (Liquid) |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `fields` | object[] |  | the fields, in order |
+| `jurisdictions` | object |  | where requesters live |
+| `locales` | string[] |  | the first is the default; default ["en"] |
+| `name` | string | yes |  |
+| `protection` | object |  | abuse limits |
+| `request_types` | object[] |  | the requests people can make, in order |
+| `routing` | object |  | who hears about submissions |
+| `slug` | string | yes | the last part of the public address: lowercase letters, digits and dashes, unique in the project |
+| `theme` | object |  | the look of the page and the widget |
+| `verification` | object |  | how a requester proves who they are |
+
+### `dsr_forms_delete`
+
+Delete a data request form. Permission `compliance:write`, risk destructive (destructive) · REST: [`dsr_forms.delete`](../api/compliance/dsr_forms.delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | the form's `dsf_` id or slug |
+
+### `dsr_forms_duplicate`
+
+Copy a data request form. Permission `compliance:write`, risk write · REST: [`dsr_forms.duplicate`](../api/compliance/dsr_forms.duplicate.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | the form's `dsf_` id or slug |
+| `name` | string | yes |  |
+| `slug` | string | yes | the last part of the public address: lowercase letters, digits and dashes, unique in the project |
+
+### `dsr_forms_embed_code`
+
+Get the code that puts a data request form on a site. Permission `compliance:read`, risk read (read-only, idempotent) · REST: [`dsr_forms.embed_code`](../api/compliance/dsr_forms.embed_code.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | the form's `dsf_` id or slug |
+
+### `dsr_forms_get`
+
+Read a data request form. Permission `compliance:read`, risk read (read-only, idempotent) · REST: [`dsr_forms.get`](../api/compliance/dsr_forms.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | the form's `dsf_` id or slug |
+
+### `dsr_forms_list`
+
+List data request forms. Permission `compliance:read`, risk read (read-only, idempotent) · REST: [`dsr_forms.list`](../api/compliance/dsr_forms.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `limit` | integer |  | page size (default 50) |
+| `q` | string |  | search: case-insensitive substring of the name or slug |
+
+### `dsr_forms_preview`
+
+Preview a data request form. Permission `compliance:write`, risk read (read-only, idempotent) · REST: [`dsr_forms.preview`](../api/compliance/dsr_forms.preview.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `draft` | object |  | changes shown on top of the stored draft, as dsr_forms.update takes them; not saved |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | the form's `dsf_` id or slug |
+| `locale` | string |  | default: the form's first locale |
+| `page` | "form" \| "sent" \| "code" \| "verify" \| "status" \| "needs_info" \| "download" \| "closed" |  | the page html shows; default form |
+| `scheme` | "light" \| "dark" |  | default: the form's own, or the viewer's system |
+
+### `dsr_forms_publish`
+
+Publish a data request form. Permission `compliance:write`, risk write · REST: [`dsr_forms.publish`](../api/compliance/dsr_forms.publish.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | the form's `dsf_` id or slug |
+
+### `dsr_forms_update`
+
+Change a data request form. Permission `compliance:write`, risk write · REST: [`dsr_forms.update`](../api/compliance/dsr_forms.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `content` | object |  | texts per locale over the built-in English ones: `{locale: {strings: {key: text}, emails: {kind: {subject, body}}}}`. String keys: title, intro_md, legal_md, success_md, closed_md, submit, field.<key>, type.<type>, …; email kinds: accepted, completed, export_code, export_ready, needs_info, received, rejected, verify (Liquid) |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `fields` | object[] |  | the fields, in order |
+| `id` | string | yes | the form's `dsf_` id or slug |
+| `jurisdictions` | object |  | where requesters live |
+| `locales` | string[] |  | the first is the default; default ["en"] |
+| `name` | string |  |  |
+| `protection` | object |  | abuse limits |
+| `request_types` | object[] |  | the requests people can make, in order |
+| `routing` | object |  | who hears about submissions |
+| `slug` | string |  | the last part of the public address: lowercase letters, digits and dashes, unique in the project |
+| `theme` | object |  | the look of the page and the widget |
+| `verification` | object |  | how a requester proves who they are |
+
+### `dsr_submissions_accept`
+
+Accept a data request submission. Permission `dsr:write`, risk destructive (destructive) · REST: [`dsr_submissions.accept`](../api/compliance/dsr_submissions.accept.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `deadline_at` | string (date-time) |  | default: the form's deadline, counted from the submission |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `dss_` id |
+| `subject` | object |  | exactly one identifier of the person the request is about, when the submission's own name nobody or different people |
+
+### `dsr_submissions_create`
+
+Submit a data request form. Permission `dsr:write`, risk destructive (destructive) · REST: [`dsr_submissions.create`](../api/compliance/dsr_submissions.create.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `answers` | object |  | `{field key: answer}` |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `files` | object[] |  |  |
+| `form` | string | yes | the form's `dsf_` id or slug |
+| `identity` | object |  |  |
+| `jurisdiction` | "gdpr" \| "uk_gdpr" \| "ch_fadp" \| "ccpa" \| "us_state" \| "lgpd" \| "pipeda" \| "other" |  | needed when the form asks for it; else `other` is assumed |
+| `locale` | string |  |  |
+| `type` | string | yes |  |
+| `verified` | "app" |  | your app has already authenticated this person: skips the email check |
+
+### `dsr_submissions_get`
+
+Read a data request submission. Permission `dsr:read`, risk read (read-only, idempotent) · REST: [`dsr_submissions.get`](../api/compliance/dsr_submissions.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `dss_` id |
+
+### `dsr_submissions_list`
+
+List data request submissions. Permission `dsr:read`, risk read (read-only, idempotent) · REST: [`dsr_submissions.list`](../api/compliance/dsr_submissions.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `dsr_id` | string |  | submissions that became this request |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `form_id` | string |  | `dsf_` id |
+| `limit` | integer |  | page size (default 50) |
+| `status` | "unverified" \| "verified" \| "needs_review" \| "accepted" \| "rejected" \| "expired" \| "spam" |  |  |
+| `type` | string |  |  |
+| `undecided` | boolean |  | true: only what waits for accept or reject (verified, needs_review) |
+
+### `dsr_submissions_mark_spam`
+
+Mark a data request submission as spam. Permission `dsr:write`, risk write · REST: [`dsr_submissions.mark_spam`](../api/compliance/dsr_submissions.mark_spam.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `dss_` id |
+
+### `dsr_submissions_reject`
+
+Reject a data request submission. Permission `dsr:write`, risk egress (open world) · REST: [`dsr_submissions.reject`](../api/compliance/dsr_submissions.reject.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `dss_` id |
+| `reason` | string | yes | the requester reads it: say why, and how to appeal where the law asks for it |
+
+### `dsr_submissions_request_info`
+
+Ask a requester for more information. Permission `dsr:write`, risk egress (open world) · REST: [`dsr_submissions.request_info`](../api/compliance/dsr_submissions.request_info.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `dss_` id |
+| `message` | string | yes | the question, as plain text |
+
+### `dsr_submissions_resend_verification`
+
+Send a requester's confirmation again. Permission `dsr:write`, risk egress (open world) · REST: [`dsr_submissions.resend_verification`](../api/compliance/dsr_submissions.resend_verification.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `dss_` id |
 
 ### `env_data_keys_list`
 

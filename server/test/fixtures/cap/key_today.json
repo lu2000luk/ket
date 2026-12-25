@@ -1,0 +1,200 @@
+{
+  "key": {
+    "siteKey": "d9256640cb53",
+    "name": "Sign-up form",
+    "created": 1790000000000,
+    "config": {
+      "difficulty": 4,
+      "challengeCount": 80,
+      "saltSize": 32
+    }
+  },
+  "stats": {
+    "challenges": 155,
+    "verified": 135,
+    "failed": 20,
+    "avgLatency": 812,
+    "rateLimited": 3
+  },
+  "prevStats": {
+    "challenges": 0,
+    "verified": 0,
+    "failed": 0,
+    "avgLatency": 0,
+    "rateLimited": 0
+  },
+  "chartData": {
+    "duration": "today",
+    "bucketSize": 3600,
+    "data": [
+      {
+        "bucket": 1797897600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797901200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797904800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797908400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797912000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797915600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797919200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797922800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797926400,
+        "challenges": 100,
+        "verified": 90,
+        "failed": 10,
+        "rateLimited": 3
+      },
+      {
+        "bucket": 1797930000,
+        "challenges": 50,
+        "verified": 40,
+        "failed": 10,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797933600,
+        "challenges": 5,
+        "verified": 5,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797937200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797940800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797944400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797948000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797951600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797955200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797958800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797962400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797966000,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797969600,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797973200,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797976800,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      },
+      {
+        "bucket": 1797980400,
+        "challenges": 0,
+        "verified": 0,
+        "failed": 0,
+        "rateLimited": 0
+      }
+    ]
+  }
+}

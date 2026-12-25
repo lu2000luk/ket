@@ -60,10 +60,12 @@ scripts/
     script.json       {"name": "Welcome", "runtime": "js", "entry": "index.ts"}
   crash-alerts/
     index.ts
+  orders-to-n8n/
+    ket.external.json   an external script's only file
 ```
 
 Each folder under `scripts/` is one script; its name is the slug. A new folder creates the script. `script.json`
-is optional. Other non-source files in a folder are ignored. Removing a folder from an environment branch ends that
+is optional. A folder with `ket.external.json` is an [external script](external-scripts.md). Other non-source files in a folder are ignored. Removing a folder from an environment branch ends that
 script's deployment there.
 
 ## What a push does
@@ -170,7 +172,7 @@ the member who created it; their permissions are checked on every sync. After th
 sends the `git_remote.failing` webhook event, and `git_remote.recovered` after the next clean one.
 
 To make the forge the source of truth instead, with Ket pushing its own changes there first, see
-[Forges](../guides/forges.md).
+[Keep your scripts on a git forge](../guides/git-forge-primary.md).
 
 ## Limits
 

@@ -1,7 +1,7 @@
 // /scripts/$scriptId layout (08 §2.5): one header for every sub-page (breadcrumb, name, what runs in this env,
 // pause / resume and delete) and the link tabs (editor, versions, deployments, invocations).
 import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
-import { Copy, MoreHorizontal, Pause, Play, Trash2 } from "lucide-react";
+import { Copy, Pause, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { copy } from "@/components/git/shared";
@@ -10,22 +10,13 @@ import { AllCapsBadge, Mono, useBase } from "@/components/scripts/parts";
 import { useScript } from "@/components/scripts/use-script";
 import { QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useOpMutation } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { bpToPercent } from "@/lib/scripts";
+import { bpToPercent, runtimeLabel } from "@/lib/scripts";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
@@ -75,7 +66,7 @@ function ScriptLayout() {
           { label: t("scripts.title"), href: `${base}/scripts` },
           { label: s?.name ?? scriptId },
         ]}
-        title={s ? s.name : <Skeleton className="h-7 w-48" />}
+        title={s?.name}
         description={s?.description ?? undefined}
         meta={
           s && (
@@ -83,7 +74,7 @@ function ScriptLayout() {
               {s.slug !== slugOf(s.name ?? "") && (
                 <Mono className="text-muted-foreground">{s.slug}</Mono>
               )}
-              <Badge variant="outline">{s.runtime === "elixir" ? "Elixir" : "JS"}</Badge>
+              <Badge variant="outline">{runtimeLabel(s.runtime)}</Badge>
               {live ? (
                 <span className="flex min-w-0 items-center gap-1.5">
                   <StatusBadge
@@ -120,52 +111,41 @@ function ScriptLayout() {
         }
         actions={
           s &&
-          (can(project, "scripts:deploy") || writable) && (
-            <>
-              {can(project, "scripts:deploy") &&
-                (live?.status === "paused" ? (
-                  <Button
-                    variant="outline"
-                    loading={resume.isPending}
-                    onClick={() => resume.mutate({ env_id: env.id, script_id: s.id })}
-                  >
-                    <Play aria-hidden />
-                    {t("scripts.resume")}
-                  </Button>
-                ) : live ? (
-                  <Button
-                    variant="outline"
-                    loading={pause.isPending}
-                    onClick={() => pause.mutate({ env_id: env.id, script_id: s.id })}
-                  >
-                    <Pause aria-hidden />
-                    {t("scripts.pause")}
-                  </Button>
-                ) : null)}
-              {writable && (
-                <Menu>
-                  <MenuTrigger
-                    render={
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={t("scripts.more")}
-                        title={t("scripts.more")}
-                      />
-                    }
-                  >
-                    <MoreHorizontal aria-hidden />
-                  </MenuTrigger>
-                  <MenuPopup align="end">
-                    <MenuItem variant="destructive" onClick={() => setDeleting(true)}>
-                      <Trash2 aria-hidden />
-                      {t("scripts.delete")}
-                    </MenuItem>
-                  </MenuPopup>
-                </Menu>
-              )}
-            </>
-          )
+          (can(project, "scripts:deploy") || writable) &&
+          can(project, "scripts:deploy") &&
+          (live?.status === "paused" ? (
+            <Button
+              variant="outline"
+              loading={resume.isPending}
+              onClick={() => resume.mutate({ env_id: env.id, script_id: s.id })}
+            >
+              <Play aria-hidden />
+              {t("scripts.resume")}
+            </Button>
+          ) : live ? (
+            <Button
+              variant="outline"
+              loading={pause.isPending}
+              onClick={() => pause.mutate({ env_id: env.id, script_id: s.id })}
+            >
+              <Pause aria-hidden />
+              {t("scripts.pause")}
+            </Button>
+          ) : null)
+        }
+        overflow={
+          writable && s
+            ? [
+                {
+                  id: "delete",
+                  label: t("scripts.delete"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDeleting(true),
+                },
+              ]
+            : []
         }
         tabs={[
           { label: t("scripts.tab_editor"), href, exact: true },
@@ -178,28 +158,17 @@ function ScriptLayout() {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <Outlet />
       </div>
-      <AlertDialog open={deleting} onOpenChange={setDeleting}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="break-words">
-              {t("scripts.delete_title", { name: s?.name ?? "" })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>{t("scripts.delete_body")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button
-              variant="destructive"
-              loading={remove.isPending}
-              onClick={() => s && remove.mutate({ project_id: project.id, id: s.id })}
-            >
-              {t("scripts.delete")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleting}
+        onOpenChange={setDeleting}
+        title={t("scripts.delete_title", { name: s?.name ?? "" })}
+        description={t("scripts.delete_body")}
+        confirmLabel={t("scripts.delete")}
+        typed={s?.name ?? ""}
+        onConfirm={() => s && remove.mutate({ project_id: project.id, id: s.id })}
+        keepOpen
+        pending={remove.isPending}
+      />
     </Page>
   );
 }

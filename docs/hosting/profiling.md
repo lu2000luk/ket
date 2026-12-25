@@ -1,7 +1,7 @@
 <!-- ket: aliases=guides/self-hosting/profiling.md -->
 # Profiling a Ket node and deciding native offloads
 
-Ket moves code to Rust only when a measurement says so (R-17, [01 §11.4](../plan/01-architecture.md#114-native-offload-rule-r-17)).
+Ket moves code to Rust only when a measurement says so.
 A path moves to the `ket_native` NIF only when **all** of these hold:
 
 1. it has a budget row and its harness misses it on the reference runner (4 vCPU / 8 GB / NVMe, OD-39), **or** a CPU
@@ -41,7 +41,7 @@ and writes `{"<scenario>": {"median": ns, "p99": ns}}` to `$KET_BENCH_OUT` (defa
 fixture, whose tree is shallow, so point it at a real DB-IP City Lite file (in the image:
 `/var/lib/ket/geoip/dbip-city-lite.mmdb`) for numbers that mean something.
 
-To test a Rust variant (#149), add it to the same harness as a second Benchee job on the same inputs, so condition 3
+To test a Rust variant, add it to the same harness as a second Benchee job on the same inputs, so condition 3
 is measured by one script.
 
 ## 2. CPU profile of a node under load (`perf` + flame graph)
@@ -51,7 +51,7 @@ The JIT can emit perf maps and frame pointers, so `perf` sees Elixir functions b
 1. Start the node with `ERL_FLAGS="+JPperf true"` (compose: add it to the service `environment`; plain Docker:
    `docker run -e ERL_FLAGS="+JPperf true" ...`). The BEAM then writes `/tmp/perf-<pid>.map` and keeps frame
    pointers. Expect a few percent overhead; take it off afterwards.
-2. Drive reference load, e.g. the I1 rate with `bench/k6` `ingest_packed` from another machine (01 §11.3), and wait
+2. Drive reference load with `bench/k6` `ingest_packed` from another machine, and wait
    until throughput is steady.
 3. Record on the host (Linux, `perf` from `linux-perf` / `linux-tools`), about 60 s at 99 Hz:
 
@@ -104,9 +104,8 @@ sets the chunk size.
 
 ## 5. Recording a decision
 
-1. Put the numbers, the runner, the commit and the command in `docs/performance.md` (per release, R-4).
-2. Update the candidate's row in [10-decisions Part 1](../plan/10-decisions.md) from "pending measurement" to
-   either "moved" (with the gain measured in the same harness) or "no move" (with the measured margin).
-3. A move (#149) keeps the Elixir code as the oracle in `server/test/support`, adds StreamData differential tests
+1. Write down the numbers, the runner, the commit and the command, and the result: "moved" with the gain measured in
+   the same harness, or "no move" with the margin.
+2. A move keeps the Elixir code as the oracle in `server/test/support`, adds StreamData differential tests
    and a fuzz target for every parser, and puts the code in `server/native/ket_native` (RowBinary fusion goes into
    `ket_wire`).

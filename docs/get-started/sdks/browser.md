@@ -79,6 +79,11 @@ bodies). Report your own with `ket.captureException(err)`. Upload source maps wi
 `ket.feedback.open()` shows the feedback widget; `feedback: { widget: { trigger: true } }` adds its floating
 button.
 
+## Tracing
+
+Page loads, route changes, requests and web vitals become traces once you switch tracing on for the environment; no
+code change is needed. See [Tracing](opentelemetry.md#browser).
+
 ## More
 
 The [package README](../../../packages/sdk-js/README.md) documents every option: queue and retry rules, sampling,

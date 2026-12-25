@@ -23,7 +23,9 @@ anonymous_id, user_id (usr_) or email. type: access (an export zip of everything
 dsr.download), erase (deletes their events, profile, sessions, crashes, feedback, AI requests and bodies,
 script invocations, User Store, computed values, cohort memberships and objects across every store, and blocks
 late data from before the request), object or restrict (drops their new data until dsr.cancel withdraws it),
-rectify (sets rectify.set on their profile; app_user_id or anonymous_id only). The work runs in the background:
+rectify (sets rectify.set on their profile; app_user_id or anonymous_id only), opt_out_sale (records marketing
+consent denied; no marketing messages, audiences or ad exports), limit_sensitive (sensitive properties are erased
+and dropped from now on), appeal or manual (members work it: dsr.update_status). The work runs in the background:
 poll dsr.get or subscribe to the dsr.* webhooks. An open request of the same type for the same person is
 returned instead of a new one. Agents need a human confirmation.
 
@@ -32,13 +34,14 @@ returned instead of a new one. Agents need a human confirmation.
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
-| `deadline_at` | body | string (date-time) |  | default: the region's SLA (gdpr 30 days, ccpa 45, lgpd 15) |
+| `deadline_at` | body | string (date-time) |  | default: the jurisdiction's time for the type (gdpr 30 days, ccpa and us_state 45, lgpd 15; the two opt-outs 15 business days, an appeal 45 days) |
+| `jurisdiction` | body | "gdpr" \| "uk_gdpr" \| "ch_fadp" \| "ccpa" \| "us_state" \| "lgpd" \| "pipeda" \| "other" |  | whose law applies; sets the deadline; default gdpr |
 | `options` | body | object |  |  |
 | `rectify` | body | object |  | type rectify only: the profile properties to set |
 | `reference` | body | string |  | your ticket id |
-| `region` | body | "ccpa" \| "gdpr" \| "lgpd" |  | the SLA; default gdpr |
+| `region` | body | "ccpa" \| "gdpr" \| "lgpd" |  | older name of jurisdiction, which wins |
 | `subject` | body | object | yes | exactly one identifier of the person |
-| `type` | body | "access" \| "erase" \| "object" \| "restrict" \| "rectify" | yes |  |
+| `type` | body | string | yes |  |
 
 ## Example
 
@@ -60,12 +63,14 @@ Response `200`:
 ```json
 {
   "completed_at": null,
+  "contact": "none",
   "deadline_at": "2026-12-21T10:00:00.000000Z",
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
   "error": null,
   "export_expires_at": null,
   "export_ready": false,
   "id": "dsr_01h455vb4pex5vsknk084sn02q",
+  "jurisdiction": "gdpr",
   "logically_done_at": null,
   "options": {
     "include_derived": true,
@@ -81,6 +86,7 @@ Response `200`:
     "kind": "app_user_id",
     "value": "u_123"
   },
+  "submission_id": null,
   "tasks": [],
   "type": "erase"
 }

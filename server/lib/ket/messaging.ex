@@ -72,7 +72,8 @@ defmodule Ket.Messaging do
       Ket.UserKV,
       Ket.Users,
       Ket.Vault,
-      Ket.Webhooks
+      Ket.Webhooks,
+      Ket.Config
     ],
     exports: [
       Audience,
@@ -129,6 +130,8 @@ defmodule Ket.Messaging do
       Suppressions,
       Template,
       Templates,
+      Templates.Filters,
+      Templates.Liquid,
       TemplateVersion,
       Topic,
       Transactional,

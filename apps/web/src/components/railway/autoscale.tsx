@@ -1,23 +1,16 @@
 // Instance settings → Railway, Autoscale (27 §15, §24, #575): the rules of Ket's service (metric thresholds or
 // schedule windows) with their bounds, enable switch and last decision; the rule editor; a dry run over the last
 // hour (`railway_autoscale.evaluate`) that lists every minute's decision.
-import { MoreHorizontal, Plus, X } from "lucide-react";
+import { FlaskConical, Pencil, Plus, Trash2, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid, Truncate, TwoLine } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { Ago, Section } from "@/components/settings/kit";
 import { StatusBadge, type Tone } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogFooter,
@@ -28,7 +21,6 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Picker } from "@/components/ui/picker";
 import { Switch } from "@/components/ui/switch";
 import { useOpMutation, useOpQuery } from "@/lib/api";
@@ -167,38 +159,6 @@ export function RailwayAutoscale({ orgId }: { orgId: string; status: Status }) {
       defaultHidden: true,
       cell: (r) => <Ago at={r.last_action_at} />,
     },
-    {
-      id: "actions",
-      header: <span className="sr-only">{t("rw.settings")}</span>,
-      label: t("rw.settings"),
-      hideable: false,
-      sticky: true,
-      className: "w-12",
-      cell: (r) => (
-        <Menu>
-          <MenuTrigger
-            render={
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                aria-label={t("rw.edit_rule", { name: r.name ?? "" })}
-              />
-            }
-          >
-            <MoreHorizontal aria-hidden />
-          </MenuTrigger>
-          <MenuPopup align="end">
-            <MenuItem onClick={() => setEditing(r)}>
-              {t("rw.edit_rule", { name: r.name ?? "" })}
-            </MenuItem>
-            <MenuItem onClick={() => setDry(r)}>{t("rw.dry_run")}</MenuItem>
-            <MenuItem variant="destructive" onClick={() => setDeleting(r)}>
-              {t("rw.delete_rule", { name: r.name ?? "" })}
-            </MenuItem>
-          </MenuPopup>
-        </Menu>
-      ),
-    },
   ];
   const regions = [
     ...new Set([
@@ -224,6 +184,29 @@ export function RailwayAutoscale({ orgId }: { orgId: string; status: Status }) {
         rows={q.isPending ? undefined : (q.data?.items ?? [])}
         loading={q.isPending}
         rowKey={(r) => r.name ?? ""}
+        rowActions={(r) => [
+          {
+            id: "open",
+            label: t("rw.edit_rule", { name: r.name ?? "" }),
+            icon: <Pencil aria-hidden />,
+            onSelect: () => setEditing(r),
+          },
+          {
+            id: "dry-run",
+            label: t("rw.dry_run"),
+            icon: <FlaskConical aria-hidden />,
+            onSelect: () => setDry(r),
+          },
+          {
+            id: "delete",
+            label: t("rw.delete_rule", { name: r.name ?? "" }),
+            icon: <Trash2 aria-hidden />,
+            destructive: true,
+            confirm: "dialog",
+            onSelect: () => setDeleting(r),
+          },
+        ]}
+        rowActionsLabel={(r) => t("rw.edit_rule", { name: r.name ?? "" })}
         lines={2}
         onOpen={(r) => setEditing(r)}
         empty={t("rw.rules_empty")}
@@ -243,28 +226,16 @@ export function RailwayAutoscale({ orgId }: { orgId: string; status: Status }) {
       <Dialog open={!!dry} onOpenChange={(o) => !o && setDry(null)}>
         <DialogPopup size="lg">{dry && <DryRun orgId={orgId} rule={dry} />}</DialogPopup>
       </Dialog>
-      <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("rw.delete_rule", { name: deleting?.name ?? "" })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>{t("rw.delete_rule_body")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="ghost" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button
-              variant="destructive"
-              loading={del.isPending}
-              onClick={() => deleting && del.mutate({ org_id: orgId, name: deleting.name })}
-            >
-              {t("rw.delete_rule", { name: deleting?.name ?? "" })}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={t("rw.delete_rule", { name: deleting?.name ?? "" })}
+        description={t("rw.delete_rule_body")}
+        confirmLabel={t("rw.delete_rule", { name: deleting?.name ?? "" })}
+        onConfirm={() => deleting && del.mutate({ org_id: orgId, name: deleting.name })}
+        keepOpen
+        pending={del.isPending}
+      />
     </Section>
   );
 }
@@ -638,7 +609,9 @@ function DryRun({ orgId, rule }: { orgId: string; rule: Rule }) {
       <DialogPanel className="flex flex-col gap-4">
         {q.isError ? (
           <Alert variant="error">
-            <AlertDescription>{q.error.message}</AlertDescription>
+            <AlertDescription>
+              <ErrorFix error={q.error} className="text-sm" />
+            </AlertDescription>
           </Alert>
         ) : (
           <>

@@ -14,8 +14,8 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
-import { renderMarkdown } from "@/components/git/highlight";
+import { type ReactNode, useId, useMemo, useState } from "react";
+import { useMarkdown } from "@/components/git/highlight";
 import { RequestTraceLink } from "@/components/requests/parts";
 import { StatusBadge, type Tone } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -343,17 +343,8 @@ function CodeInsert({ code, raw, target }: { code: string; raw: string; target?:
 }
 
 function Markdown({ text }: { text: string }) {
-  const [html, setHtml] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    renderMarkdown(text, { images: false })
-      .then((h) => live && setHtml(h))
-      .catch(() => live && setHtml(null));
-    return () => {
-      live = false;
-    };
-  }, [text]);
-  if (html === null) return <p className="whitespace-pre-wrap break-words text-body">{text}</p>;
+  const html = useMarkdown(text, { images: false });
+  if (html == null) return <p className="whitespace-pre-wrap break-words text-body">{text}</p>;
   return (
     <div
       className="markdown agent-markdown min-w-0 break-words text-body"

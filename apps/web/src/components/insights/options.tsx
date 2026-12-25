@@ -25,7 +25,7 @@ import type {
 } from "@/lib/insights/types";
 import { ChoiceField, Labelled, NumberField, SuggestField, TextField, ToggleRow } from "./fields";
 import { FilterList } from "./filters";
-import { sourceLabel, type Vocab } from "./vocab";
+import { type AnalyticsSource, sourceOptions, type Vocab } from "./vocab";
 
 type Patch = (patch: Partial<InsightQuery>) => void;
 
@@ -117,11 +117,12 @@ export function CommonOptions({
   q: InsightQuery;
   set: Patch;
   vocab: Vocab;
-  /** the env's event-import sources (`useImportSources`); the Source picker shows only with one */
-  sources?: string[];
+  /** the env's analytics sources; the Source picker shows only with an import */
+  sources?: AnalyticsSource[];
 }) {
   const compare = q.compare_to ?? q.compare ?? "none";
   const bd = q.breakdown;
+  const picks = sourceOptions(sources, q.source);
   return (
     <>
       <Section title={t("insights.section.range")}>
@@ -238,16 +239,11 @@ export function CommonOptions({
             onChange={(sampling) => set({ sampling })}
             className="w-28"
           />
-          {(sources.length > 0 || q.source) && (
+          {picks.length > 0 && (
             <ChoiceField
               label={t("insights.source")}
               value={q.source ?? "default"}
-              options={[
-                { value: "default", label: t("insights.source_default") },
-                ...[...new Set(["sdk", "all", ...sources, ...(q.source ? [q.source] : [])])].map(
-                  (s) => ({ value: s, label: sourceLabel(s) }),
-                ),
-              ]}
+              options={[{ value: "default", label: t("insights.source_default") }, ...picks]}
               onChange={(v) => set({ source: v === "default" ? undefined : v })}
               className="w-44"
             />

@@ -49,7 +49,6 @@ defmodule KetWeb.Session do
   @cookie "ket_session"
   @sso_cookie "ket_sso"
   @callback_path "/oauth/oidc/callback"
-  @max_age 14 * 86_400
   @max_body 16_384
 
   @spec call(Plug.Conn.t(), [String.t()]) :: Plug.Conn.t()
@@ -291,7 +290,7 @@ defmodule KetWeb.Session do
       http_only: true,
       secure: secure?(),
       same_site: "Lax",
-      max_age: @max_age
+      max_age: Accounts.session_ttl_s()
     )
   end
 

@@ -1,6 +1,6 @@
 // /deploy-requests (08 §2.5, 03 §21.4): deploys waiting for this env's approval gate (pushes, dashboard deploys,
 // remotes, branch routing), and the decided ones.
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { DataGrid } from "@/components/data-grid";
@@ -8,6 +8,7 @@ import { RepoTitle, repoTabs } from "@/components/git/shared";
 import { MemberAvatar } from "@/components/member-avatar";
 import { EnvLink, Page, PageHeader, StatusBadge, useBase, When } from "@/components/scripts/parts";
 import { EmptyState, QueryError } from "@/components/states";
+import { copyAction } from "@/components/ui/action-menu";
 import { useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import { type Out, shortSha } from "@/lib/scripts";
@@ -32,6 +33,7 @@ function DeployRequests() {
     { refetchOnWindowFocus: true },
   );
   const base = useBase();
+  const navigate = useNavigate();
   return (
     <Page>
       <PageHeader title={<RepoTitle />} tabs={repoTabs(base)} />
@@ -49,6 +51,10 @@ function DeployRequests() {
         paging={q}
         rowKey={(r) => r.id ?? r.commit ?? ""}
         loading={q.isPending}
+        onOpen={(r) => void navigate({ href: `${base}/deploy-requests/${r.id}` })}
+        rowActions={(r) => [
+          !!r.commit && copyAction("copy-commit", t("menu.copy_commit"), r.commit),
+        ]}
         toolbar={
           <Choice
             label={t("requests.status")}
@@ -86,7 +92,11 @@ function DeployRequests() {
             header: t("requests.status"),
             cell: (r) => <StatusBadge status={r.status} />,
           },
-          { id: "source", header: t("requests.source"), cell: (r) => r.source },
+          {
+            id: "source",
+            header: t("requests.source"),
+            cell: (r) => (r.source === "forge_pr" ? t("pr.title") : r.source),
+          },
           {
             id: "branch",
             header: t("requests.branch"),

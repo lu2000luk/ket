@@ -1,5 +1,6 @@
 // `/requests/$requestId` (13 §19): one kept request by `req_`, `air_`, trace id or client request id.
 import { createFileRoute } from "@tanstack/react-router";
+import { EdgeConnect } from "@/components/cloudflare/banner";
 import { RequestDetailPage } from "@/components/requests/detail";
 import { NoAccess } from "@/components/states";
 import { can } from "@/lib/session";
@@ -21,6 +22,7 @@ function Request() {
       id={requestId}
       base={base}
       listHref={`${base}/requests`}
+      connect={<EdgeConnect org={org} envId={env.id} />}
       userHref={(id) => `${base}/users/${id}`}
       exportScope={{
         org_id: org.id,

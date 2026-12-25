@@ -9,6 +9,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, FileUp, Info, Trash2, Upload, X } from "lucide-react";
 import { type DragEvent, type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
+import { useForgeBranch, useForgeLinks } from "@/components/forges/source-banner";
 import { Panel } from "@/components/page";
 import { CodeEditor, DiffEditor } from "@/components/scripts/editor-loader";
 import { EnvLink, useBase, useScope } from "@/components/scripts/parts";
@@ -300,7 +302,7 @@ export function UploadView({ refName, dir }: { refName: string; dir: string }) {
   const { base, info, ready } = useOpenedHead(refName);
   const [files, setFiles] = useState<Picked[]>([]);
   const [over, setOver] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [committing, setCommitting] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useBeforeUnload(files.length > 0 && !committing);
@@ -378,11 +380,7 @@ export function UploadView({ refName, dir }: { refName: string; dir: string }) {
           e.target.value = "";
         }}
       />
-      {error && (
-        <p role="alert" className="text-body text-destructive-foreground">
-          {error}
-        </p>
-      )}
+      <ErrorFix error={error} className="text-body" />
       {files.length > 0 && (
         <Panel className="overflow-hidden">
           <ul aria-label={t("repo.files_to_upload")} className="divide-y">
@@ -465,7 +463,7 @@ interface Conflict {
   conflicts: string[];
 }
 
-function conflictOf(e: unknown): Conflict | null {
+export function conflictOf(e: unknown): Conflict | null {
   if (!(e instanceof ApiError) || e.status !== 409 || !("head" in (e.details ?? {}))) return null;
   const d = e.details as { head?: unknown; conflicts?: unknown };
   return {
@@ -481,6 +479,8 @@ export function CommitDialog({
   defaultMessage,
   title,
   destructive = false,
+  message: given = "",
+  failure,
   onClose,
   onDone,
 }: {
@@ -491,8 +491,12 @@ export function CommitDialog({
   defaultMessage: string;
   title?: string;
   destructive?: boolean;
+  /** the message already typed elsewhere */
+  message?: string;
+  /** why a first try failed: the dialog opens on the way out */
+  failure?: unknown;
   onClose: () => void;
-  onDone: (branch: string) => void;
+  onDone: (branch: string, out: Out<"git_commits.create">) => void;
 }) {
   const scope = useScope();
   const { project } = scope;
@@ -512,9 +516,13 @@ export function CommitDialog({
   const branches = branchesOf(refs.data?.refs).map((r) =>
     (r.name ?? "").slice("refs/heads/".length),
   );
+  const links = useForgeLinks();
+  // a protected branch on the forge: what is written to it becomes a pull request (or is refused, as set)
+  const on = useForgeBranch(refName);
+  const viaPr = on.protected && on.source?.protected === "pull_request";
   const me = (scope as { me?: { member?: { name?: string | null; email?: string } } }).me;
 
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(given);
   const [description, setDescription] = useState("");
   const [target, setTarget] = useState<"direct" | "branch">(
     info.protected || production ? "branch" : "direct",
@@ -525,11 +533,11 @@ export function CommitDialog({
   const [confirmProd, setConfirmProd] = useState(false);
   const [propose, setPropose] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [conflict, setConflict] = useState<Conflict | null>(null);
+  const [error, setError] = useState<unknown>(() => (conflictOf(failure) ? null : failure));
+  const [conflict, setConflict] = useState<Conflict | null>(() => conflictOf(failure));
   const direct = target === "direct";
 
-  async function commit(opts: { rebase?: boolean; parent?: string } = {}) {
+  async function commit(opts: { rebase?: boolean; parent?: string; pullRequest?: boolean } = {}) {
     setBusy(true);
     setError(null);
     const subject = message.trim() || defaultMessage;
@@ -544,10 +552,19 @@ export function CommitDialog({
         files: changes,
         ...(direct
           ? parent
-            ? { parent, ...(opts.rebase ? { rebase: true } : {}) }
+            ? {
+                parent,
+                ...(opts.rebase ? { rebase: true } : {}),
+                ...(opts.pullRequest ? { on_conflict: "branch" } : {}),
+              }
             : {}
           : { create: true, ...(base ? { from: base } : {}) }),
       });
+      // the branch did not move: the editor keeps the change
+      if (toast.pullRequest(out.forge)) {
+        onClose();
+        return;
+      }
       let requestId = out.deploy_request_id ?? null;
       let messages = out.messages ?? [];
       // an edit of an env branch on a new branch: promote it into the env (a deploy request when it needs approval)
@@ -560,22 +577,25 @@ export function CommitDialog({
         if (p.status !== "ok") throw new Error(p.reason ?? t("error.unknown"));
         requestId = p.deploy_request_id ?? requestId;
         messages = [...messages, ...(p.messages ?? [])];
+        toast.pullRequest(p.forge);
       }
       await Promise.all([
         invalidateOp(qc, "git_refs.list"),
         invalidateOp(qc, "git_repos.get"),
         invalidateOp(qc, "git_trees.get"),
       ]);
-      toast.success(
-        t("repo.committed", { sha: shortSha(out.commit?.sha), branch: name }),
-        messages.filter((m) => !m.startsWith("building ")).join("\n") || undefined,
-      );
-      onDone(name);
+      const said = t("repo.committed", { sha: shortSha(out.commit?.sha), branch: name });
+      const more = messages.filter((m) => !m.startsWith("building ")).join("\n");
+      const url = links.commit(out.forge?.sha);
+      if (url && !more)
+        toast.action(said, t("forge.commit_link"), () => window.open(url, "_blank", "noopener"));
+      else toast.success(said, more || undefined);
+      onDone(name, out);
       if (requestId) void navigate({ to: `${envBase}/deploy-requests/${requestId}` as "/" });
     } catch (e) {
       const c = conflictOf(e);
       if (c) setConflict(c);
-      else setError(errorMessage(e));
+      else setError(e);
     } finally {
       setBusy(false);
     }
@@ -585,7 +605,8 @@ export function CommitDialog({
     e.preventDefault();
     void commit();
   };
-  const needsConfirm = direct && production;
+  // a pull request deploys when it is merged, not now
+  const needsConfirm = direct && production && !viaPr;
   const invalidBranch =
     !direct && (!branch.trim() || branch.startsWith("env/") || branches.includes(branch.trim()));
 
@@ -628,7 +649,7 @@ export function CommitDialog({
               className="gap-2"
             >
               <Choice value="direct" disabled={conflict?.head === null && !!conflict}>
-                {t("repo.commit_direct", { branch: refName })}
+                {t(viaPr ? "forge.commit_pr" : "repo.commit_direct", { branch: refName })}
               </Choice>
               <Choice value="branch">{t("repo.commit_new_branch")}</Choice>
             </RadioGroup>
@@ -649,7 +670,7 @@ export function CommitDialog({
                 )}
               </Field>
             )}
-            {env && direct && (
+            {env && direct && !viaPr && (
               <Notice tone="warning" title={t("repo.env_commit_title", { env: env.slug ?? "" })}>
                 {env.protected
                   ? t("repo.env_commit_request", { env: env.slug ?? "" })
@@ -667,7 +688,17 @@ export function CommitDialog({
                 </span>
               </label>
             )}
-            {info.protected && direct && (
+            {on.protected && direct && (
+              <Notice
+                tone={viaPr ? "info" : "warning"}
+                title={t("forge.protected_on", { branch: on.name ?? "", forge: on.forge })}
+              >
+                {viaPr
+                  ? t("forge.protected_on_body", { branch: refName })
+                  : t("forge.protected_refused")}
+              </Notice>
+            )}
+            {info.protected && direct && !on.protected && (
               <Notice tone="info" title={t("repo.protected_title", { branch: refName })}>
                 {t("repo.protected_body")}
               </Notice>
@@ -688,6 +719,7 @@ export function CommitDialog({
                 refName={refName}
                 base={base}
                 busy={busy}
+                onPullRequest={on.source ? () => void commit({ pullRequest: true }) : undefined}
                 onRebase={() => void commit({ rebase: true })}
                 onOverwrite={() => conflict.head && void commit({ parent: conflict.head })}
                 onBranch={() => {
@@ -696,11 +728,7 @@ export function CommitDialog({
                 }}
               />
             )}
-            {error && (
-              <p role="alert" className="text-body text-destructive-foreground">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-body" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" disabled={busy} />}>
@@ -709,10 +737,16 @@ export function CommitDialog({
             <Button
               type="submit"
               variant={destructive ? "destructive" : "default"}
+              // its label changes once the branch's rules are known
+              className="min-w-40"
               loading={busy}
               disabled={(needsConfirm && !confirmProd) || invalidBranch || !!conflict}
             >
-              {direct ? t("repo.commit_changes") : t("repo.commit_and_branch")}
+              {!direct
+                ? t("repo.commit_and_branch")
+                : viaPr
+                  ? t("forge.open_pr")
+                  : t("repo.commit_changes")}
             </Button>
           </DialogFooter>
         </form>
@@ -767,6 +801,7 @@ function ConflictNotice({
   onRebase,
   onOverwrite,
   onBranch,
+  onPullRequest,
 }: {
   conflict: Conflict;
   refName: string;
@@ -775,6 +810,8 @@ function ConflictNotice({
   onRebase: () => void;
   onOverwrite: () => void;
   onBranch: () => void;
+  /** the forge holds the branch: keep the change on a branch of its own and ask there */
+  onPullRequest?: () => void;
 }) {
   if (conflict.head === null)
     return (
@@ -825,8 +862,8 @@ function ConflictNotice({
               {t("repo.conflict_overwrite")}
             </Button>
           )}
-          <Button size="sm" variant="outline" disabled={busy} onClick={onBranch}>
-            {t("repo.conflict_branch")}
+          <Button size="sm" variant="outline" disabled={busy} onClick={onPullRequest ?? onBranch}>
+            {t(onPullRequest ? "forge.save_pr" : "repo.conflict_branch")}
           </Button>
         </span>
       </span>

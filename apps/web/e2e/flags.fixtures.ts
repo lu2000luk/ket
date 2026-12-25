@@ -529,7 +529,7 @@ const CODE_REFS = {
   next: null,
 };
 
-const base: Record<string, Fixture> = {
+export const flagOps: Record<string, Fixture> = {
   "flags.list": (input: In) => ({
     flags: FLAGS.map((f) => ({
       ...f,
@@ -633,21 +633,21 @@ const flagShot = (name: string, path = "") => ({
   area: "flags",
   name,
   route: `${root}/flags/checkout-v2${path}`,
-  ops: base,
+  ops: flagOps,
   waitFor: "Checkout v2",
 });
 
 export const FLAG_SHOTS: Shot[] = [
-  { area: "flags", name: "list", route: `${root}/flags`, ops: base },
-  { area: "flags", name: "list-stale", route: `${root}/flags?view=stale`, ops: base },
-  { area: "flags", name: "list-rollouts", route: `${root}/flags?view=rollouts`, ops: base },
-  { area: "flags", name: "list-scheduled", route: `${root}/flags?view=scheduled`, ops: base },
+  { area: "flags", name: "list", route: `${root}/flags`, ops: flagOps },
+  { area: "flags", name: "list-stale", route: `${root}/flags?view=stale`, ops: flagOps },
+  { area: "flags", name: "list-rollouts", route: `${root}/flags?view=rollouts`, ops: flagOps },
+  { area: "flags", name: "list-scheduled", route: `${root}/flags?view=scheduled`, ops: flagOps },
   {
     area: "flags",
     name: "list-empty",
     route: "/acme/web/dev/flags",
     ops: {
-      ...base,
+      ...flagOps,
       "flags.list": { flags: [], next: null },
       "flags.stale_report": { flags: [] },
       "flags.list_rollout_plans": { plans: [], next: null },
@@ -663,36 +663,36 @@ export const FLAG_SHOTS: Shot[] = [
   flagShot("flag-explain", "/explain"),
   flagShot("flag-usage", "/usage"),
   flagShot("flag-settings", "/settings"),
-  { area: "flags", name: "experiments", route: `${root}/experiments`, ops: base },
+  { area: "flags", name: "experiments", route: `${root}/experiments`, ops: flagOps },
   {
     area: "flags",
     name: "experiments-empty",
     route: "/acme/web/dev/experiments",
-    ops: { ...base, "experiments.list": { experiments: [], next: null } },
+    ops: { ...flagOps, "experiments.list": { experiments: [], next: null } },
   },
   {
     area: "flags",
     name: "experiment-results",
     route: `${root}/experiments/one-page-checkout`,
-    ops: base,
+    ops: flagOps,
     waitFor: "One-page checkout",
   },
   {
     area: "flags",
     name: "experiment-setup",
     route: `${root}/experiments/one-page-checkout/setup`,
-    ops: base,
+    ops: flagOps,
     waitFor: "One-page checkout",
   },
   {
     area: "flags",
     name: "experiment-draft",
     route: `${root}/experiments/search-ranking-v3`,
-    ops: base,
+    ops: flagOps,
     waitFor: "Search ranking v3",
   },
-  { area: "flags", name: "experiment-new", route: `${root}/experiments/new`, ops: base },
-  { area: "flags", name: "experiment-metrics", route: `${root}/experiments/metrics`, ops: base },
+  { area: "flags", name: "experiment-new", route: `${root}/experiments/new`, ops: flagOps },
+  { area: "flags", name: "experiment-metrics", route: `${root}/experiments/metrics`, ops: flagOps },
 ];
 
 // --- behavior policies (05 §8.6) -----------------------------------------------------------------------------------
@@ -795,7 +795,7 @@ const MODELS = [6, 5, 4, 3].map((version, i) => ({
 }));
 
 const policyOps: Record<string, Fixture> = {
-  ...base,
+  ...flagOps,
   "policies.list": { policies: POLICIES, next: null },
   "policies.get": (input: In) => POLICIES.find((p) => p.key === input.id) ?? POLICIES[0],
   "policies.results": {

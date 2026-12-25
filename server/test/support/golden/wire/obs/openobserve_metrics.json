@@ -1,0 +1,47 @@
+/api/default/v1/metrics
+application/json
+{
+  "resourceMetrics": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "checkout"
+            }
+          }
+        ]
+      },
+      "scopeMetrics": [
+        {
+          "metrics": [
+            {
+              "gauge": {
+                "dataPoints": [
+                  {
+                    "asDouble": 3.0,
+                    "attributes": [
+                      {
+                        "key": "region",
+                        "value": {
+                          "stringValue": "eu"
+                        }
+                      }
+                    ],
+                    "timeUnixNano": "1793491200000000000"
+                  }
+                ]
+              },
+              "name": "checkout.orders",
+              "unit": "1"
+            }
+          ],
+          "scope": {
+            "name": "ket.import"
+          }
+        }
+      ]
+    }
+  ]
+}

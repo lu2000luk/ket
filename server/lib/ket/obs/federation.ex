@@ -4,8 +4,7 @@ defmodule Ket.Obs.Federation do
   sources at once, nothing copied.
 
   Sources, in merge order: `local` (Ket's own tables: pushed, pulled and SDK data, request traces; `Ket.Otel.Read`
-  and `Ket.Otel.Metrics`), Ket peers (`Ket.Obs.Federation.Peers`, configured as `config :ket, Ket.Obs.Federation,
-  peers: Module`; none until the Ket-to-Ket connector, #411, plugs in) and every enabled, non-overridden install in
+  and `Ket.Otel.Metrics`), Ket peers (`Ket.Peering.Federated`, through the behaviour `Ket.Obs.Federation.Peers`) and every enabled, non-overridden install in
   the env whose `provides` has `otel_federated` and whose kind's matrix federates the query's signal (12 §2.2).
 
   Each source runs under the caller's deadline (`timeout_ms`, default 10 s) on `Ket.Obs.Federation.Tasks`; a source
@@ -101,10 +100,9 @@ defmodule Ket.Obs.Federation do
     }
 
   defp peers(target) do
-    case config(:peers, nil) do
-      nil -> []
-      mod -> mod.sources(target) |> Enum.map(&Map.merge(%{type: "peer", integration_id: nil}, &1))
-    end
+    # Ket-to-Ket depends on this context; a module name is not a call
+    config(:peers, Ket.Peering.Federated).sources(target)
+    |> Enum.map(&Map.merge(%{type: "peer", integration_id: nil}, &1))
   end
 
   defp installs(target) do
@@ -113,7 +111,7 @@ defmodule Ket.Obs.Federation do
         "otel_federated" in (i.provides || []),
         {:ok, mod} <- [Kinds.fetch(i.kind)],
         Obs.kind?(mod),
-        (signals = Obs.signals(mod, "federated")) != [] do
+        (signals = Obs.federated_signals(mod, i)) != [] do
       %{
         name: i.name,
         type: "integration",
@@ -132,7 +130,8 @@ defmodule Ket.Obs.Federation do
 
   @doc """
   Answers `query` from the sources of `target`: `{:ok, %{"shape", "result", "sources", "partial", "cached"}}`.
-  `opts`: `:sources` (`"all"` or a list of names; an unknown name is `invalid_input`), `:except` (names left out),
+  `opts`: `:sources` (`"all"`, which leaves out a source with `default: false`, or a list of names; an unknown name is
+  `invalid_input`), `:except` (names left out),
   `:timeout_ms` (100..60 000), `:mask` (a PII policy: mask for a viewer without `pii:read`), `:read_opts` (the local
   reads' `conn`, `database`, `mask_pii`), `:cache` (false skips the cache).
   """
@@ -166,6 +165,20 @@ defmodule Ket.Obs.Federation do
          "cached" => cached?
        }}
     end
+  end
+
+  @doc "Whether `sources: \"all\"` asks `source` (another environment of a peer only answers when it is named)."
+  @spec default?(source()) :: boolean()
+  def default?(source), do: Map.get(source, :default, true)
+
+  @doc """
+  `query` answered by Ket's own tables alone, masked, with the reader's own error: what a peer gets (21 §9.1), so
+  peers never ask each other in a chain. `opts`: `:mask` and `:read_opts` as in `query/3`.
+  """
+  @spec local(String.t(), Query.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def local(env_id, query, opts \\ []) do
+    with {:ok, r} <- Local.fetch(env_id, query, opts[:read_opts] || []),
+         do: {:ok, mask(r, opts[:mask])}
   end
 
   # only complete answers (every source ok) are kept, so a flaky vendor is asked again next time
@@ -206,7 +219,7 @@ defmodule Ket.Obs.Federation do
     end
   end
 
-  defp pick(all, "all"), do: {:ok, all}
+  defp pick(all, "all"), do: {:ok, Enum.filter(all, &default?/1)}
 
   defp pick(all, names) when is_list(names) do
     case Enum.reject(names, fn n -> Enum.any?(all, &(&1.name == n)) end) do
@@ -374,6 +387,8 @@ defmodule Ket.Obs.Federation do
     items = Enum.map(spans, &item/1)
     token = Obs.token(inst, "trace:" <> q.trace_id, 0, 0)
     sink = config(:sink, Ket.Otel.Import)
+    # `pull_filter` is for pulls: this trace was asked for
+    inst = %{inst | config: Map.delete(inst.config || %{}, "pull_filter")}
 
     case sink.write(
            inst,
@@ -520,10 +535,11 @@ end
 
 defmodule Ket.Obs.Federation.Peers do
   @moduledoc """
-  The seam of Ket peers as federation sources (21 §9.1): the Ket-to-Ket connector (#411) implements `sources/1`
-  and is configured as `config :ket, Ket.Obs.Federation, peers: Module`. Each source is `%{name, kind: "ket",
-  signals, status, error, query}` with `query` a one-argument function answering a `Ket.Obs.Query` struct (through
-  `peering.obs_query` on the remote) as a kind's `query/3` does: `{:ok, result}` or `{:error, message}`.
+  The seam of Ket peers as federation sources (21 §9.1): the Ket-to-Ket context, which depends on this one, implements
+  `sources/1` (`Ket.Peering.Federated`; `config :ket, Ket.Obs.Federation, peers: Module` replaces it in tests). Each
+  source is `%{name, kind: "ket", signals, status, error, query}` with `query` a one-argument function answering a
+  `Ket.Obs.Query` struct (through `peering.obs_query` on the remote) as a kind's `query/3` does: `{:ok, result}` or
+  `{:error, message}`. `default: false` leaves it out of `sources: "all"`.
   """
 
   @callback sources(target :: map()) :: [map()]

@@ -30,6 +30,9 @@ const NAME: Record<string, string> = {
   github: "GitHub",
   gitlab: "GitLab",
   gitea: "Gitea",
+  forgejo: "Forgejo",
+  bitbucket: "Bitbucket",
+  bitbucket_dc: "Bitbucket Data Center",
   stripe: "Stripe",
   app_store: "App Store",
   play: "Google Play",
@@ -96,6 +99,11 @@ const SETS = {
     label: (v) => t(`webhooks.scheme.${v}` as MessageKey),
   },
   git: { values: ["github", "gitlab", "gitea"] as const, label: name },
+  // a primary repository, a release or an artifact source can live on (14 §4)
+  forge: {
+    values: ["github", "gitlab", "bitbucket", "bitbucket_dc", "gitea", "forgejo"] as const,
+    label: name,
+  },
   revenue: { values: ["stripe", "app_store", "play"] as const, label: name },
   sql_dialect: { values: ["ketql", "clickhouse", "duckdb", "doris"] as const, label: name },
   var_type: { values: ["string", "number", "boolean", "json"] as const, label: name },

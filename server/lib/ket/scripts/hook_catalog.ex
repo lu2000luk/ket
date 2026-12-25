@@ -62,7 +62,7 @@ defmodule Ket.Scripts.HookCatalog do
     durable: %{bridge_calls: 1000, net_fetch: 100, appdb_query: 200, response_bytes: 33_554_432}
   }
 
-  @lane "the user's next sync event or lifecycle hook (per-user order, §6.3)"
+  @lane "the user's next sync event or lifecycle hook (per-user order)"
 
   # §6.4 (R-27): the ctx roots a `deps` path may name. Every ctx has user, config and env (BaseContext) and its own
   # top-level fields (`input.<field>`); the AI request contexts also carry `request` and `conversation`
@@ -115,7 +115,7 @@ defmodule Ket.Scripts.HookCatalog do
     {14, "feedback.surveyResponse", "feedback.surveyResponse", :feedback, "survey answer stored",
      "survey-response notifications", {5_000, 30_000}, :log, "SurveyContext", nil, [], []},
     {15, "ai.conversation.newMessage", "ai.conversation.newMessage", :ai,
-     "request with a conversation accepted, stage 3 of the routing pipeline (04 §7.1)",
+     "request with a conversation accepted, stage 3 of the routing pipeline",
      "the conversation override is read and the request is routed", {50, 500}, :open,
      "ConversationContext", nil, @conv_fx ++ @req_fx,
      request_path: true, fanout: :chain, decide: {400, 1_000}},
@@ -139,20 +139,19 @@ defmodule Ket.Scripts.HookCatalog do
      "the retry", {50, 500}, :open, "AiErrorContext", "ModelPick", [],
      request_path: true, fanout: :pick},
     {21, "ai.provider.convertRequest", "ai.provider(slug).convertRequest", :ai,
-     "step 7 of the AI request lifecycle for a custom provider, per attempt (04 §4.4)",
-     "the upstream call", {50, 500}, :closed, "AiProviderContext", "AiUpstreamRequest", [],
-     provider: true},
+     "step 7 of the AI request lifecycle for a custom provider, per attempt", "the upstream call",
+     {50, 500}, :closed, "AiProviderContext", "AiUpstreamRequest", [], provider: true},
     {22, "ai.provider.convertResponse", "ai.provider(slug).convertResponse", :ai,
-     "non-streaming upstream response complete, custom provider (04 §4.4)",
+     "non-streaming upstream response complete, custom provider",
      "the client response and accounting", {50, 500}, :closed, "AiProviderResponseContext",
      "AiClientResponse", [], provider: true},
     {23, "ai.provider.convertStream", "ai.provider(slug).convertStream", :ai,
-     "a coalesced batch of upstream stream events, then once more with final: true (04 §4.4)",
+     "a coalesced batch of upstream stream events, then once more with final: true",
      "the next client chunk", {20, 200}, :closed, "AiProviderStreamContext", "AiStreamResult", [],
      provider: true},
     {24, "ai.provider.convertError", "ai.provider(slug).convertError", :ai,
-     "upstream status >= 400 from a custom provider (04 §4.4)", "the retry/fallback decision",
-     {20, 100}, :open, "AiProviderResponseContext", "AiErrorVerdict", [], provider: true},
+     "upstream status >= 400 from a custom provider", "the retry/fallback decision", {20, 100},
+     :open, "AiProviderResponseContext", "AiErrorVerdict", [], provider: true},
     {25, "ai.onResponse", "ai.onResponse", :ai, "upstream finished, usage known",
      "Ket sends the final bytes and emits the request row", {50, 500}, :open, "AiResponseContext",
      nil, ~w(ai.tag ai.set_log_mode) ++ @conv_fx, request_path: true},
@@ -163,7 +162,7 @@ defmodule Ket.Scripts.HookCatalog do
      "budget threshold crossed; the budget's own action applies regardless", nil, {5_000, 30_000},
      :log, "BudgetContext", nil, [], []},
     {28, "ai.eval.score", "ai.eval.score", :ai,
-     "a script evaluator scores an eval item or a sampled request (04 §15.3)", "the item's score",
+     "a script evaluator scores an eval item or a sampled request", "the item's score",
      {5_000, 30_000}, :log, "EvalScoreContext", "EvalScore | undefined", [], []},
     {29, "flags.evaluate", "flags.flag(key).evaluate", :flags,
      "server-side eval of a flag whose env rules contain a script rule", "the evaluation result",
@@ -185,48 +184,45 @@ defmodule Ket.Scripts.HookCatalog do
      "the job finishes", {30_000, 900_000}, :retry, "IncomingWebhookContext", nil, [],
      keyed: true, always_durable: true},
     {35, "messaging.beforeSend", "messaging.beforeSend", :messaging,
-     "before each message delivery (05 §11.3)", "the delivery", {50, 200}, :open,
-     "MessageBeforeSendContext", nil, ~w(messaging.cancel messaging.set_var),
-     request_path: true, fanout: :chain},
+     "before each message delivery", "the delivery", {50, 200}, :open, "MessageBeforeSendContext",
+     nil, ~w(messaging.cancel messaging.set_var), request_path: true, fanout: :chain},
     # R-28 replaced the per-journey journeys.step hook (never released) with custom nodes in its slot; the timeout
     # is the definition's (sync 5 s / 30 s, durable 30 s / 15 min, Ket.Scripts.JourneyNode)
     {36, "journeys.node", "journeys.node(slug, def).run", :journeys,
-     "a journey reaches a custom node using this slug (05 §11.1.1)",
+     "a journey reaches a custom node using this slug",
      "the enrollment advances on the returned port", {5_000, 900_000}, :closed,
      "JourneyNodeContext", "JourneyNodeResult", ~w(journeys.set_var),
      keyed: true, no_background: true, fanout: :single, max_handlers: 1},
     {37, "insights.transform", "insights.transform(name).run", :insights,
-     "an SQL insight or view tile using the transform renders, or insights.transforms.test (02 §10.9); " <>
+     "an SQL insight or view tile using the transform renders, or insights.transforms.test; " <>
        "sandbox pool", "the tile result", {2_000, 10_000}, :open, "InsightTransformContext",
      "InsightTransformResult", [], keyed: true, no_background: true, ops: [], fanout: :pick},
     {38, "policies.target", "policies.policy(key).target", :policies,
-     "each fit of the policy, for its targets of kind script (05 §8.6)",
-     "the fit uses the target", {30_000, 900_000}, :retry, "PolicyTargetContext",
-     "PolicyTargetResult | undefined", [], keyed: true, always_durable: true, fanout: :pick},
+     "each fit of the policy, for its targets of kind script", "the fit uses the target",
+     {30_000, 900_000}, :retry, "PolicyTargetContext", "PolicyTargetResult | undefined", [],
+     keyed: true, always_durable: true, fanout: :pick},
     {39, "policies.decide", "policies.policy(key).decide", :policies,
-     "each assignment batch of up to 1000 users (05 §8.6)", "the batch is written",
-     {30_000, 900_000}, :retry, "PolicyDecideContext",
-     "Record<string, PolicyAssignment | null> | undefined", [],
+     "each assignment batch of up to 1000 users", "the batch is written", {30_000, 900_000},
+     :retry, "PolicyDecideContext", "Record<string, PolicyAssignment | null> | undefined", [],
      keyed: true, always_durable: true, fanout: :pick},
     {40, "dataset.preprocess", "ai.dataset.preprocess", :ai,
-     "an eval dataset preprocess (dry run or apply) sends a batch of 1-200 entries to the chosen script " <>
-       "(04 §15.3)", "the batch is written to the new dataset", {10_000, 60_000}, :closed,
+     "an eval dataset preprocess (dry run or apply) sends a batch of 1-200 entries to the chosen script",
+     "the batch is written to the new dataset", {10_000, 60_000}, :closed,
      "DatasetPreprocessContext", "DatasetEntry[] | undefined", [],
      no_background: true, fanout: :pick},
     {41, "ai.onRequest.resolveAlias", "ai.onRequest.resolveAlias", :ai,
-     "stage 4b of the routing pipeline: a $$ket:alias=<alias> placeholder is resolved (04 §7.3b, R-27)",
-     "routing", {20, 200}, :open, "ResolveAliasContext", "AliasResolution", [],
-     request_path: true, fanout: :pick},
+     "a $$ket:alias=<alias> placeholder is resolved", "routing", {20, 200}, :open,
+     "ResolveAliasContext", "AliasResolution", [], request_path: true, fanout: :pick},
     {42, "messaging.provider.send", "messaging.provider(slug, def).send", :messaging,
      "step 11 of the send pipeline for a channel connection with provider script:<slug>, inside the " <>
-       "delivery job (05 §11.4.1)", "the delivery status", {10_000, 30_000}, :closed,
-     "ProviderSendContext", "ProviderSendResult", [], messaging_provider: true},
+       "delivery job", "the delivery status", {10_000, 30_000}, :closed, "ProviderSendContext",
+     "ProviderSendResult", [], messaging_provider: true},
     {43, "messaging.provider.callback", "messaging.provider(slug, def).callback", :messaging,
-     "POST /api/v1/messaging/callbacks/script/<chn_id> for a script-provider connection (05 §11.4.1)",
+     "POST /api/v1/messaging/callbacks/script/<chn_id> for a script-provider connection",
      "the HTTP answer to the provider", {2_000, 10_000}, :closed, "ProviderCallbackContext",
      "ProviderCallbackResult", [], messaging_provider: true},
     {44, "ui.props", "ui.item(path).props", :ui,
-     "POST /f/v1/ui/props when a custom UI whose item has props: script is about to show (19 §8)",
+     "POST /f/v1/ui/props when a custom UI whose item has props: script is about to show",
      "the UI shows (fail-open: the static props stand)", {200, 1_000}, :open, "UiPropsContext",
      "UiPropsResult | undefined", [],
      keyed: true,
@@ -255,25 +251,36 @@ defmodule Ket.Scripts.HookCatalog do
      }},
     # 26 §15.3 (#554): R-36 triggers of KetResourceMonitor, fired after the change commits, never on ingest
     {45, "krm.statusChanged", "krm.statusChanged", :krm,
-     "a KRM monitor went online, degraded, offline or disabled (26 §15.3)", nil, {5_000, 30_000},
-     :log, "KrmStatusContext", nil, [], []},
+     "a KRM monitor went online, degraded, offline or disabled", nil, {5_000, 30_000}, :log,
+     "KrmStatusContext", nil, [], []},
     {46, "krm.checkChanged", "krm.checkChanged", :krm,
-     "a health check of a KRM monitor's status report turned up or down (26 §15.3)", nil,
-     {5_000, 30_000}, :log, "KrmCheckContext", nil, [], []},
+     "a health check of a KRM monitor's status report turned up or down", nil, {5_000, 30_000},
+     :log, "KrmCheckContext", nil, [], []},
     {47, "krm.configApplied", "krm.configApplied", :krm,
-     "a KRM agent acked or rejected a config version (26 §15.3)", nil, {5_000, 30_000}, :log,
+     "a KRM agent acked or rejected a config version", nil, {5_000, 30_000}, :log,
      "KrmConfigContext", nil, [], []},
     # 27 §18.2 (#565, #573): R-36 triggers of the Railway integration, fired after the change is saved
     {48, "railway.deployChanged", "railway.deployChanged", :railway,
-     "a tracked Railway service's deployment changed status: Railway's notification webhook or the poller " <>
-       "(27 §16 idea 1)", "the next deploy event of the install", {5_000, 30_000}, :log,
-     "RailwayDeployContext", nil, [], []},
+     "a tracked Railway service's deployment changed status: Railway's notification webhook or the poller",
+     "the next deploy event of the install", {5_000, 30_000}, :log, "RailwayDeployContext", nil,
+     [], []},
     {49, "railway.replicasChanged", "railway.replicasChanged", :railway,
-     "a replica of a tracked Railway service appeared, changed status, retired, or joined or left the cluster (27 §18.2)",
+     "a replica of a tracked Railway service appeared, changed status, retired, or joined or left the cluster",
      nil, {5_000, 30_000}, :log, "RailwayReplicaContext", nil, [], []},
     {50, "railway.scaleApplied", "railway.scaleApplied", :railway,
-     "a Railway scale change finished: done, failed or rolled back, manual or autoscale (27 §18.2)",
-     nil, {5_000, 30_000}, :log, "RailwayScaleContext", nil, [], []}
+     "a Railway scale change finished: done, failed or rolled back, manual or autoscale", nil,
+     {5_000, 30_000}, :log, "RailwayScaleContext", nil, [], []},
+    # 28 §18.2 (#586): R-36 triggers of the Cloudflare integration, fired off the request that brought the data
+    {51, "cloudflare.workerException", "cloudflare.workerException", :cloudflare,
+     "an uncaught exception of a Cloudflare worker, once whichever path delivered it: a Worker trace or log, a " <>
+       "Workers Trace Events row or the Tail Worker", nil, {5_000, 30_000}, :log,
+     "CloudflareExceptionContext", nil, [], []},
+    {52, "cloudflare.deployChanged", "cloudflare.deployChanged", :cloudflare,
+     "a tracked Cloudflare worker got a new active deployment", nil, {5_000, 30_000}, :log,
+     "CloudflareDeployContext", nil, [], []},
+    {53, "cloudflare.deliveryChanged", "cloudflare.deliveryChanged", :cloudflare,
+     "a Cloudflare destination or Logpush job went silent, recovered, lost its worker export or has an error at " <>
+       "Cloudflare", nil, {5_000, 30_000}, :log, "CloudflareDeliveryContext", nil, [], []}
   ]
 
   # ai.provider.*: keyed by slug, request path, sync only, one handler (the provider's attached script); no model
@@ -395,11 +402,11 @@ defmodule Ket.Scripts.HookCatalog do
   @spec limits(:request_path | :sync | :background | :durable) :: map()
   def limits(class), do: Map.fetch!(@limits, class)
 
-  @doc "The closed set of effect names (03 §4.1)."
+  @doc "The closed set of effect names."
   @spec effects() :: [String.t()]
   def effects, do: @effects
 
-  @doc "Effects a `.background` invocation may not emit (03 §6.2); `messaging.*` is matched by prefix."
+  @doc "Effects a `.background` invocation may not emit; `messaging.*` is matched by prefix."
   @spec background_rejected() :: [String.t()]
   def background_rejected, do: @background_rejected
 
@@ -450,6 +457,21 @@ defmodule Ket.Scripts.HookCatalog do
 
   defp invalid(message, reason),
     do: {:error, Ket.Error.new(:invalid_input, message, %{reason: reason})}
+
+  @doc """
+  How an external tool may handle the hook (12 §5.2): `:async` (the call returns at once, its answer is ignored) for a
+  `.background` variant of its own and for an always-durable family without a result, `:reply` (the answer is the
+  hook's result) for `journeys.node`, nil when the hook waits for or uses a result a remote tool must not give.
+  """
+  @spec external(family(), variant()) :: :async | :reply | nil
+  def external(%{id: "journeys.node"}, :sync), do: :reply
+
+  def external(%{always_durable?: true, sync: %{result_schema: r}}, _variant),
+    do: if(r == nil, do: :async)
+
+  def external(%{no_background: true}, _variant), do: nil
+  def external(_family, :background), do: :async
+  def external(_family, :sync), do: nil
 
   @doc """
   What one variant runs with: timeouts, fail mode, fan-out, effects, ops, handler cap and §5.4 limits. `durable`
@@ -574,6 +596,7 @@ defmodule Ket.Scripts.HookCatalog do
           effects_allowed: s.effects_allowed
         ),
       background: f.background && obj(effects_allowed: f.background.effects_allowed),
+      external: obj(sync: external(f, :sync), background: external(f, :background)),
       ops_allowed: obj(sync: f.ops_allowed.sync, background: f.ops_allowed.background)
     )
     |> test_json(f.test)
@@ -623,8 +646,11 @@ defmodule Ket.Scripts.HookCatalog do
     On error: `open` = the call site continues with its default, `closed` = the call fails, `log` = logged and the
     call site moves on, `retry` = retried as a job. Timeouts are default / max.
 
-    | Hook id | Script API | Call site | Sync timeout | On error | Sync: call site waits before | Returns | Effects (sync) | `.background` | Tier |
-    |---|---|---|---|---|---|---|---|---|---|
+    External: the ids a script with runtime `external` (n8n, Node-RED, Activepieces, Windmill, any HTTP workflow)
+    can handle. `reply` = the workflow's JSON answer is the result.
+
+    | Hook id | Script API | Call site | Sync timeout | On error | Sync: call site waits before | Returns | Effects (sync) | `.background` | External | Tier |
+    |---|---|---|---|---|---|---|---|---|---|---|
     #{rows}
     """
   end
@@ -642,6 +668,7 @@ defmodule Ket.Scripts.HookCatalog do
       code(s.result_schema),
       list(s.effects_allowed),
       background_cell(f),
+      external_cell(f),
       to_string(f.tier)
     ]
 
@@ -663,6 +690,15 @@ defmodule Ket.Scripts.HookCatalog do
 
   defp list([]), do: "—"
   defp list(fx), do: Enum.map_join(fx, ", ", &"`#{&1}`")
+
+  defp external_cell(f) do
+    case {external(f, :sync), external(f, :background)} do
+      {:reply, _} -> "`reply`"
+      {:async, _} -> "yes"
+      {nil, :async} -> "`.background`"
+      _ -> "—"
+    end
+  end
 
   defp background_cell(%{no_background: true}), do: "none (sync only)"
   defp background_cell(%{always_durable?: true}), do: "alias (always durable)"

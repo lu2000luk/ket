@@ -219,16 +219,42 @@ defmodule Ket.Scripts.ManifestTest do
       assert Capabilities.escalation(%{"kv" => "read"}, @all) == [label]
     end
 
+    test "ketPeers and obs (21 §10): levels, the grant diff, bridge permissions" do
+      caps = %{"ketPeers" => %{"partner" => "read"}, "obs" => "read"}
+      assert Capabilities.validate(caps) == {:ok, caps}
+
+      for bad <- [
+            %{"ketPeers" => %{"p" => "admin"}},
+            %{"ketPeers" => "read"},
+            %{"obs" => "write"}
+          ],
+          do: assert({:error, _} = Capabilities.validate(bad))
+
+      assert Capabilities.escalation(nil, caps) == ["ketPeers.partner: read", "obs: read"]
+      more = put_in(caps, ["ketPeers", "partner"], "write")
+      assert Capabilities.escalation(caps, more) == ["ketPeers.partner: write"]
+      assert Capabilities.escalation(more, caps) == []
+
+      # utils.obs.promql is a bridge op of metrics
+      assert Capabilities.grants(caps) == ["ket_peers:read", "metrics:read", "obs:read"]
+      assert "ket_peers:write" in Capabilities.grants(more)
+      assert Grants.peer(%{grants: caps}, "partner") == {:ok, :read}
+      assert Grants.peer(%{grants: @all}, "anything") == {:ok, :write}
+      assert {:error, %{code: :forbidden}} = Grants.peer(%{grants: caps}, "other")
+      assert "obs:read" in Capabilities.grants(@all)
+    end
+
     test "grants: every coarse permission the bridge catalog knows" do
       g = Capabilities.grants(@all)
 
-      # railway:admin changes the deployment, so `all` leaves it out (R-46: granted by name only)
+      # these change the deployment or the Cloudflare account, so `all` leaves them out (R-46, R-47: by name only)
       for cap <-
-            (Catalog.capabilities() -- ~w(railway:admin)) ++
+            (Catalog.capabilities() -- ~w(railway:admin cloudflare:admin)) ++
               ~w(connectors:write events:write flags:write ai:read ai:write jobs:write pii:read),
           do: assert(cap in g, cap)
 
       refute "railway:admin" in g
+      refute "cloudflare:admin" in g
 
       assert Capabilities.grants(%{all: true}) == g
       assert Capabilities.decide?(@all)

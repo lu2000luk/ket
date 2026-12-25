@@ -13,7 +13,7 @@ import { money, type SpendSettings } from "@/components/marketing/ad-spend";
 import { attributionTabs, MODELS, RANGES } from "@/components/marketing/attribution";
 import { label, useScope } from "@/components/marketing/shared";
 import { Page, PageHeader, Panel } from "@/components/page";
-import { EmptyState, NoAccess, QueryError } from "@/components/states";
+import { ChartPanelSkeleton, EmptyState, NoAccess, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover";
@@ -196,6 +196,7 @@ function ExplorerPage() {
   return (
     <Page>
       <PageHeader
+        loading={q.isLoading}
         title={t("mk.attribution")}
         tabs={attributionTabs(base, can(project, "ad_spend:read"))}
         description={facts || undefined}
@@ -448,6 +449,7 @@ function ModelsView({
   const title = t("mk.metric_by_model", { metric: metricLabel });
   return (
     <>
+      {loading && <ChartPanelSkeleton height={370} />}
       {r && chartRows.length > 0 && (
         <Panel className="p-4">
           <ChartFrame

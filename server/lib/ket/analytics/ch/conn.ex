@@ -13,17 +13,20 @@ defmodule Ket.CH do
 
   @pools [
     {Ket.CH.Write, 4, [async_insert: 0, wait_end_of_query: 1]},
-    {Ket.CH.Read, 16, [readonly: 2, max_execution_time: 30, max_memory_usage: 2_000_000_000]},
+    {Ket.CH.Read, 16, [readonly: 2]},
     {Ket.CH.Batch, 4, [max_execution_time: 600, max_memory_usage: 4_000_000_000]}
   ]
 
   @doc """
   Supervisor child specs for the pools. `opts` are plain connection options:
-  `:hostname`, `:port`, `:scheme`, `:username`, `:password`, `:database`.
+  `:hostname`, `:port`, `:scheme`, `:username`, `:password`, `:database`; `read` the limits of one statement of the
+  read pool (`KET_QUERY_TIMEOUT_S`, `KET_QUERY_MEMORY_MAX_BYTES`).
   """
-  @spec child_specs(keyword) :: [Supervisor.child_spec()]
-  def child_specs(opts) do
+  @spec child_specs(keyword, keyword) :: [Supervisor.child_spec()]
+  def child_specs(opts, read \\ [max_execution_time: 30, max_memory_usage: 2_000_000_000]) do
     for {name, size, settings} <- @pools do
+      settings = if name == Ket.CH.Read, do: settings ++ read, else: settings
+
       Supervisor.child_spec(
         Ch.child_spec([name: name, pool_size: size, settings: settings] ++ opts),
         id: name

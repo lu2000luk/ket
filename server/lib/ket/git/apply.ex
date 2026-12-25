@@ -12,6 +12,12 @@ defmodule Ket.Git.Apply do
   A branch a linked remote owns (`Ket.Git.Remotes.mirrored/1`) answers `ng mirrored from <url>` unless the update
   comes from its sync (`via: :remote`) or Ket (`:system`).
 
+  In a repository whose primary is on a forge (`forge_url`, 14 §7.1) every update answers `ng primary is <url>` unless
+  it carries `forge:`: `:follow` (the forge's own state: any mapped branch moves where the forge has it, forced moves
+  and broken free branches included) or `:forwarded` (a Ket write the forge already accepted). `check/4` runs the
+  checks alone, before such a write is sent. While a repository moves to or from a forge (`frozen_until`, 14 §7.6)
+  updates without `forge:` answer `ng migrating: ...`.
+
   Deploy effects (03 §21.4 steps 2–6: build gate, deploys, deploy requests, `ket.canary`) belong to scripts, which
   depends on git: the caller passes `effects:` (a `Ket.Git.Effects` module, `Ket.Scripts.GitDeploy` from the Ops),
   whose `check/3` runs per ref after the checks above and whose `commit/4` runs in the same savepoint right after
@@ -38,7 +44,7 @@ defmodule Ket.Git.Apply do
   @doc """
   Applies `updates` for `actor` on `project`'s repository. `old: nil` means the ref must not exist, `:any` skips the
   check. Opts: `atomic`, `force`, `via` (`:push | :api | :dashboard | :remote | :system`, default `:api`),
-  `effects` (module), `options` (push options `%{message, canary}`, given to the effects).
+  `effects` (module), `options` (push options `%{message, canary}`, given to the effects), `forge` (see the moduledoc).
 
   `{:ok, results}` (a per-ref status, `ng` with a reason), or `{:error, %Ket.Error{code: :conflict}}` with
   `details.refs` when an atomic update failed (the caller's transaction then rolls back).
@@ -46,29 +52,7 @@ defmodule Ket.Git.Apply do
   @spec ref_update(Ket.Actor.t(), map(), [update()], keyword()) ::
           {:ok, [result()]} | {:error, Error.t()}
   def ref_update(actor, project, updates, opts \\ []) do
-    repo = Store.repo(project.id)
-
-    ctx = %{
-      repo: repo,
-      project: project,
-      load: &Store.bodies(project.id, &1),
-      current: Map.new(Store.refs(repo), &{&1.name, &1}),
-      force: Keyword.get(opts, :force, false),
-      by: actor.id,
-      actor: actor,
-      via: Keyword.get(opts, :via, :api),
-      effects: Keyword.get(opts, :effects),
-      options: Keyword.get(opts, :options) || %{}
-    }
-
-    # branches linked remotes own move only through their syncs (03 §21.6)
-    ctx =
-      Map.put(
-        ctx,
-        :mirrored,
-        if(ctx.via in [:remote, :system], do: %{}, else: Remotes.mirrored(repo))
-      )
-
+    ctx = context(actor, project, opts)
     atomic = Keyword.get(opts, :atomic, false)
 
     checked =
@@ -83,6 +67,42 @@ defmodule Ket.Git.Apply do
         do: atomic_failure(Enum.zip(updates, Enum.map(results, &{:ng, &1.reason}))),
         else: {:ok, results}
     end
+  end
+
+  @doc "The checks of `ref_update/4` on one update, writing nothing: `:ok` or `{:ng, reason}`."
+  @spec check(Ket.Actor.t(), map(), update(), keyword()) :: :ok | {:ng, String.t()}
+  def check(actor, project, update, opts) do
+    ctx = context(actor, project, opts)
+
+    [{_, checked}] =
+      [{update, check(update, ctx)}] |> branch_limit(ctx) |> Enum.map(&plan(&1, ctx))
+
+    with {:ok, _before, _plan} <- checked, do: :ok
+  end
+
+  defp context(actor, project, opts) do
+    repo = Store.repo(project.id)
+
+    ctx = %{
+      repo: repo,
+      project: project,
+      load: &Store.bodies(project.id, &1),
+      current: Map.new(Store.refs(repo), &{&1.name, &1}),
+      force: Keyword.get(opts, :force, false),
+      by: actor.id,
+      actor: actor,
+      via: Keyword.get(opts, :via, :api),
+      effects: Keyword.get(opts, :effects),
+      options: Keyword.get(opts, :options) || %{},
+      forge: Keyword.get(opts, :forge)
+    }
+
+    # branches linked remotes own move only through their syncs (03 §21.6)
+    Map.put(
+      ctx,
+      :mirrored,
+      if(ctx.via in [:remote, :system] or ctx.forge, do: %{}, else: Remotes.mirrored(repo))
+    )
   end
 
   defp atomic_failure(checked) do
@@ -104,6 +124,7 @@ defmodule Ket.Git.Apply do
 
   defp check(u, ctx) do
     with :ok <- name_ok(u.name),
+         :ok <- primary(ctx),
          :ok <- namespace(u.name, ctx),
          :ok <- granted(u.name, ctx),
          :ok <- mirrored(u.name, ctx),
@@ -115,6 +136,19 @@ defmodule Ket.Git.Apply do
 
   defp name_ok(name), do: if(Git.valid_ref_name?(name), do: :ok, else: {:ng, "invalid ref name"})
 
+  # 14 §7.6: a write now would be missing on the other side
+  defp primary(%{repo: %{frozen_until: %DateTime{} = until} = repo, forge: nil} = ctx) do
+    if DateTime.after?(until, DateTime.utc_now()),
+      do: {:ng, "migrating: the repository moves to or from a forge, try again in a minute"},
+      else: primary(%{ctx | repo: %{repo | frozen_until: nil}})
+  end
+
+  # 14 §7.1: the forge has the primary repository, so a ref moves only with it
+  defp primary(%{repo: %{forge_url: url}, forge: nil}) when is_binary(url),
+    do: {:ng, "primary is #{url}"}
+
+  defp primary(_ctx), do: :ok
+
   defp namespace("refs/ket/" <> _, _ctx), do: {:ng, "refs/ket/* is managed by Ket"}
 
   defp namespace("refs/heads/env/" <> _, %{effects: nil}),
@@ -125,6 +159,9 @@ defmodule Ket.Git.Apply do
   defp namespace(_, _ctx), do: {:ng, "only refs/heads/* and refs/tags/* can be updated"}
 
   # R-19: a key whose grants match branch names (`match.branch`, 01 §4.5) moves only those refs
+  # the follower's actor was checked for the whole repository; the forge decided what moved
+  defp granted(_name, %{forge: :follow}), do: :ok
+
   # an env branch is checked on its environment, so an env-scoped grant moves only its own env's branch
   defp granted("refs/heads/env/" <> slug = name, ctx) do
     case Enum.find(Ket.Tenancy.list_environments(ctx.project.id), &(&1.slug == slug)) do
@@ -182,7 +219,7 @@ defmodule Ket.Git.Apply do
       u.name == "refs/heads/" <> ctx.repo.default_branch ->
         {:ng, "refusing to delete the default branch"}
 
-      protected?(u.name, ctx) ->
+      ctx.forge != :follow and protected?(u.name, ctx) ->
         {:ng, "protected branch"}
 
       true ->
@@ -217,6 +254,8 @@ defmodule Ket.Git.Apply do
 
   defp non_ff(u, ctx) do
     cond do
+      # the forge accepted it: Ket's copy only follows
+      ctx.forge != nil -> :ok
       protected?(u.name, ctx) -> {:ng, "non-fast-forward"}
       ctx.force -> :ok
       true -> {:ng, "non-fast-forward"}
@@ -229,6 +268,8 @@ defmodule Ket.Git.Apply do
     do: Git.matches?(Map.get(ctx.repo.settings, "protected", []), branch)
 
   defp protected?(_name, _ctx), do: false
+
+  defp branch_limit(checked, %{forge: :follow}), do: checked
 
   defp branch_limit(checked, ctx) do
     max = Map.get(ctx.repo.settings, "max_branches", @default_max_branches)

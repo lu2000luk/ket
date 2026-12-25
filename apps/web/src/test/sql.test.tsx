@@ -498,7 +498,7 @@ describe("SQL editor", () => {
     expect(await r.findByRole("heading", { name: /Signups by plan/ })).toBeTruthy();
     await waitFor(async () => expect((await editor(r)).value).toBe("SELECT {plan:String} AS p"));
     expect((r.getByRole("textbox", { name: /plan/ }) as HTMLInputElement).value).toBe("pro");
-    await r.user.click(r.getByRole("button", { name: "More query actions" }));
+    await r.user.click(r.getByRole("button", { name: "More actions" }));
     await r.user.click(await r.findByRole("menuitem", { name: "Delete" }));
     const dlg = await r.findByRole("alertdialog");
     expect(within(dlg).getByText(/read the view signups stop working/)).toBeTruthy();

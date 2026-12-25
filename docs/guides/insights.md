@@ -73,6 +73,13 @@ Operators: `eq`, `neq`, `in`, `nin`, `contains`, `not_contains`, `regex`, `gt`, 
 `$other`). Bots are left out unless you set `exclude_bots: false`; `exclude_test_accounts: true` also drops test
 accounts.
 
+## Sources
+
+`source` picks whose events count: `sdk`, `all`, one analytics import (`import:umami`), or an environment another Ket
+instance shares with you (`peer:<int_id>/<env_id>`, [asked live](ket-to-ket.md#query-shared-data)). Without it the
+environment's primary source is used. `insights.sources` lists them, and the insight editor shows a picker when there is
+more than one.
+
 ## Time
 
 - `date_range.from` and `to` take relative values (`-30d`, `-12w`, `-6M`, `-1y`; units `m h d w M y`), dates
@@ -140,7 +147,7 @@ Events without that group are left out. See [groups](analytics.md#groups).
 | Send it on a schedule | a report ([`reports.create`](../reference/api/insights/reports.create.md)) by email, Slack or webhook |
 | Show it to people without an account | a public link or an embed ([`shares.create`](../reference/api/insights/shares.create.md)) |
 | Download it | CSV, XLSX, SVG or JSON: see [exporting](exporting.md) |
-| Mark a deploy or an incident on every chart | an annotation ([`annotations.create`](../reference/api/insights/annotations.create.md), or `ket annotate` from CI) |
+| Mark a deploy or an incident on every chart | an [annotation](annotations.md) ([`annotations.create`](../reference/api/insights/annotations.create.md), or `ket annotate` from CI) |
 | Use the users behind a number | **Save as cohort** ([`cohorts.create_from_insight`](../reference/api/cohorts/cohorts.create_from_insight.md)) |
 
 ## Asking in plain language

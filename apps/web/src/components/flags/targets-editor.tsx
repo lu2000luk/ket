@@ -2,6 +2,7 @@
 // as target sets through `flags.upload_targets` (10,000 ids per call, chunked here).
 import { Upload } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -21,7 +22,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useApi, useOpMutation } from "@/lib/api";
 import { parseIds, type TargetList } from "@/lib/flags";
 import { formatNumber, t } from "@/lib/i18n";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const MAX_INLINE = 1000;
 const CHUNK = 10_000;
@@ -249,11 +250,7 @@ function UploadDialog({
                   count: formatNumber(ids.length),
                 })}
           </p>
-          {commit.isError && (
-            <p role="alert" className="text-destructive-foreground text-sm">
-              {errorMessage(commit.error)}
-            </p>
-          )}
+          {commit.isError && <ErrorFix error={commit.error} className="text-sm" />}
         </DialogPanel>
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

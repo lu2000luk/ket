@@ -354,6 +354,8 @@ async fn handle(state: Arc<Mutex<KetState>>, req: Req) -> Resp {
 pub struct CollectorState {
     /// (content type or "grpc", headers, request)
     pub metrics: Vec<(String, HashMap<String, String>, ExportMetricsServiceRequest)>,
+    /// Bodies sent to other paths (HTTP only).
+    pub other: Vec<(String, Vec<u8>)>,
 }
 
 #[derive(Clone, Default)]
@@ -367,6 +369,10 @@ impl FakeCollector {
         serve_tcp(Arc::new(move |req: Req| {
             let state = state.clone();
             Box::pin(async move {
+                if ["/v1/logs", "/v1/traces"].contains(&req.path.as_str()) {
+                    state.lock().unwrap().other.push((req.path, req.body));
+                    return Resp::json(200, json!({}));
+                }
                 if req.path != "/v1/metrics" {
                     return Resp::empty(404);
                 }

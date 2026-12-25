@@ -58,7 +58,7 @@ docker run -d -v ket-secrets:/run/ket-secrets:ro -e KET_SECRETS_DIR=/run/ket-sec
 
 - `ket secrets put <NAME>` reads the value from stdin (a masked prompt on a terminal), never from the command line.
   Files are mode 0600.
-- `ket secrets list` prints the names only. `ket secrets rm <NAME>` deletes one.
+- `ket secrets list` prints the names only. `ket secrets rm <NAME>` deletes one after you confirm; without a terminal pass `--yes`.
 - A file is read only when its variable is unset: a set variable always wins.
 - One trailing newline is stripped.
 

@@ -2,11 +2,11 @@
 // with writes allowed), a preview first (diff, refusals, warnings, role placement, approximate cost), then apply with
 // the warnings accepted; while a change is in flight its steps (sent, replicas running, joined the cluster) poll
 // `railway_scale.get`; the history lists every change with a rollback.
-import { Check, Minus, Plus } from "lucide-react";
+import { Check, Minus, Plus, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid, Truncate } from "@/components/data-grid";
-import { Ago, ConfirmButton, Facts, Loaded, Section } from "@/components/settings/kit";
+import { Ago, Facts, Loaded, Section } from "@/components/settings/kit";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -66,6 +66,7 @@ export function RailwayScale({ orgId, status: s }: { orgId: string; status: Stat
   });
   return (
     <>
+      {services.isLoading && <div aria-busy="true" className="col-span-full" />}
       {writable.length > 1 && (
         <Field className="col-span-full w-fit">
           <FieldLabel>{t("rw.scale_service")}</FieldLabel>
@@ -555,26 +556,6 @@ function History({ orgId, serviceId }: { orgId: string; serviceId: string }) {
       className: "w-32",
       cell: (c) => <Ago at={c.started_at ?? c.inserted_at} />,
     },
-    {
-      id: "actions",
-      header: <span className="sr-only">{t("rw.rollback")}</span>,
-      label: t("rw.rollback"),
-      hideable: false,
-      sticky: true,
-      className: "w-28",
-      cell: (c) =>
-        c.state === "done" ? (
-          <ConfirmButton
-            label={t("rw.rollback")}
-            variant="ghost"
-            title={t("rw.rollback_title")}
-            description={t("rw.rollback_body", { layout: layoutText(c.before as Layout) })}
-            confirmLabel={t("rw.rollback")}
-            pending={rollback.isPending}
-            onConfirm={() => rollback.mutate({ org_id: orgId, id: c.id })}
-          />
-        ) : null,
-    },
   ];
   return (
     <Section title={t("rw.history")} variant="bare">
@@ -585,6 +566,18 @@ function History({ orgId, serviceId }: { orgId: string; serviceId: string }) {
         rows={q.isPending ? undefined : (q.data?.items ?? [])}
         loading={q.isPending}
         rowKey={(c) => c.id ?? ""}
+        rowActions={(c) => [
+          c.state === "done" && {
+            id: "rollback",
+            label: t("rw.rollback"),
+            icon: <Undo2 aria-hidden />,
+            confirm: {
+              title: t("rw.rollback_title"),
+              description: t("rw.rollback_body", { layout: layoutText(c.before as Layout) }),
+            },
+            onSelect: () => rollback.mutateAsync({ org_id: orgId, id: c.id }),
+          },
+        ]}
         empty={t("rw.history_empty")}
       />
     </Section>

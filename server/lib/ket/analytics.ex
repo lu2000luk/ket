@@ -19,6 +19,9 @@ defmodule Ket.Analytics do
       Backend,
       Capabilities,
       Dialect,
+      Dialect.CH,
+      Dialect.Doris,
+      Dialect.DuckDB,
       Error,
       Freeze,
       Janitor,
@@ -26,10 +29,11 @@ defmodule Ket.Analytics do
       Jobs.Backup,
       Result,
       Rollups,
-      Schema
+      Schema,
+      Scope
     ]
 
-  alias Ket.Analytics.{Capabilities, Error, Freeze, Janitor, Result}
+  alias Ket.Analytics.{Capabilities, Error, Freeze, Janitor, Result, Scope}
   alias Ket.Analytics.CH.Migrator
   alias Ket.Analytics.Jobs.Backup
 
@@ -376,6 +380,36 @@ defmodule Ket.Analytics do
   @doc "`:ok` when the backend's isolation lets `sql` run for `env_id` (a parse-tree check where it has one)."
   @spec editor_check(String.t(), String.t()) :: :ok | {:error, term}
   def editor_check(sql, env_id), do: backend().editor_check(sql, env_id)
+
+  # ---- shares (21 §9.1) ----
+
+  @doc """
+  The connection options of a share's scope (`Ket.Analytics.Scope`), its users, policies and views created first if
+  needed: `%{sql, query, database}`, `sql` for a raw query over the editor's views, `query` with `database` for SQL
+  Ket compiled over the tables. Fills `:database`, `:secret` and `:cluster` from the boot config.
+  """
+  @spec scope_ensure(Scope.t(), keyword) :: {:ok, Scope.creds()} | {:error, term}
+  def scope_ensure(scope, opts \\ []), do: backend().scope_ensure(scope, scope_opts(opts))
+
+  @doc "Forgets this node's ready mark of a scope: the server no longer knows its users."
+  @spec scope_forget(Scope.t(), keyword) :: :ok
+  def scope_forget(scope, opts \\ []), do: backend().scope_forget(scope, scope_opts(opts))
+
+  @doc "Drops the objects of every scope not in `keep`; returns how many scopes went."
+  @spec scope_sweep([Scope.t()], keyword) :: {:ok, non_neg_integer} | {:error, term}
+  def scope_sweep(keep, opts \\ []) do
+    b = backend()
+    b.scope_sweep(Enum.map(keep, &Scope.hex(&1, b.scope_version())), scope_opts(opts))
+  end
+
+  defp scope_opts(opts) do
+    boot = boot()
+
+    Keyword.merge(
+      [database: database(boot), secret: boot[:secret_key_base], cluster: boot[:ch_cluster]],
+      opts
+    )
+  end
 
   defp boot do
     boot = Application.get_env(:ket, :boot, [])

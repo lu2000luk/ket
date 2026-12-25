@@ -1,0 +1,340 @@
+{
+  "datasources": [
+    {
+      "key": "ds",
+      "mapping": "prometheus",
+      "name": "Metrics",
+      "panels": 7,
+      "type": "prometheus"
+    }
+  ],
+  "name": "Hosts",
+  "tiles": [
+    {
+      "construct": null,
+      "key": "g1",
+      "notes": [],
+      "panel_type": "row",
+      "section": null,
+      "status": "ok",
+      "tile": {
+        "h": 1,
+        "id": "g1",
+        "text": "## Overview",
+        "type": "text",
+        "w": 12
+      },
+      "title": "Overview"
+    },
+    {
+      "construct": null,
+      "key": "g2",
+      "notes": [
+        "drawn as a number"
+      ],
+      "panel_type": "gauge",
+      "section": "Overview",
+      "status": "approximate",
+      "tile": {
+        "config": {
+          "promql": "1 - avg(rate(node_cpu_seconds_total{mode=\"idle\",job=\"$job\",instance=\"$node\"}[$__rate_interval]))"
+        },
+        "h": 2,
+        "id": "g2",
+        "title": "CPU busy",
+        "type": "metric",
+        "viz": {
+          "decimals": 1,
+          "max": 1,
+          "min": 0,
+          "mode": "value",
+          "thresholds": [
+            {
+              "color": "green",
+              "value": null
+            },
+            {
+              "color": "orange",
+              "value": 0.8
+            },
+            {
+              "color": "red",
+              "value": 0.95
+            }
+          ],
+          "unit": "percentunit"
+        },
+        "w": 3
+      },
+      "title": "CPU busy"
+    },
+    {
+      "construct": null,
+      "key": "g3",
+      "notes": [],
+      "panel_type": "stat",
+      "section": "Overview",
+      "status": "ok",
+      "tile": {
+        "config": {
+          "promql": "time() - node_boot_time_seconds{job=\"$job\",instance=\"$node\"}"
+        },
+        "h": 2,
+        "id": "g3",
+        "title": "Uptime",
+        "type": "metric",
+        "viz": {
+          "calc": "max",
+          "decimals": 1,
+          "max": 1,
+          "min": 0,
+          "mode": "value",
+          "unit": "s"
+        },
+        "w": 3
+      },
+      "title": "Uptime"
+    },
+    {
+      "construct": null,
+      "key": "g4",
+      "notes": [],
+      "panel_type": "timeseries",
+      "section": "Overview",
+      "status": "ok",
+      "tile": {
+        "config": {
+          "legend": "{{mode}}",
+          "promql": "sum by (mode) (rate(node_cpu_seconds_total{job=\"$job\",instance=\"$node\"}[$step]))"
+        },
+        "h": 3,
+        "id": "g4",
+        "title": "CPU by mode on $node",
+        "type": "metric",
+        "viz": {
+          "mode": "stacked",
+          "unit": "percentunit"
+        },
+        "w": 6
+      },
+      "title": "CPU by mode on $node"
+    },
+    {
+      "construct": null,
+      "key": "g5",
+      "notes": [
+        "its field overrides are not applied"
+      ],
+      "panel_type": "timeseries",
+      "section": "Overview",
+      "status": "approximate",
+      "tile": {
+        "config": {
+          "queries": [
+            {
+              "lang": "promql",
+              "legend": "total",
+              "query": "node_memory_MemTotal_bytes{job=\"$job\",instance=\"$node\"}"
+            },
+            {
+              "lang": "promql",
+              "legend": "used",
+              "query": "node_memory_MemTotal_bytes{job=\"$job\",instance=\"$node\"} - node_memory_MemAvailable_bytes{job=\"$job\",instance=\"$node\"}"
+            }
+          ]
+        },
+        "h": 3,
+        "id": "g5",
+        "title": "Memory",
+        "type": "metric",
+        "viz": {
+          "mode": "line",
+          "unit": "bytes"
+        },
+        "w": 6
+      },
+      "title": "Memory"
+    },
+    {
+      "construct": null,
+      "key": "g6",
+      "notes": [],
+      "panel_type": "timeseries",
+      "section": "Overview",
+      "status": "ok",
+      "tile": {
+        "config": {
+          "legend": "__auto",
+          "promql": "rate(node_disk_io_time_seconds_total{job=\"$job\",instance=\"$node\",device=~\"sda\"}[$__rate_interval])"
+        },
+        "h": 3,
+        "id": "g6",
+        "title": "Disk sda",
+        "type": "metric",
+        "viz": {
+          "mode": "line",
+          "unit": "percentunit"
+        },
+        "w": 6
+      },
+      "title": "Disk sda"
+    },
+    {
+      "construct": null,
+      "key": "g6-2",
+      "notes": [],
+      "panel_type": "timeseries",
+      "section": "Overview",
+      "status": "ok",
+      "tile": {
+        "config": {
+          "legend": "__auto",
+          "promql": "rate(node_disk_io_time_seconds_total{job=\"$job\",instance=\"$node\",device=~\"sdb\"}[$__rate_interval])"
+        },
+        "h": 3,
+        "id": "g6-2",
+        "title": "Disk sdb",
+        "type": "metric",
+        "viz": {
+          "mode": "line",
+          "unit": "percentunit"
+        },
+        "w": 6
+      },
+      "title": "Disk sdb"
+    },
+    {
+      "construct": null,
+      "key": "g6-3",
+      "notes": [],
+      "panel_type": "timeseries",
+      "section": "Overview",
+      "status": "ok",
+      "tile": {
+        "config": {
+          "legend": "__auto",
+          "promql": "rate(node_disk_io_time_seconds_total{job=\"$job\",instance=\"$node\",device=~\"nvme0n1\"}[$__rate_interval])"
+        },
+        "h": 3,
+        "id": "g6-3",
+        "title": "Disk nvme0n1",
+        "type": "metric",
+        "viz": {
+          "mode": "line",
+          "unit": "percentunit"
+        },
+        "w": 6
+      },
+      "title": "Disk nvme0n1"
+    },
+    {
+      "construct": null,
+      "key": "g7",
+      "notes": [],
+      "panel_type": "row",
+      "section": null,
+      "status": "ok",
+      "tile": {
+        "h": 1,
+        "id": "g7",
+        "text": "## Details",
+        "type": "text",
+        "w": 12
+      },
+      "title": "Details"
+    },
+    {
+      "construct": "predict_linear",
+      "key": "g8",
+      "notes": [
+        "PromQL: unsupported predict_linear"
+      ],
+      "panel_type": "timeseries",
+      "section": "Details",
+      "status": "unsupported",
+      "tile": {
+        "config": {
+          "construct": "predict_linear",
+          "language": "promql",
+          "query": "predict_linear(node_filesystem_avail_bytes{job=\"$job\",instance=\"$node\"}[1h], 4 * 3600) < 0",
+          "reason": "PromQL: unsupported predict_linear",
+          "tile": "metric"
+        },
+        "h": 3,
+        "id": "g8",
+        "title": "Disk fills in 4 h",
+        "type": "unsupported",
+        "w": 6
+      },
+      "title": "Disk fills in 4 h"
+    },
+    {
+      "construct": null,
+      "key": "g9",
+      "notes": [
+        "its transformations are not applied"
+      ],
+      "panel_type": "table",
+      "section": "Details",
+      "status": "approximate",
+      "tile": {
+        "config": {
+          "promql": "node_filesystem_avail_bytes{job=\"$job\",instance=\"$node\"}"
+        },
+        "h": 3,
+        "id": "g9",
+        "title": "Filesystems",
+        "type": "metric",
+        "viz": {
+          "mode": "table",
+          "unit": "bytes"
+        },
+        "w": 6
+      },
+      "title": "Filesystems"
+    }
+  ],
+  "variables": {
+    "param_sources": {
+      "disk": {
+        "kind": "prom_label",
+        "label": "device",
+        "multi": true,
+        "query": "node_disk_io_time_seconds_total"
+      },
+      "job": {
+        "kind": "prom_label",
+        "label": "job",
+        "multi": false,
+        "query": "node_uname_info",
+        "title": "Job"
+      },
+      "node": {
+        "kind": "prom_label",
+        "label": "instance",
+        "multi": false,
+        "query": "node_uname_info{job=\"$job\"}",
+        "title": "Host"
+      },
+      "step": {
+        "kind": "options",
+        "multi": false,
+        "options": [
+          "1m",
+          "5m",
+          "1h"
+        ]
+      }
+    },
+    "params": {
+      "disk": "",
+      "job": "node",
+      "node": "web-1:9100",
+      "step": "5m"
+    },
+    "range": "24h"
+  },
+  "warnings": [
+    "$disk lists every value: its regex filter is not applied"
+  ]
+}

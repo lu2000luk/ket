@@ -6,6 +6,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useId, useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { CreateWithAgent } from "@/components/agent/create-with-agent";
+import { ErrorFix } from "@/components/error-fix";
 import { KindLabel } from "@/components/kind-label";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
@@ -19,6 +20,7 @@ import {
   useBase,
   When,
 } from "@/components/scripts/parts";
+import { ConfirmButton } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -31,7 +33,7 @@ import { t } from "@/lib/i18n";
 import { editorContext, useInsertTarget } from "@/lib/insert-target";
 import type { Out } from "@/lib/scripts";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/connectors/$connectorId")({
   component: ConnectorPage,
@@ -67,13 +69,15 @@ function ConnectorPage() {
         meta={c.kind && <KindLabel set="connector" value={c.kind} />}
         actions={
           write && (
-            <Button
-              variant="destructive-outline"
-              loading={remove.isPending}
-              onClick={() => remove.mutate({ project_id: project.id, id: c.id })}
-            >
-              {t("connectors.delete")}
-            </Button>
+            <ConfirmButton
+              size="default"
+              label={t("connectors.delete")}
+              title={t("connectors.delete_title", { name: c.name ?? "" })}
+              description={t("connectors.delete_body")}
+              typed={c.name}
+              pending={remove.isPending}
+              onConfirm={() => remove.mutate({ project_id: project.id, id: c.id })}
+            />
           )
         }
       />
@@ -185,7 +189,7 @@ function ConfigForm({ connector }: { connector: Connector }) {
   const [privateNet, setPrivateNet] = useState(cfg?.private_network ?? true);
   const [enabled, setEnabled] = useState(cfg?.status !== "disabled");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const num = (s: string) => (s.trim() === "" ? undefined : Number(s));
 
   async function submit(e: FormEvent) {
@@ -215,7 +219,7 @@ function ConfigForm({ connector }: { connector: Connector }) {
       await invalidateOp(qc, "connectors.get");
       toast.success(t("connectors.saved"));
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -226,7 +230,7 @@ function ConfigForm({ connector }: { connector: Connector }) {
       await api.op("connectors.unconfigure", { env_id: env.id, id: connector.id });
       await invalidateOp(qc, "connectors.get");
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     }
   }
 
@@ -356,19 +360,22 @@ function ConfigForm({ connector }: { connector: Connector }) {
               </Field>
             </OptionalField>
           </OptionalFields>
-          {error && (
-            <p role="alert" className="col-span-2 text-destructive-foreground text-sm">
-              {error}
-            </p>
-          )}
+          <ErrorFix error={error} className="col-span-2 text-sm" />
           <div className="col-span-2 flex gap-2">
             <Button type="submit" loading={busy}>
               {t("common.save")}
             </Button>
             {cfg && (
-              <Button type="button" variant="outline" onClick={() => void unconfigure()}>
-                {t("connectors.unconfigure")}
-              </Button>
+              <ConfirmButton
+                size="default"
+                label={t("connectors.unconfigure")}
+                title={t("connectors.unconfigure_title", {
+                  name: connector.name ?? "",
+                  env: env.name,
+                })}
+                description={t("connectors.unconfigure_body")}
+                onConfirm={() => void unconfigure()}
+              />
             )}
           </div>
         </form>
@@ -503,11 +510,7 @@ function Console({ connector }: { connector: Connector }) {
             {t("connectors.run")}
           </Button>
         </div>
-        {run.isError && (
-          <p role="alert" className="text-destructive-foreground text-sm">
-            {run.error.message}
-          </p>
-        )}
+        {run.isError && <ErrorFix error={run.error} className="text-sm" />}
         {run.data && <Json value={run.data.result} />}
       </CardPanel>
     </Card>

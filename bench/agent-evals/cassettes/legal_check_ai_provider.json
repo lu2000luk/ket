@@ -1,0 +1,30 @@
+{
+  "description": "Recorded model answers of eval case legal/legal_check_ai_provider (22 §17, #429).",
+  "source": "handwritten, 2026-12-23",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-eval-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "{\"summary\": \"The policy denies using AI, but the install does.\", \"findings\": [{\"severity\": \"high\", \"item\": \"AI providers\", \"message\": \"The text says no AI providers are used; OpenAI and Mistral AI are configured.\", \"quote\": \"We use no AI providers.\", \"fix\": \"Name both providers and what is sent to them.\"}], \"confidence\": 0.95}"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1200,
+          "completion_tokens": 80,
+          "total_tokens": 1280
+        }
+      }
+    }
+  ]
+}

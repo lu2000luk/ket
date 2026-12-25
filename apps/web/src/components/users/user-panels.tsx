@@ -6,7 +6,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Download, Trash2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { fmtMicros } from "@/components/charts/format";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Facts, Section, SidePanel } from "@/components/page";
@@ -14,19 +14,8 @@ import { EmptyState, ListSkeleton, QueryError } from "@/components/states";
 import { StatusBadge, type Tone } from "@/components/status-badge";
 import { Ago } from "@/components/time";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CopyValue } from "@/components/ui/copy-value";
-import {
-  Dialog,
-  DialogClose,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Sheet,
   SheetBody,
@@ -346,7 +335,7 @@ export function UserPrivacy({
   const subject = { user_id: userId };
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="shows-in-order flex flex-col gap-8">
       {consentOk && (
         <Section title={t("user.consent")}>
           {!appId ? (
@@ -357,7 +346,7 @@ export function UserPrivacy({
           ) : consent.isError ? (
             <QueryError error={consent.error} retry={() => consent.refetch()} className="" />
           ) : consent.isPending ? (
-            <ListSkeleton rows={3} />
+            <ListSkeleton rows={14} />
           ) : !latest ? (
             <EmptyState title={t("user.consent_none")} description={t("user.consent_none_body")} />
           ) : (
@@ -478,52 +467,18 @@ function EraseDialog({
   loading: boolean;
   onConfirm: () => void;
 }) {
-  const [typed, setTyped] = useState("");
-  const submit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (typed === label) onConfirm();
-  };
   return (
-    <Dialog
+    <ConfirmDialog
       open={open}
-      onOpenChange={(o) => {
-        if (!o) setTyped("");
-        onOpenChange(o);
-      }}
-    >
-      <DialogPopup className="max-w-md">
-        <form onSubmit={submit}>
-          <DialogHeader>
-            <DialogTitle>{t("user.dsr_erase_title")}</DialogTitle>
-            <DialogDescription>{t("user.dsr_erase_body")}</DialogDescription>
-          </DialogHeader>
-          <DialogPanel>
-            <Field>
-              <FieldLabel>{t("user.dsr_erase_type", { label })}</FieldLabel>
-              <Input
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-                className="font-mono"
-              />
-              <FieldDescription>{t("user.dsr_erase_help")}</FieldDescription>
-            </Field>
-          </DialogPanel>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>
-            <Button
-              type="submit"
-              variant="destructive"
-              disabled={typed !== label}
-              loading={loading}
-            >
-              {t("user.dsr_erase")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogPopup>
-    </Dialog>
+      onOpenChange={onOpenChange}
+      title={t("user.dsr_erase_title")}
+      description={t("user.dsr_erase_body")}
+      confirmLabel={t("user.dsr_erase")}
+      onConfirm={onConfirm}
+      keepOpen
+      pending={loading}
+      typed={label}
+    />
   );
 }
 
@@ -691,10 +646,10 @@ export function UserBehavior({
     user_id: userId,
   });
   return (
-    <div className="flex flex-col gap-8">
+    <div className="shows-in-order flex flex-col gap-8">
       <Section title={t("user.behavior_vectors")}>
         {q.isPending ? (
-          <ListSkeleton rows={4} />
+          <ListSkeleton rows={14} />
         ) : q.isError ? (
           <QueryError error={q.error} retry={() => q.refetch()} className="" />
         ) : q.data.vectors.length === 0 ? (
@@ -847,7 +802,8 @@ function PolicyAssignments({ ctx, userId }: { ctx: Ctx; userId: string }) {
           rows={list.isPending ? undefined : rows}
           rowKey={(r) => r.p.id}
           loading={list.isPending}
-          onOpen={(r) => r.e?.data && setOpen(r.e.data)}
+          onOpen={(r) => setOpen(r.e?.data ?? null)}
+          canOpen={(r) => !!r.e?.data}
           empty={
             <EmptyState
               title={t("user.policies_none")}

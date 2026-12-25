@@ -15,6 +15,7 @@ defmodule Ket.Integrations.Obs.Prometheus do
 
   @name ~r/\A[a-zA-Z_:][a-zA-Z0-9_:]{0,255}\z/
   @label ~r/\A[a-zA-Z_][a-zA-Z0-9_]{0,255}\z/
+  @dotted ~r/\A[a-zA-Z_][a-zA-Z0-9_.:\/-]{0,255}\z/
   @max_series 500
 
   @matrix %{
@@ -69,7 +70,11 @@ defmodule Ket.Integrations.Obs.Prometheus do
     }
   end
 
-  def page(inst, %{from_ms: from, to_ms: to, limit: limit}) do
+  @doc """
+  One pull page. `range` runs a `query_range` (`%{"query", "start", "end", "step"}`) and answers `{:ok, matrix}`, for
+  a vendor whose PromQL is not behind the Prometheus HTTP API (`Ket.Integrations.Obs.SigNoz`).
+  """
+  def page(inst, %{from_ms: from, to_ms: to, limit: limit}, range \\ &range/2) do
     step = step(inst)
 
     # evaluation times on the step grid, so an overlapping re-read yields the same points (the anti-join's keys)
@@ -77,25 +82,27 @@ defmodule Ket.Integrations.Obs.Prometheus do
     q = %{"start" => secs(start), "end" => secs(to - 1), "step" => step}
     selectors = if start < to, do: inst.config["metric_selectors"] || [], else: []
 
-    case Enum.reduce_while(selectors, {:ok, [], false}, &select(inst, q, &1, &2)) do
+    case Enum.reduce_while(selectors, {:ok, [], false}, &select(inst, q, range, &1, &2)) do
       {:ok, pts, full?} -> pulled(inst, pts, full?, limit)
       other -> other
     end
   end
 
-  defp select(inst, q, sel, {:ok, acc, full?}) do
-    case Common.get(inst, "api/v1/query_range", Map.put(q, "query", sel)) do
-      {:ok, %{"data" => %{"result" => result}}} when is_list(result) ->
+  defp select(inst, q, range, sel, {:ok, acc, full?}) do
+    case range.(inst, Map.put(q, "query", sel)) do
+      {:ok, result} ->
         {:cont, {:ok, acc ++ points(result, sel), full? or length(result) >= @max_series}}
 
-      {:ok, _} ->
-        {:halt, {:error, "the reply is not a Prometheus API result"}}
+      failure ->
+        {:halt, Common.failed(failure)}
+    end
+  end
 
-      {:error, :not_found} ->
-        {:halt, {:error, "not found (HTTP 404): check the base URL"}}
-
-      other ->
-        {:halt, other}
+  defp range(inst, params) do
+    case Common.get(inst, "api/v1/query_range", params) do
+      {:ok, %{"data" => %{"result" => result}}} when is_list(result) -> {:ok, result}
+      {:ok, _} -> {:error, "the reply is not a Prometheus API result"}
+      failure -> failure
     end
   end
 
@@ -120,7 +127,10 @@ defmodule Ket.Integrations.Obs.Prometheus do
 
   defp secs(ms), do: :erlang.float_to_binary(ms / 1000, decimals: 3)
 
-  @doc "A Prometheus matrix result as normalized points (`job` is the service, `__name__` the name)."
+  @doc """
+  A Prometheus matrix result as normalized points: `job` is the service (`service_name` / `service.name` for series
+  written by OTLP), `__name__` the name.
+  """
   def points(result, fallback_name) do
     for s <- result,
         labels = s["metric"] || %{},
@@ -128,13 +138,15 @@ defmodule Ket.Integrations.Obs.Prometheus do
       %{
         "name" => labels["__name__"] || fallback_name,
         "unit" => "",
-        "service" => labels["job"] || "prometheus",
+        "service" => service(labels),
         "labels" => Map.delete(labels, "__name__"),
         "ts_ms" => round(t * 1000),
         "value" => num(v)
       }
     end
   end
+
+  defp service(l), do: l["job"] || l["service_name"] || l["service.name"] || "prometheus"
 
   defp num(v) when is_number(v), do: v * 1.0
 
@@ -174,8 +186,14 @@ defmodule Ket.Integrations.Obs.Prometheus do
 
   # --- normalized queries -------------------------------------------------------------------------------------------
 
-  def query(inst, %Query.MetricRange{} = q, _opts) do
-    with {:ok, promql} <- promql(q) do
+  @doc """
+  Answers `metric_range` and metric `labels` queries. `opts` (vendors that delegate here): `:range` as in `page/3`,
+  `:utf8` allows dotted metric and label names (`promql/2`).
+  """
+  def query(inst, q, opts)
+
+  def query(inst, %Query.MetricRange{} = q, opts) do
+    with {:ok, promql} <- promql(q, opts) do
       params = %{
         "query" => promql,
         "start" => secs(q.from_ms),
@@ -183,20 +201,13 @@ defmodule Ket.Integrations.Obs.Prometheus do
         "step" => q.step_s
       }
 
-      case Common.get(inst, "api/v1/query_range", params) do
-        {:ok, %{"data" => %{"result" => result}}} when is_list(result) ->
+      case Keyword.get(opts, :range, &range/2).(inst, params) do
+        {:ok, result} ->
           series = result |> Enum.take(@max_series) |> Enum.map(&series/1)
-
           {:ok, %{"series" => series, "partial" => length(result) > @max_series}}
 
-        {:rate_limited, _} ->
-          {:error, "rate limited (HTTP 429)"}
-
-        {:error, m} when is_binary(m) ->
-          {:error, m}
-
-        _ ->
-          {:error, "the reply is not a Prometheus API result"}
+        failure ->
+          Common.query_failed(failure)
       end
     end
   end
@@ -227,25 +238,37 @@ defmodule Ket.Integrations.Obs.Prometheus do
       "points" => for([t, v] <- List.wrap(s["values"]), do: [round(t * 1000), num(v)])
     }
 
-  @doc "The PromQL of a `metric_range` (names and labels checked, values quoted, never pasted)."
-  @spec promql(Query.MetricRange.t()) :: {:ok, String.t()} | {:error, String.t()}
-  def promql(%Query.MetricRange{} = q) do
+  @doc """
+  The PromQL of a `metric_range` (names and labels checked, values quoted, never pasted). `utf8: true` also takes
+  OpenTelemetry names (`http.server.duration`) and quotes them (`{"http.server.duration"}`, PromQL's UTF-8 syntax).
+  """
+  @spec promql(Query.MetricRange.t(), keyword()) :: {:ok, String.t()} | {:error, String.t()}
+  def promql(%Query.MetricRange{} = q, opts \\ []) do
+    {name, label} = if opts[:utf8], do: {@dotted, @dotted}, else: {@name, @label}
+
     cond do
-      not (q.name =~ @name) ->
+      not (q.name =~ name) ->
         {:error, "name must be a Prometheus metric name"}
 
-      not Enum.all?(q.by, &(&1 =~ @label)) or
-          not Enum.all?(q.matchers, fn {k, _, _} -> k =~ @label end) ->
+      not Enum.all?(q.by, &(&1 =~ label)) or
+          not Enum.all?(q.matchers, fn {k, _, _} -> k =~ label end) ->
         {:error, "label names must match [a-zA-Z_][a-zA-Z0-9_]*"}
 
       true ->
-        ms =
-          Enum.map_join(q.matchers, ",", fn {k, op, v} -> "#{k}#{op}#{Common.quote_string(v)}" end)
-
-        sel = if ms == "", do: q.name, else: "#{q.name}{#{ms}}"
-        {:ok, aggregate(sel, q.aggregation, q.by)}
+        ms = for {k, op, v} <- q.matchers, do: "#{label(k)}#{op}#{Common.quote_string(v)}"
+        {:ok, aggregate(selector(q.name, ms), q.aggregation, Enum.map(q.by, &label/1))}
     end
   end
+
+  defp selector(name, ms) do
+    cond do
+      not (name =~ @name) -> "{" <> Enum.join([Common.quote_string(name) | ms], ",") <> "}"
+      ms == [] -> name
+      true -> "#{name}{#{Enum.join(ms, ",")}}"
+    end
+  end
+
+  defp label(k), do: if(k =~ @label, do: k, else: Common.quote_string(k))
 
   defp aggregate(sel, nil, _by), do: sel
   defp aggregate(sel, agg, []), do: "#{agg}(#{sel})"

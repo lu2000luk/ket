@@ -24,6 +24,10 @@
 | [`elixir_hooks.load`](elixir_hooks.load.md) | `POST /api/v1/projects/{project_id}/elixir_hooks/{id}/load` | Load an Elixir hook version |
 | [`elixir_hooks.test`](elixir_hooks.test.md) | `POST /api/v1/environments/{env_id}/elixir_hooks/{id}/test` | Dry-run an Elixir hook |
 | [`elixir_hooks.unload`](elixir_hooks.unload.md) | `POST /api/v1/projects/{project_id}/elixir_hooks/{id}/unload` | Unload an Elixir hook version |
+| [`forge_pull_requests.close`](forge_pull_requests.close.md) | `POST /api/v1/projects/{project_id}/forge-pull-requests/{id}/close` | Close a forge pull request |
+| [`forge_pull_requests.get`](forge_pull_requests.get.md) | `GET /api/v1/projects/{project_id}/forge-pull-requests/{id}` | Get a forge pull request |
+| [`forge_pull_requests.list`](forge_pull_requests.list.md) | `GET /api/v1/projects/{project_id}/forge-pull-requests` | List the project's forge pull requests |
+| [`forge_pull_requests.merge`](forge_pull_requests.merge.md) | `POST /api/v1/projects/{project_id}/forge-pull-requests/{id}/merge` | Merge a forge pull request |
 | [`git.blame`](git.blame.md) | `GET /api/v1/projects/{project_id}/git/blame` | Blame a file |
 | [`git.log`](git.log.md) | `GET /api/v1/projects/{project_id}/git/log` | Commit history |
 | [`git_blobs.get`](git_blobs.get.md) | `GET /api/v1/projects/{project_id}/git/blobs` | Read a file |
@@ -42,6 +46,12 @@
 | [`git_remotes.update`](git_remotes.update.md) | `PATCH /api/v1/projects/{project_id}/git/remotes/{id}` | Update a linked git remote |
 | [`git_repos.get`](git_repos.get.md) | `GET /api/v1/projects/{project_id}/git` | Get the git repository |
 | [`git_settings.update`](git_settings.update.md) | `PATCH /api/v1/projects/{project_id}/git/settings` | Update git settings |
+| [`git_source.get`](git_source.get.md) | `GET /api/v1/projects/{project_id}/git/source` | Get the project's git source |
+| [`git_source.migrate_to_forge`](git_source.migrate_to_forge.md) | `POST /api/v1/projects/{project_id}/git/source/migrate-to-forge` | Move the project's repository to a forge |
+| [`git_source.migrate_to_ket`](git_source.migrate_to_ket.md) | `POST /api/v1/projects/{project_id}/git/source/migrate-to-ket` | Move the project's repository back to Ket |
+| [`git_source.migration_status`](git_source.migration_status.md) | `GET /api/v1/projects/{project_id}/git/source/migration` | Show the last move between Ket and a forge |
+| [`git_source.sync`](git_source.sync.md) | `POST /api/v1/projects/{project_id}/git/source/sync` | Follow the forge now |
+| [`git_source.update`](git_source.update.md) | `PUT /api/v1/projects/{project_id}/git/source` | Set the project's git source |
 | [`git_trees.get`](git_trees.get.md) | `GET /api/v1/projects/{project_id}/git/trees` | List a directory |
 | [`git_trees.last_commits`](git_trees.last_commits.md) | `GET /api/v1/projects/{project_id}/git/trees/last-commits` | Last commit per directory entry |
 | [`plugin_files.delete`](plugin_files.delete.md) | `DELETE /api/v1/orgs/{org_id}/plugins/files` | Delete an Elixir source file from the plugins directory |

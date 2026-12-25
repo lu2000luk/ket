@@ -184,6 +184,20 @@ function capable(caps: Obj, op: string, args: Obj): string | null {
       return caps.journeys === true ? null : deny("journeys: true");
     case "messages.send":
       return caps.messaging === true ? null : deny("messaging: true");
+    case "ket_peers.info":
+    case "ket_peers.op":
+    case "ket_peers.sql": {
+      // whether the Op writes is known by its peer only (--remote checks it)
+      const p = (caps.ketPeers ?? {}) as Record<string, string>;
+      return p[String(args.peer)]
+        ? null
+        : deny(`ketPeers: { ${JSON.stringify(args.peer)}: "read" }`);
+    }
+    case "obs.query":
+    case "obs.sources":
+    case "obs.logql":
+    case "obs.traceql":
+      return level(caps, "obs") === "read" ? null : deny('obs: "read"');
     default:
       return null; // config.get, secrets.get, net.fetch, flags.evaluate, log.flush: no capability (R-1)
   }
@@ -247,8 +261,11 @@ async function execute(inv: Invocation, op: string, args: Obj): Promise<unknown>
     return {};
   }
   if (op === "log.flush") return {};
-  if (op in w.ops && op !== "ai.smart_decide") {
-    const m = w.ops[op];
+  // one Op of one Ket peer is mocked as "ket_peers.op:<peer>:<op>", as in scripts.test
+  const one = `ket_peers.op:${args.peer}:${args.op}`;
+  const mock = op === "ket_peers.op" && one in w.ops ? one : op;
+  if (mock in w.ops && op !== "ai.smart_decide") {
+    const m = w.ops[mock];
     return typeof m === "function" ? await (m as (a: Obj) => unknown)(args) : m;
   }
   if (op === "secrets.get") return { value: secret(w, String(args.name)) };

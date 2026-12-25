@@ -1,0 +1,51 @@
+{
+  "vars_schema": {
+    "type": "object",
+    "properties": {
+      "main_agreement": {
+        "type": "string",
+        "description": "The agreement this BAA belongs to, as it reads in a sentence",
+        "default": "the agreement for those services",
+        "maxLength": 500
+      },
+      "services": {
+        "type": "string",
+        "description": "The services that involve protected health information",
+        "default": "the services described in the Main Agreement",
+        "maxLength": 1000
+      },
+      "data_aggregation": {
+        "type": "boolean",
+        "description": "Allow data aggregation services for the customer (45 CFR 164.504(e)(2)(i)(B))",
+        "default": false
+      },
+      "de_identification": {
+        "type": "boolean",
+        "description": "Allow you to de-identify PHI without a separate instruction",
+        "default": false
+      },
+      "access_days": {
+        "type": "integer",
+        "description": "Days to answer access, amendment and accounting requests; the customer has 30 days for access",
+        "default": 10,
+        "minimum": 1,
+        "maximum": 30
+      },
+      "breach_days": {
+        "type": "integer",
+        "description": "Days after discovery to report a breach; 45 CFR 164.410 allows at most 60",
+        "default": 5,
+        "minimum": 1,
+        "maximum": 60
+      },
+      "cure_days": {
+        "type": "integer",
+        "description": "Days to cure a violation before termination",
+        "default": 30,
+        "minimum": 0,
+        "maximum": 90
+      }
+    }
+  },
+  "filled_by": {}
+}

@@ -57,7 +57,7 @@ defmodule Ket.Insights.Views.Defaults do
         ]
       },
       "web" => %{
-        version: 1,
+        version: 2,
         name: "Web analytics",
         shape: "page",
         variables: %{"range" => "7d"},
@@ -72,6 +72,8 @@ defmodule Ket.Insights.Views.Defaults do
           w("devices", "web.devices", %{"by" => "device", "limit" => 10}),
           w("locations", "web.locations", %{"by" => "country", "limit" => 10}),
           w("vitals", "web.vitals"),
+          # left out where no `cap` integration is installed (`ViewShape.content/2`, 12 §8)
+          w("cap", "cap.overview"),
           w("goals", "web.goals", %{"limit" => 10})
         ]
       },

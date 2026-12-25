@@ -21,20 +21,13 @@ import {
   Zap,
 } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { ChoiceField } from "@/components/insights/fields";
 import { EnvLink } from "@/components/scripts/parts";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogClose,
@@ -59,7 +52,6 @@ import {
   type TileAction,
 } from "@/lib/dashboards";
 import { type MessageKey, t } from "@/lib/i18n";
-import { errorMessage } from "@/lib/toast";
 
 export const ACTION_ICONS: Record<string, LucideIcon> = {
   play: Play,
@@ -216,11 +208,7 @@ export function ActionTileBody({
           {formError}
         </p>
       )}
-      {run.error && (
-        <p role="alert" className="text-destructive-foreground text-sm">
-          {errorMessage(run.error)}
-        </p>
-      )}
+      {run.error && <ErrorFix error={run.error} className="text-sm" />}
       {r && (
         <div role="status" className="flex flex-col gap-2">
           {r.status === "ok" ? (
@@ -246,27 +234,15 @@ export function ActionTileBody({
           </EnvLink>
         </div>
       )}
-      <AlertDialog open={!!confirming} onOpenChange={(o) => !o && setConfirming(null)}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("action.confirm_title", { label })}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("action.confirm_body", { job: `${a.script} · ${a.job}` })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button
-              variant={a.style === "destructive" ? "destructive" : "default"}
-              onClick={() => confirming && go(confirming)}
-            >
-              {label}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={!!confirming}
+        onOpenChange={(o) => !o && setConfirming(null)}
+        title={t("action.confirm_title", { label })}
+        description={t("action.confirm_body", { job: `${a.script} · ${a.job}` })}
+        confirmLabel={label}
+        destructive={a.style === "destructive"}
+        onConfirm={() => confirming && go(confirming)}
+      />
     </form>
   );
 }
@@ -511,11 +487,7 @@ function ActionForm({
             {t("action.add_param")}
           </Button>
         </fieldset>
-        {!!error && (
-          <p role="alert" className="text-destructive-foreground text-sm">
-            {errorMessage(error)}
-          </p>
-        )}
+        {!!error && <ErrorFix error={error} className="text-sm" />}
       </DialogPanel>
       <DialogFooter>
         <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

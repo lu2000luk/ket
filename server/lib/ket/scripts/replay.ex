@@ -23,6 +23,11 @@ defmodule Ket.Scripts.Replay do
   captured output of a replayed invocation (`status, result, effects, error`) and `matches` per field whether
   this run reproduced it (`reproduced` all of them).
 
+  An external script (12 §5, `Ket.Scripts.External`) has no dry run: the test sends the hook to its integration with
+  `ket-test: 1` (n8n's test webhook with `test_url: true`) and the output has the tool's answer in `response`. It
+  needs `send_external: true` (the Op sets it for members and approved calls), and `version_id` may be a ready
+  version that is not deployed.
+
   Runs on a `scripts` node: forwarded with `:erpc` from a node without the runtime. The would-do and late-log
   messages go to the process that invokes (on the scripts node) and are drained there; late logs of floating
   calls that finish after the response are dropped. `result`, `effects`, `would_do` and logs are scrubbed of the
@@ -30,7 +35,7 @@ defmodule Ket.Scripts.Replay do
   """
 
   alias Ket.Error
-  alias Ket.Scripts.{Bridge, Dispatch, HookCatalog, Observe, Runtime}
+  alias Ket.Scripts.{Bridge, Dispatch, External, HookCatalog, Observe, Runtime}
   alias Ket.Scripts.Dispatch.{Effects, Result}
   alias Ket.Scripts.Observe.{Read, Redact, Writer}
 
@@ -46,7 +51,7 @@ defmodule Ket.Scripts.Replay do
          {:ok, hook} <- hook(input, base),
          {:ok, parsed} <- HookCatalog.parse_id(hook),
          {:ok, family} <- family(parsed.family),
-         {:ok, tgt} <- version(target.env_id, hook, input, base),
+         {:ok, tgt} <- target_version(target, hook, input, base),
          {:ok, mode} <- mode(input, tgt),
          {:ok, ctx} <- ctx(target, input, base, opts) do
       v = HookCatalog.variant(family, parsed.variant)
@@ -66,9 +71,24 @@ defmodule Ket.Scripts.Replay do
         deadline: deadline
       }
 
-      with {:ok, out} <- execute(job), do: {:ok, compare(out, base[:original])}
+      with {:ok, out} <- execute_or_send(job, input),
+           do: {:ok, compare(out, base[:original])}
     end
   end
+
+  defp execute_or_send(%{tgt: %{runtime: :external}} = job, %{send_external: true} = input) do
+    External.test(Map.put(job, :mask, input[:mask_pii] == true), test_url: input[:test_url])
+  end
+
+  defp execute_or_send(%{tgt: %{runtime: :external}}, _input),
+    do:
+      {:error,
+       Error.new(
+         :confirmation_required,
+         "testing an external script calls its integration for real; a member must run or approve it"
+       )}
+
+  defp execute_or_send(job, _input), do: execute(job)
 
   defp no_source(%{source: s}) when is_binary(s),
     do:
@@ -216,6 +236,8 @@ defmodule Ket.Scripts.Replay do
 
   defp mask(target, ctx), do: Redact.mask_pii(ctx, Writer.pii_keys(target.project_id))
 
+  defp mode(_input, %{runtime: :external}), do: {:ok, :mock}
+
   defp mode(input, tgt) do
     # a version not deployed here runs its manifest's declared capabilities, which nobody granted (scripts:grant):
     # it reads mocks only, unless the caller may grant them (`live_read_undeployed`)
@@ -242,6 +264,29 @@ defmodule Ket.Scripts.Replay do
   end
 
   # --- the version ------------------------------------------------------------------------------------------------
+
+  # an external version (12 §5) is tested deployed or not; its key is its `scv_` id
+  defp target_version(target, hook, input, base) do
+    scv = external_scv(input, base)
+
+    case scv && find(target.env_id, hook, &(&1.scv_id == scv)) do
+      {h, %{runtime: :external} = t} ->
+        {:ok, target(h, t)}
+
+      _ ->
+        case scv && External.undeployed(target.project_id, scv) do
+          %{} = tgt -> {:ok, tgt}
+          _ -> version(target.env_id, hook, input, base)
+        end
+    end
+  end
+
+  defp external_scv(%{version_key: k}, _base) when is_binary(k), do: bare(k)
+  defp external_scv(%{version_id: id}, _base) when is_binary(id), do: id
+  defp external_scv(_input, %{version_key: k}) when is_binary(k), do: bare(k)
+  defp external_scv(_input, _base), do: nil
+
+  defp bare(key), do: unless(String.contains?(key, ":"), do: key)
 
   defp version(env_id, hook, %{version_key: key} = input, _base) when is_binary(key) do
     if key =~ ~r/\Ascv_\w+(:\w+){1,2}\z/ do
@@ -330,8 +375,8 @@ defmodule Ket.Scripts.Replay do
     end)
   end
 
-  defp target(h, t),
-    do: %{
+  defp target(h, t) do
+    %{
       version_key: t.version_key,
       scv_id: t.scv_id,
       capabilities: t[:capabilities] || [],
@@ -343,6 +388,8 @@ defmodule Ket.Scripts.Replay do
       # 03 §6.4: a hook with deps keeps its read-only bridge in a test (the cache itself is bypassed)
       cached: is_list(Map.merge(h, t[:cache] || %{})[:deps])
     }
+    |> Map.merge(Map.take(t, [:runtime, :external, :number]))
+  end
 
   defp scv(key), do: key |> String.split(":") |> hd()
 

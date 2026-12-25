@@ -1,10 +1,12 @@
 // `/login` (08 §2.8, §9.3): password, then the authenticator or a recovery code when the account has 2FA; "Continue
 // with SSO" finds the org of a verified email domain and goes to its identity provider. `sso_error` is the code the
 // SSO callback sent back.
+
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { CircleAlert, Info } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useMemo, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -14,7 +16,7 @@ import { ApiError, useApi } from "@/lib/api";
 import { type MessageKey, t } from "@/lib/i18n";
 import { safeNext } from "@/lib/paths";
 import { instanceQuery, login, meQuery, ssoStartUrl } from "@/lib/session";
-import { errorMessage } from "@/lib/toast";
+import { useRemembered } from "@/lib/sidebar";
 
 interface LoginSearch {
   next?: string;
@@ -108,7 +110,20 @@ function LoginPage() {
     });
   }
 
-  const ssoOn = instance.data?.auth_methods.includes("sso") ?? false;
+  // what the last visit offered, so the card keeps its height while the answer is on its way
+  const offers = useRemembered<string>(
+    "login",
+    useMemo(
+      () =>
+        instance.data && [
+          ...(instance.data.auth_methods.includes("sso") ? ["sso"] : []),
+          ...(instance.data.source_url ? [instance.data.source_url] : []),
+        ],
+      [instance.data],
+    ),
+  );
+  const ssoOn = offers.includes("sso");
+  const sourceUrl = offers.find((o) => o !== "sso");
   const shownError = error ?? (sso_error ? new SsoError(sso_error) : null);
 
   return (
@@ -132,7 +147,10 @@ function LoginPage() {
               <CircleAlert aria-hidden />
               <AlertTitle>{t("login.failed")}</AlertTitle>
               <AlertDescription>
-                {loginError(shownError, sso || step.kind === "second")}
+                <ErrorFix
+                  error={loginError(shownError, sso || step.kind === "second")}
+                  className="text-sm"
+                />
                 {shownError instanceof ApiError &&
                   shownError.code === "sso_required" &&
                   typeof shownError.details?.org_slug === "string" && (
@@ -248,9 +266,9 @@ function LoginPage() {
               )}
             </>
           )}
-          {instance.data?.source_url && (
+          {sourceUrl && (
             <p className="text-center text-muted-foreground text-xs">
-              <a className="underline" href={instance.data.source_url}>
+              <a className="underline" href={sourceUrl}>
                 {t("shell.source")}
               </a>
             </p>
@@ -275,7 +293,8 @@ const SSO_ERRORS = new Set([
   "not_found",
 ]);
 
-function loginError(err: unknown, ssoOrSecond: boolean) {
+/** The sign-in wording of an error, else the error itself (ErrorFix explains it). */
+function loginError(err: unknown, ssoOrSecond: boolean): unknown {
   if (err instanceof SsoError)
     return SSO_ERRORS.has(err.code)
       ? t(`login.sso_error.${err.code}` as MessageKey)
@@ -289,5 +308,5 @@ function loginError(err: unknown, ssoOrSecond: boolean) {
     if (err.code === "sso_required" && typeof err.details?.org_slug === "string")
       return t("login.sso_required", { org: err.details.org_slug });
   }
-  return errorMessage(err);
+  return err;
 }

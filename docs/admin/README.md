@@ -22,7 +22,7 @@ Instance:
 Connections:
 
 - [Integrations](integrations/README.md): chat apps, incident tools, Grafana, Prometheus, Loki and Tempo, crash
-  imports
+  imports, workflow tools (n8n, Node-RED, Activepieces, Windmill)
 - [Connecting app databases](connectors.md): Postgres, MySQL, Redis and more for scripts
 - [The Ket agent](agent.md): the built-in agent, its tools and approvals
 - [Connecting MCP clients](mcp.md): Claude and other MCP clients, tokens, toolsets
@@ -30,6 +30,7 @@ Connections:
 Privacy and compliance:
 
 - [Consent and cookies](consent.md): consent modes, regions, the banner, Google Consent Mode
+- [Data request forms](../guides/data-request-form.md): privacy requests from the people who use your app
 - [Compliance](compliance/README.md): records, contracts and audits for an install
 
 When something goes wrong: [Troubleshooting](troubleshooting.md).

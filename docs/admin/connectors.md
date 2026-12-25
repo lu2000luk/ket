@@ -4,8 +4,7 @@
 Connectors let scripts (`utils.app.db("main")`) and the app API (`connectors.query`) read, and if you allow it
 write, your own databases. Kinds: `postgres` (also Supabase, Neon, AlloyDB, PgBouncer), `mysql` (also MariaDB,
 PlanetScale, TiDB), `redis` (also Valkey), `mongodb`, `sqlite` (Turso / libSQL over HTTP, or a local file),
-`clickhouse` (your own ClickHouse) and `http` (a base URL with secret headers). Design:
-`docs/plan/03-scripting-runtime.md` §12.
+`clickhouse` (your own ClickHouse) and `http` (a base URL with secret headers).
 
 ## Set one up
 

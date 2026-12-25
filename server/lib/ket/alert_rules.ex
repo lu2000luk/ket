@@ -36,6 +36,7 @@ defmodule Ket.AlertRules do
       Ket.Alerts,
       Ket.Analytics,
       Ket.Backups,
+      Ket.Cloudflare,
       Ket.Connectors,
       Ket.Error,
       Ket.Health,
@@ -43,6 +44,7 @@ defmodule Ket.AlertRules do
       Ket.Ingest,
       Ket.Integrations,
       Ket.Krm,
+      Ket.Otel,
       Ket.Query,
       Ket.Railway,
       Ket.Repo,
@@ -53,7 +55,10 @@ defmodule Ket.AlertRules do
       Ket.Webhooks
     ],
     exports: [
+      Cloudflare,
+      CloudflareDelivery,
       Delivery,
+      Imported,
       Incident,
       Krm,
       Metrics,
@@ -85,6 +90,7 @@ defmodule Ket.AlertRules do
 
   alias Ket.AlertRules.Jobs.{Evaluate, Notify}
   alias Ket.{Error, Repo, Tenancy}
+  alias Ket.Otel.Forward
 
   @reopen_s 300
   @am_repeat_s 120
@@ -756,8 +762,36 @@ defmodule Ket.AlertRules do
     inc
   end
 
-  # 12 §7.4: a firing incident is a point annotation, a resolved one the region it fired over
+  # a transition reaches the peers (21 §9.4) and Grafana
   defp annotate(inc, transition) do
+    forward(inc, transition)
+    grafana(inc, transition)
+  end
+
+  # peers with an `alerts` forward rule hear of it (21 §9.4), except of what a peer told us: they would echo
+  defp forward(%{source: "ket_peer"}, _transition), do: :ok
+
+  defp forward(inc, transition) do
+    alert = %{
+      "id" => inc.id,
+      "title" => inc.title,
+      "status" => Atom.to_string(transition),
+      "severity" => inc.severity,
+      "summary" => inc.summary,
+      "labels" => inc.labels || %{},
+      "source" => inc.source
+    }
+
+    scope = Map.take(inc, [:org_id, :project_id, :env_id])
+    Repo.after_commit(fn -> Forward.alert(Map.put(scope, :alert, alert)) end)
+    :ok
+  end
+
+  # an env incident is a chart annotation (`bus/2`, 22 §19) and reaches Grafana as one; an incident outside an
+  # environment has no chart: a one-off Grafana annotation (12 §7.4), a point firing, the region it fired over resolved
+  defp grafana(%{env_id: env}, _transition) when is_binary(env), do: :ok
+
+  defp grafana(inc, transition) do
     at = inc.firing_at || inc.started_at
 
     {text, until} =
@@ -766,8 +800,8 @@ defmodule Ket.AlertRules do
         else: {"Firing: " <> inc.title, nil}
 
     Ket.Integrations.annotate(
-      %{org_id: inc.org_id, project_id: inc.project_id, env_id: inc.env_id},
-      "incidents",
+      %{org_id: inc.org_id, project_id: inc.project_id, env_id: nil},
+      "incident",
       %{text: text, at: at, until: until, tags: [inc.source, inc.severity]}
     )
   end
@@ -997,16 +1031,33 @@ defmodule Ket.AlertRules do
   @doc "`resolve_external/3` returning the incidents it resolved (an alert source forwards them, 12 §4.7)."
   @spec close_external(String.t(), String.t(), String.t()) :: [Incident.t()]
   def close_external(org_id, source, dedup_key) do
+    from(i in Incident,
+      where:
+        i.org_id == ^org_id and i.source == ^source and i.dedup_key == ^dedup_key and
+          i.state != :resolved
+    )
+    |> Repo.all()
+    |> close()
+  end
+
+  @doc """
+  Resolves the open incidents of integration `integration_id` for which `done?` is true and returns them: a source
+  whose own API says an alert is over, or an alert that never sends its end (12 §10.1, §8).
+  """
+  @spec settle_external(String.t(), (Incident.t() -> boolean())) :: [Incident.t()]
+  def settle_external(integration_id, done?) do
+    from(i in Incident,
+      where: i.integration_id == ^integration_id and i.state != :resolved
+    )
+    |> Repo.all()
+    |> Enum.filter(done?)
+    |> close()
+  end
+
+  defp close(incidents) do
     now = DateTime.utc_now()
 
-    for i <-
-          Repo.all(
-            from(i in Incident,
-              where:
-                i.org_id == ^org_id and i.source == ^source and i.dedup_key == ^dedup_key and
-                  i.state != :resolved
-            )
-          ) do
+    for i <- incidents do
       i = update!(i, state: :resolved, resolved_at: now)
       annotate(i, :resolved)
       i
@@ -1447,6 +1498,23 @@ defmodule Ket.AlertRules do
     }
   ]
 
+  # 26 §4.4 (#547): every process watch with alert_if_absent, seeded disabled the same way (its own marker)
+  @watch_defaults [
+    %{
+      "name" => "Watched process down",
+      "metric" => "krm.metric",
+      "filters" => %{"metric" => "krm.watch.up", "alert_if_absent" => "true"},
+      "aggregation" => "max",
+      "op" => "<",
+      "threshold" => 1,
+      "for_s" => 120,
+      # a watch removed from the config is not a process that is down
+      "no_data" => "keep",
+      "group_by" => ["monitor", "watch"],
+      "severity" => "error"
+    }
+  ]
+
   # 27 §8.3 (#565): the Railway rules, seeded disabled the same way (their own marker)
   @railway_defaults [
     %{
@@ -1501,12 +1569,77 @@ defmodule Ket.AlertRules do
     }
   ]
 
-  @krm_marker "alerts_krm_seeded"
-  @railway_marker "alerts_railway_seeded"
+  # 28 §15.4 (#581): the Cloudflare delivery rule, seeded disabled the same way (its own marker)
+  @cloudflare_delivery_defaults [
+    %{
+      "name" => "Cloudflare delivery silent or failing",
+      "metric" => "cloudflare.delivery",
+      "op" => ">",
+      "threshold" => 0,
+      "group_by" => ["name"],
+      "severity" => "warning"
+    }
+  ]
 
-  @doc "The default rules seeded per org (12 §4.2; the KRM ones of 26 §14 and the Railway ones of 27 §8.3 disabled)."
+  # 28 §15.4 (#585): the Cloudflare rules, seeded disabled the same way (their own marker)
+  @cloudflare_defaults [
+    %{
+      "name" => "Cloudflare Worker errors",
+      "metric" => "cloudflare.error_ratio",
+      "op" => ">",
+      "threshold" => 0.02,
+      "window_s" => 900,
+      "for_s" => 600,
+      "no_data" => "keep",
+      "group_by" => ["script"],
+      "severity" => "error"
+    },
+    %{
+      "name" => "Cloudflare Worker exceptions",
+      "metric" => "cloudflare.exceptions",
+      "op" => ">",
+      "threshold" => 10,
+      # Logpush batches arrive minutes after their events
+      "window_s" => 900,
+      "group_by" => ["script"],
+      "severity" => "error"
+    }
+  ]
+
+  # 28 §19 idea 9 (#587), its own marker too
+  @cloudflare_cron_defaults [
+    %{
+      "name" => "Cloudflare cron run missed",
+      "metric" => "cloudflare.cron",
+      "op" => ">",
+      "threshold" => 0,
+      "group_by" => ["script", "cron"],
+      "severity" => "warning"
+    }
+  ]
+
+  @krm_marker "alerts_krm_seeded"
+  @watch_marker "alerts_krm_watch_seeded"
+  @railway_marker "alerts_railway_seeded"
+  @cloudflare_delivery_marker "alerts_cloudflare_delivery_seeded"
+  @cloudflare_marker "alerts_cloudflare_seeded"
+  @cloudflare_cron_marker "alerts_cloudflare_cron_seeded"
+
+  # rule sets added after an org may have been seeded: {settings marker, rules}, all disabled
+  @extra_defaults [
+    {@krm_marker, @krm_defaults},
+    {@watch_marker, @watch_defaults},
+    {@railway_marker, @railway_defaults},
+    {@cloudflare_delivery_marker, @cloudflare_delivery_defaults},
+    {@cloudflare_marker, @cloudflare_defaults},
+    {@cloudflare_cron_marker, @cloudflare_cron_defaults}
+  ]
+
+  @doc "The default rules seeded per org (12 §4.2; the KRM, Railway and Cloudflare ones of 26 §14, 27 §8.3, 28 §15.4 disabled)."
   def defaults,
-    do: @defaults ++ Enum.map(@krm_defaults ++ @railway_defaults, &Map.put(&1, "enabled", false))
+    do:
+      @defaults ++
+        for({_marker, rules} <- @extra_defaults, r <- rules, do: Map.put(r, "enabled", false))
 
   @doc "Seeds the default rules of org `org_id` once (an org-level settings row marks it seeded)."
   @spec seed(String.t()) :: :ok
@@ -1518,7 +1651,7 @@ defmodule Ket.AlertRules do
         nil ->
           Repo.insert!(%Settings{org_id: org_id, default_routes: [], quiet_hours: nil})
           Enum.each(defaults(), &seed_rule(org_id, &1))
-          mark_seeded(org_id, [@krm_marker, @railway_marker])
+          mark_seeded(org_id, Enum.map(@extra_defaults, &elem(&1, 0)))
           {:ok, :seeded}
 
         _ ->
@@ -1546,29 +1679,28 @@ defmodule Ket.AlertRules do
   # rule sets added after an org was seeded, once each
   defp seed_extras(org) do
     settings = org.settings || %{}
-    if settings[@krm_marker] != true, do: seed_krm(org.id)
-    if settings[@railway_marker] != true, do: seed_railway(org.id)
+    for {marker, _} <- @extra_defaults, settings[marker] != true, do: seed_extra(org.id, marker)
     :ok
   end
 
   @doc "Seeds the disabled KRM rules (26 §14) of an org seeded before they existed, once."
   @spec seed_krm(String.t()) :: :ok
-  def seed_krm(org_id) do
-    Repo.transact_write(fn ->
-      Enum.each(@krm_defaults, &seed_rule(org_id, Map.put(&1, "enabled", false)))
-      mark_seeded(org_id, [@krm_marker])
-      {:ok, :seeded}
-    end)
-
-    :ok
-  end
+  def seed_krm(org_id), do: seed_extra(org_id, @krm_marker)
 
   @doc "Seeds the disabled Railway rules (27 §8.3) of an org seeded before they existed, once."
   @spec seed_railway(String.t()) :: :ok
-  def seed_railway(org_id) do
+  def seed_railway(org_id), do: seed_extra(org_id, @railway_marker)
+
+  @doc "Seeds the disabled Cloudflare rules (28 §15.4) of an org seeded before they existed, once."
+  @spec seed_cloudflare(String.t()) :: :ok
+  def seed_cloudflare(org_id), do: seed_extra(org_id, @cloudflare_marker)
+
+  defp seed_extra(org_id, marker) do
+    {_, rules} = List.keyfind(@extra_defaults, marker, 0)
+
     Repo.transact_write(fn ->
-      Enum.each(@railway_defaults, &seed_rule(org_id, Map.put(&1, "enabled", false)))
-      mark_seeded(org_id, [@railway_marker])
+      Enum.each(rules, &seed_rule(org_id, Map.put(&1, "enabled", false)))
+      mark_seeded(org_id, [marker])
       {:ok, :seeded}
     end)
 

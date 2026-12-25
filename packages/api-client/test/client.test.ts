@@ -196,6 +196,34 @@ describe("errors", () => {
     assert.equal(e.requestId, "r");
   });
 
+  test("a failure says why and how to fix it: from the problem, for no answer, and for a proxy's answer", async () => {
+    const get = (f: { fetch: typeof fetch }, baseUrl?: string) =>
+      createClient({ fetch: f.fetch, baseUrl })
+        .op("flags.get", { env_id: "e", key: "k" })
+        .then(
+          () => assert.fail("no error"),
+          (x) => x as KetApiError,
+        );
+    const problem = { code: "forbidden", title: "no", cause: "c", fix: { text: "f" } };
+    const e = await get(fakeFetch(json(problem, 403)));
+    assert.deepEqual([e.cause, e.fix, e.unreachable], ["c", { text: "f" }, false]);
+
+    const down = await get(fakeFetch(new TypeError("Failed to fetch")), "https://ket.example.com");
+    assert.equal(down.message, "Ket cannot be reached at https://ket.example.com");
+    assert.match(down.cause ?? "", /Ket is stopped/);
+    assert.match(down.fix?.command ?? "", /docker compose/);
+    assert.ok(down.unreachable);
+
+    const proxy = await get(fakeFetch(new Response("<html>", { status: 502 })));
+    assert.match(proxy.message, /Ket does not answer \(HTTP 502\)/);
+    assert.ok(proxy.unreachable);
+    // Ket's own 503 is an answer
+    assert.equal(
+      (await get(fakeFetch(json({ code: "unavailable", title: "x" }, 503)))).unreachable,
+      false,
+    );
+  });
+
   test("network failures are network_error with status 0; aborts stay aborts", async () => {
     const f = fakeFetch(new TypeError("fetch failed"));
     const e = await createClient({ fetch: f.fetch })

@@ -21,7 +21,8 @@ POST /api/v1/environments/{env_id}/git/promote
 Moves `env/<env>` of this environment to the tree of `from` (e.g. `env/staging`): a fast-forward when the env
 branch is an ancestor, otherwise a merge commit with `from`'s tree. Then the usual push pipeline: builds (cached by
 tree), the deploy of the changed scripts (`canary` for a canary), or a pending deploy request when the env needs
-approval or the caller lacks scripts:grant for new capabilities.
+approval or the caller lacks scripts:grant for new capabilities. With a forge as primary repository the branch
+moves there first; a protected one gets a pull request (`forge.pull_request`) and deploys when it is merged.
 
 ## Parameters
 

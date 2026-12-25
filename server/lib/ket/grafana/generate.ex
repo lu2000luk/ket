@@ -16,6 +16,8 @@ defmodule Ket.Grafana.Generate do
   | `ket-self` | the self-monitors' BEAM and Ket internals (26 §10.3) | Prometheus |
   | `railway` | Railway: services (CPU, memory and its share of the limit, network, HTTP requests and p99, volumes; links to `railway-service`), with `railway: true` (27 §8.4) | Prometheus |
   | `railway-service` | Railway: service (`$service`: per replica CPU, memory, limit share, network, ephemeral disk; HTTP by status and latency quantiles; volumes) | Prometheus |
+  | `cloudflare` | Cloudflare: workers (requests, error ratio, p99 CPU and wall time, subrequests, zone traffic and security events; links to `cloudflare-worker`), with `cloudflare: true` (28 §15.4) | Prometheus |
+  | `cloudflare-worker` | Cloudflare: worker (`$script`: requests by status, error ratio, CPU and wall time quantiles, subrequests) | Prometheus |
 
   Metric names are the KRM (OpenTelemetry) names turned into Prometheus names by the rules of the PromQL API
   (`Ket.Obs.PromQL.Compile.families/1`), so the panels read what `/obs/v1/prometheus` serves. The `ai` and
@@ -75,7 +77,8 @@ defmodule Ket.Grafana.Generate do
           optional(:links) => map() | nil,
           optional(:runtimes) => [String.t()],
           optional(:live) => map() | nil,
-          optional(:railway) => boolean()
+          optional(:railway) => boolean(),
+          optional(:cloudflare) => boolean()
         }
 
   @doc "The runtimes that get a dashboard."
@@ -89,14 +92,15 @@ defmodule Ket.Grafana.Generate do
     if v in @runtimes, do: v
   end
 
-  @doc "The keys generated for `runtimes` (and the Railway dashboards with `railway`), in order."
-  @spec keys([String.t()], boolean()) :: [String.t()]
-  def keys(runtimes, railway \\ false),
+  @doc "The keys generated for `runtimes` (and the Railway and Cloudflare dashboards with their flag), in order."
+  @spec keys([String.t()], boolean(), boolean()) :: [String.t()]
+  def keys(runtimes, railway \\ false, cloudflare \\ false),
     do:
       ~w(fleet node containers gpus) ++
         Enum.map(Enum.filter(@runtimes, &(&1 in runtimes)), &("runtime-" <> &1)) ++
         ~w(requests logs ai scripts ket-self) ++
-        if(railway, do: ~w(railway railway-service), else: [])
+        if(railway, do: ~w(railway railway-service), else: []) ++
+        if(cloudflare, do: ~w(cloudflare cloudflare-worker), else: [])
 
   @doc "The short stable hash of an env id in uids."
   @spec env_hash(String.t()) :: String.t()
@@ -156,9 +160,10 @@ defmodule Ket.Grafana.Generate do
   @doc "Every generated dashboard of `ctx`: `[%{key, title, uid, json}]` (`json` a map; `encode/1` writes it)."
   @spec dashboards(ctx()) :: [map()]
   def dashboards(ctx) do
-    ctx = Map.merge(%{links: nil, runtimes: [], live: nil, railway: false}, ctx)
+    ctx =
+      Map.merge(%{links: nil, runtimes: [], live: nil, railway: false, cloudflare: false}, ctx)
 
-    for key <- keys(ctx.runtimes, ctx.railway) do
+    for key <- keys(ctx.runtimes, ctx.railway, ctx.cloudflare) do
       {title, page, vars, panels} = build(key, ctx)
       uid = uid(ctx.env_id, key)
 
@@ -322,7 +327,7 @@ defmodule Ket.Grafana.Generate do
          "CPU",
          prom_t(
            ctx,
-           "sum by (#{by}) (#{rate(prom("container.cpu.usage", "s", "counter"), m)})",
+           "avg by (#{by}) (#{prom("container.cpu.usage", "{cpu}", "gauge")}{#{m}})",
            "{{monitor}} {{container_name}}"
          ),
          "short"
@@ -358,7 +363,7 @@ defmodule Ket.Grafana.Generate do
          "Restarts",
          prom_t(
            ctx,
-           "sum by (#{by}) (increase(#{prom("krm.container.restarts", "{restart}", "counter")}{#{m}}[$__range]))",
+           "sum by (#{by}) (increase(#{prom("container.restarts", "{restart}", "counter")}{#{m}}[$__range]))",
            "{{monitor}} {{container_name}}"
          ),
          "short"
@@ -789,11 +794,131 @@ defmodule Ket.Grafana.Generate do
      ]}
   end
 
+  # 28 §15.4: Cloudflare series are KRM series with job="cloudflare", one point a minute
+  defp build("cloudflare", ctx) do
+    j = ~s(job="cloudflare")
+    worker = uid(ctx.env_id, "cloudflare-worker")
+    by = "sum by (cloudflare_script)"
+    legend = "{{cloudflare_script}}"
+
+    link = [
+      %{
+        "title" => "Worker",
+        "url" => "/d/#{worker}?var-script=${__field.labels.cloudflare_script}&${__url_time_range}"
+      }
+    ]
+
+    {"Cloudflare: workers", "nodes", [],
+     [
+       cf_ts("Requests", prom_t(ctx, "#{by} (#{rate(cf_requests(), j)})", legend), "reqps",
+         links: link
+       ),
+       cf_ts(
+         "Error ratio",
+         prom_t(
+           ctx,
+           "#{by} (#{rate(cf_errors(), j)}) / #{by} (#{rate(cf_requests(), j)})",
+           legend
+         ),
+         "percentunit",
+         links: link
+       ),
+       cf_ts(
+         "CPU time p99",
+         prom_t(
+           ctx,
+           ~s|max by (cloudflare_script) (#{cf_cpu()}{#{j}, quantile="0.99"})|,
+           legend
+         ),
+         "µs",
+         links: link
+       ),
+       cf_ts(
+         "Wall time p99",
+         prom_t(
+           ctx,
+           ~s|max by (cloudflare_script) (#{cf_wall()}{#{j}, quantile="0.99"})|,
+           legend
+         ),
+         "µs",
+         links: link
+       ),
+       cf_ts(
+         "Subrequests",
+         prom_t(ctx, "#{by} (#{rate(cf_subrequests(), j)})", legend),
+         "reqps",
+         links: link
+       ),
+       cf_ts(
+         "Zone requests by status",
+         prom_t(
+           ctx,
+           "sum by (cloudflare_zone, http_response_status_class) (#{rate(prom("cloudflare.zone.requests", "{request}", "counter"), j)})",
+           "{{cloudflare_zone}} {{http_response_status_class}}"
+         ),
+         "reqps",
+         stack: true
+       ),
+       cf_ts(
+         "Security events",
+         prom_t(
+           ctx,
+           "sum by (cloudflare_zone, cloudflare_action) (#{rate(prom("cloudflare.security.events", "{event}", "counter"), j)})",
+           "{{cloudflare_zone}} {{cloudflare_action}}"
+         ),
+         "short",
+         stack: true
+       )
+     ]}
+  end
+
+  defp build("cloudflare-worker", ctx) do
+    s = ~s(job="cloudflare", cloudflare_script=~"$script")
+
+    {"Cloudflare: worker", "nodes", [script_var(ctx)],
+     [
+       cf_ts(
+         "Requests by status",
+         prom_t(
+           ctx,
+           "sum by (cloudflare_status) (#{rate(cf_requests(), s)})",
+           "{{cloudflare_status}}"
+         ),
+         "reqps",
+         stack: true
+       ),
+       cf_ts(
+         "Error ratio",
+         prom_t(ctx, "sum(#{rate(cf_errors(), s)}) / sum(#{rate(cf_requests(), s)})", "errors"),
+         "percentunit"
+       ),
+       cf_ts(
+         "CPU time",
+         prom_t(ctx, "max by (quantile) (#{cf_cpu()}{#{s}})", "p{{quantile}}"),
+         "µs"
+       ),
+       cf_ts(
+         "Wall time",
+         prom_t(ctx, "max by (quantile) (#{cf_wall()}{#{s}})", "p{{quantile}}"),
+         "µs"
+       ),
+       cf_ts(
+         "Subrequests",
+         prom_t(ctx, "sum(#{rate(cf_subrequests(), s)})", "subrequests"),
+         "reqps"
+       )
+     ]}
+  end
+
+  # a rate needs two points: one a minute means intervals of at least two
+  defp cf_ts(title, targets, unit, opts \\ []),
+    do: title |> ts(targets, unit, opts) |> Map.put("interval", "2m")
+
   defp runtime_panels("jvm"),
     do: [
-      {"Heap used", "jvm.memory.used", "By", "gauge", "avg", "monitor, target", "bytes",
+      {"Heap used", "jvm.memory.used", "By", "gauge", "sum", "monitor, target", "bytes",
        ~s(jvm_memory_type="heap")},
-      {"Non-heap used", "jvm.memory.used", "By", "gauge", "avg", "monitor, target", "bytes",
+      {"Non-heap used", "jvm.memory.used", "By", "gauge", "sum", "monitor, target", "bytes",
        ~s(jvm_memory_type="non_heap")},
       {"GC time", "jvm.gc.duration", "s", "counter", "rate", "monitor, target", "s", nil},
       {"Threads", "jvm.thread.count", "{thread}", "gauge", "avg", "monitor, target", "short",
@@ -806,7 +931,7 @@ defmodule Ket.Grafana.Generate do
 
   defp runtime_panels("nodejs"),
     do: [
-      {"Heap used", "v8js.memory.heap.used", "By", "gauge", "avg", "monitor, target", "bytes",
+      {"Heap used", "v8js.memory.heap.used", "By", "gauge", "sum", "monitor, target", "bytes",
        nil},
       {"Event loop lag p99", "nodejs.eventloop.delay.p99", "s", "gauge", "max", "monitor, target",
        "s", nil},
@@ -823,14 +948,16 @@ defmodule Ket.Grafana.Generate do
        "target, generation", "ops", nil},
       {"Threads", "cpython.thread.count", "{thread}", "gauge", "avg", "monitor, target", "short",
        nil},
-      {"Memory", "process.memory.usage", "By", "gauge", "avg", "monitor, target", "bytes", nil}
+      {"Memory", "krm.runtime.memory.usage", "By", "gauge", "sum", "monitor, target", "bytes",
+       nil}
     ]
 
   defp runtime_panels("go"),
     do: [
       {"Goroutines", "go.goroutine.count", "{goroutine}", "gauge", "avg", "monitor, target",
        "short", nil},
-      {"Heap in use", "go.memory.used", "By", "gauge", "avg", "monitor, target", "bytes", nil},
+      {"Heap in use", "go.memory.heap", "By", "gauge", "sum", "monitor, target", "bytes",
+       ~s(state="inuse")},
       {"GC cycles", "go.gc.count", "{gc_cycle}", "counter", "rate", "monitor, target", "ops",
        nil},
       {"GOMAXPROCS", "go.processor.limit", "{thread}", "gauge", "max", "monitor, target", "short",
@@ -932,6 +1059,12 @@ defmodule Ket.Grafana.Generate do
   defp rw_net, do: prom("container.network.io", "By", "counter")
   defp rw_http, do: prom("railway.http.requests", "{request}", "counter")
   defp rw_latency, do: prom("railway.http.duration", "ms", "gauge")
+
+  defp cf_requests, do: prom("cloudflare.worker.requests", "{request}", "counter")
+  defp cf_errors, do: prom("cloudflare.worker.errors", "{request}", "counter")
+  defp cf_subrequests, do: prom("cloudflare.worker.subrequests", "{request}", "counter")
+  defp cf_cpu, do: prom("cloudflare.worker.cpu_time", "us", "gauge")
+  defp cf_wall, do: prom("cloudflare.worker.wall_time", "us", "gauge")
 
   defp pm(name, kind) do
     {_, source, measure, _} = Enum.find(@product_metrics, &(elem(&1, 0) == name))
@@ -1105,13 +1238,31 @@ defmodule Ket.Grafana.Generate do
     }
 
   defp service_var(ctx),
+    do:
+      label_var(
+        ctx,
+        "service",
+        "Service",
+        ~s|label_values(#{rw_cpu()}{job="railway"}, railway_service)|
+      )
+
+  defp script_var(ctx),
+    do:
+      label_var(
+        ctx,
+        "script",
+        "Worker",
+        ~s|label_values(#{cf_requests()}{job="cloudflare"}, cloudflare_script)|
+      )
+
+  defp label_var(ctx, name, label, query),
     do: %{
-      "name" => "service",
-      "label" => "Service",
+      "name" => name,
+      "label" => label,
       "type" => "query",
       "datasource" => ds(ctx, :prom),
-      "definition" => ~s|label_values(#{rw_cpu()}{job="railway"}, railway_service)|,
-      "query" => ~s|label_values(#{rw_cpu()}{job="railway"}, railway_service)|,
+      "definition" => query,
+      "query" => query,
       "refresh" => 2,
       "sort" => 1,
       "multi" => false,
@@ -1186,8 +1337,9 @@ defmodule Ket.Grafana.Generate do
       "keepTime" => true
     }
 
-  # 24-column rows from each panel's width and height
-  defp layout(panels) do
+  @doc false
+  # 24-column rows from each panel's width and height, ids from 1
+  def layout(panels) do
     {out, _} =
       panels
       |> Enum.with_index(1)

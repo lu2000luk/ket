@@ -12,6 +12,7 @@ Concepts:
 - [npm packages and files](imports.md): imports through esm.sh, pinned per version, multi-file scripts
 - [HTTP routes, computed values and incoming webhooks](endpoints.md): scripts as endpoints
 - [Elixir hooks](elixir-hooks.md): hook modules compiled and loaded into the server
+- [External scripts](external-scripts.md): hooks handled by n8n, Node-RED, Activepieces, Windmill or any HTTPS endpoint
 
 Tasks:
 

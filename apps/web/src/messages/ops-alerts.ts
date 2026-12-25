@@ -32,8 +32,6 @@ export const opsAlertsEn = {
   "oa.default_routes_used": "Default routes",
   "oa.enabled": "Enabled",
   "oa.enable_named": "Enable {name}",
-  "oa.row_actions": "Rule actions",
-  "oa.edit_named": "Edit {name}",
   "oa.delete": "Delete",
   "oa.actions_named": "Actions for {name}",
   "oa.delete_title": "Delete {name}?",
@@ -96,6 +94,7 @@ export const opsAlertsEn = {
   "oa.source_events": "Events",
   "oa.source_connector": "Connectors",
   "oa.source_krm": "Resource monitors",
+  "oa.source_imported": "Imported numbers",
   "oa.krm_metric": "Monitor metric",
 
   // routes and quiet hours
@@ -152,7 +151,9 @@ export const opsAlertsEn = {
   "oa.source_grafana": "Grafana",
   "oa.source_alertmanager": "Alertmanager",
   "oa.source_uptime_kuma": "Uptime Kuma",
+  "oa.source_cap": "Cap",
   "oa.source_sentry": "Sentry",
+  "oa.source_ket_peer": "Another Ket",
   "oa.no_incidents": "No incidents",
   "oa.ack": "Acknowledge",
   "oa.resolve": "Resolve",

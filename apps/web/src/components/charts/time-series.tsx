@@ -4,12 +4,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
+import { useAnnotationLayer } from "@/components/annotations/lane";
+import type { PlotGeometry } from "@/lib/annotations";
 import { locale, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { canvasSupported, DataTable } from "./chart-frame";
 import { type Columns, downsample, pointsBudget, stack } from "./data";
 import { fmtBucket, fmtCompact, safeTimeZone } from "./format";
 import { colorAt, useChartColors } from "./palette";
+import { PointMenu } from "./point-menu";
 
 export type TimeSeriesMode = "line" | "area" | "bar" | "stacked";
 
@@ -105,6 +108,8 @@ export function TimeSeries({
   fmtRef.current = format;
   const colors = useChartColors(colorTokens);
   const nCurrent = cols.ys.length;
+  // where the plot was drawn: the annotation layer hangs from it
+  const [geometry, setGeometry] = useState<PlotGeometry | null>(null);
 
   useEffect(() => {
     const el = box.current;
@@ -121,6 +126,17 @@ export function TimeSeries({
     const d = downsample(all, pointsBudget(width));
     return { shown: d.cols, sampled: d.sampled };
   }, [cols, compare, width]);
+
+  const layer = useAnnotationLayer({
+    enabled: time && canvas,
+    height,
+    geometry,
+    xs: shown.xs,
+    crosshair: idx === null ? null : (shown.xs[idx] ?? null),
+    label,
+    timeZone,
+  });
+  const plotHeight = height - layer.reserved;
 
   const fmtX = (x: number) => (time ? fmtBucket(x, interval, timeZone) : String(x));
 
@@ -148,7 +164,7 @@ export function TimeSeries({
     const ink = getComputedStyle(el).color || "#62626b";
     const opts: uPlot.Options = {
       width,
-      height,
+      height: plotHeight,
       legend: { show: false },
       cursor: { drag: { x: true, y: false }, points: { size: 6 } },
       // filled shapes (area, stacked, bars) read as amounts: their y axis starts at zero; lines may fit the data
@@ -253,10 +269,11 @@ export function TimeSeries({
       ],
       hooks: {
         setCursor: [(u) => setIdx(u.cursor.idx ?? null)],
-        ...(threshold == null || log
-          ? {}
-          : {
-              draw: [
+        draw: [
+          (u: uPlot) => setGeometry((g) => geometryOf(u, g)),
+          ...(threshold == null || log
+            ? []
+            : [
                 (u: uPlot) => {
                   const y = u.valToPos(threshold, "y", true);
                   const { ctx, bbox } = u;
@@ -270,8 +287,8 @@ export function TimeSeries({
                   ctx.stroke();
                   ctx.restore();
                 },
-              ],
-            }),
+              ]),
+        ],
       },
     };
     // stacked areas draw last-first so each band sits on the one below
@@ -288,7 +305,7 @@ export function TimeSeries({
     hidden,
     mode,
     width,
-    height,
+    plotHeight,
     colors,
     nCurrent,
     canvas,
@@ -342,7 +359,7 @@ export function TimeSeries({
   const tipLeft = idx !== null && plot.current ? plot.current.valToPos(shown.xs[idx], "x") : 0;
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2" {...layer.frame}>
       {legend && (
         <Legend
           labels={shown.labels}
@@ -358,13 +375,33 @@ export function TimeSeries({
           }
         />
       )}
-      <div
+      <PointMenu
+        extra={(at) => {
+          const over = plot.current?.over;
+          if (at.keyboard || !over) return layer.actions(idx === null ? null : shown.xs[idx]);
+          return layer.actions(
+            plot.current?.posToVal(at.x - over.getBoundingClientRect().left, "x") ?? null,
+          );
+        }}
+        point={(at) => {
+          const u = plot.current;
+          const i = at.keyboard ? idx : u?.posToIdx(at.x - u.over.getBoundingClientRect().left);
+          if (i == null || shown.xs[i] === undefined) return null;
+          return {
+            title: fmtX(shown.xs[i]),
+            values: shown.labels.flatMap((label, k) => {
+              const v = shown.ys[k][i];
+              return hidden.has(k) || v == null ? [] : [{ label, text: format(v) }];
+            }),
+            onSelect: onSelect && (() => onSelect(shown.xs[i])),
+          };
+        }}
         className="relative rounded-md text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
         role="application"
         aria-roledescription={t("chart.role")}
         aria-label={label}
         aria-describedby={describedBy}
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard crosshair (08 §2.11): arrow keys step buckets
+        // a keyboard crosshair (08 §2.11): arrow keys step buckets
         tabIndex={0}
         onKeyDown={onKey}
         onMouseLeave={() => setIdx(null)}
@@ -377,7 +414,7 @@ export function TimeSeries({
           if (!moved && idx !== null) onSelect?.(shown.xs[idx]);
         }}
       >
-        <div ref={box} />
+        <div ref={box} style={{ minHeight: height }} />
         {idx !== null && shown.xs[idx] !== undefined && (
           <div
             className="pointer-events-none absolute top-2 z-10 min-w-40 max-w-72 rounded-xl border border-popover-border bg-popover px-2.5 py-2 text-popover-foreground text-xs"
@@ -406,7 +443,8 @@ export function TimeSeries({
             )}
           </div>
         )}
-      </div>
+      </PointMenu>
+      {layer.lane}
       <span className="sr-only" aria-live="polite">
         {idx !== null && shown.xs[idx] !== undefined
           ? [
@@ -424,6 +462,24 @@ export function TimeSeries({
       {sampled && <span className="sr-only">{t("chart.downsampled")}</span>}
     </div>
   );
+}
+
+/** The plot's box and x scale after a draw; the same object while nothing moved, so a redraw renders nothing. */
+function geometryOf(u: uPlot, last: PlotGeometry | null): PlotGeometry | null {
+  const { min, max } = u.scales.x;
+  if (min == null || max == null) return null;
+  const px = globalThis.devicePixelRatio || 1;
+  const next = {
+    left: u.bbox.left / px,
+    width: u.bbox.width / px,
+    height: u.bbox.height / px,
+    below: u.height - (u.bbox.top + u.bbox.height) / px,
+    min,
+    max,
+  };
+  const same =
+    last && (Object.keys(next) as (keyof PlotGeometry)[]).every((k) => next[k] === last[k]);
+  return same ? last : next;
 }
 
 /** Series toggles: buttons with `aria-pressed`, colored swatches plus the label (never color alone). */
@@ -465,7 +521,7 @@ export function Legend({
                 type="button"
                 title={l}
                 className={cn(
-                  "flex max-w-full items-center gap-1.5 rounded px-1 outline-none transition-opacity duration-150 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]",
+                  "flex max-w-full items-center gap-1.5 rounded px-1 outline-none press focus-visible:ring-2 focus-visible:ring-ring",
                   hidden?.has(k) && "opacity-40 line-through",
                 )}
                 aria-pressed={!hidden?.has(k)}

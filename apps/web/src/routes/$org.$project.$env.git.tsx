@@ -3,6 +3,7 @@
 // `sha` and `base` of a commit view, `base`/`head` of compare, `diff` (unified/split) and `#L12-L20` line links.
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDown, Copy, Settings2, Terminal } from "lucide-react";
+import { SourceBanner, useSourceReady } from "@/components/forges/source-banner";
 import { parseGitSearch, RepoBrowser } from "@/components/git/browser";
 import { copy, RepoTitle, repoTabs, useRepo } from "@/components/git/shared";
 import { Page, PageHeader, useBase } from "@/components/scripts/parts";
@@ -22,6 +23,7 @@ function GitPage() {
   const { project } = Route.useRouteContext();
   const search = Route.useSearch();
   const base = useBase();
+  const ready = useSourceReady();
   if (!can(project, "scripts:read")) return <NoAccess />;
   return (
     <Page>
@@ -40,7 +42,10 @@ function GitPage() {
           </>
         }
       />
-      <RepoBrowser search={search} />
+      <div className={ready ? "contents" : "invisible contents"}>
+        <SourceBanner />
+        <RepoBrowser search={search} />
+      </div>
     </Page>
   );
 }

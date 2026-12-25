@@ -55,10 +55,14 @@ config :ket, Ket.Scripts.Deployments,
 # validates the UI Kit items it holds, UI changes to protected envs wait for a deploy request and the env's UI
 # versions follow its deployed commit (19 §4.2); pushes compile new UI items before the ref update (19 §6)
 config :ket, Ket.Scripts.GitDeploy,
-  tree_checks: [Ket.Messaging.Templates.RepoSource, Ket.UiKit.Source],
+  tree_checks: [Ket.Messaging.Templates.RepoSource, Ket.UiKit.Source, Ket.Legal.RepoSource],
   deploy_gates: [Ket.UiKit.Source],
-  deploy_hooks: [Ket.UiKit.Source],
+  deploy_hooks: [Ket.UiKit.Source, Ket.Legal.RepoSource, Ket.GitSource],
   prebuilds: [Ket.UiKit.Source]
+
+# 14 §7: forge webhooks also reach the projects whose primary repository is there, and what changes in Ket first (a
+# rollback, a canary's end) is committed there afterwards (neither context can depend on Ket.GitSource)
+config :ket, forge_listeners: [Ket.GitSource], forge_writer: Ket.GitSource
 
 # R-15: a branch flag write is a deploy (Ket.Flags cannot depend on Ket.Scripts, which evaluates flags)
 config :ket, Ket.Flags.Store, branch_routing: Ket.Scripts.BranchRouting

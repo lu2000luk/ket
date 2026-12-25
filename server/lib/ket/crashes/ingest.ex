@@ -199,7 +199,16 @@ defmodule Ket.Crashes.Ingest do
   Runs where the WAL is (an edge node). `{:ok, response}` as `accept/1`, or `{:error, e}` (503 when shedding).
   """
   @spec import_event(String.t(), map(), String.t()) :: {:ok, map()} | {:error, Error.t()}
-  def import_event(env_id, %{} = event, key_id) do
+  def import_event(env_id, %{} = event, key_id), do: built(env_id, event, key_id, true)
+
+  @doc """
+  `import_event/3` for a crash that happens now (a Cloudflare worker's exception, 28 §19 idea 2): it costs a token of
+  the env's crash rate, and a storm of new issues ends in the catch-all issue.
+  """
+  @spec server_event(String.t(), map(), String.t()) :: {:ok, map()} | {:error, Error.t()}
+  def server_event(env_id, %{} = event, key_id), do: built(env_id, event, key_id, false)
+
+  defp built(env_id, event, key_id, import?) do
     body = [
       Jason.encode!(%{"event_id" => event["event_id"]}),
       ~s(\n{"type":"event"}\n),
@@ -211,7 +220,7 @@ defmodule Ket.Crashes.Ingest do
       auth: %{kind: :sk, env_id: env_id, key_id: key_id},
       ip: "",
       encoding: nil,
-      import: true
+      import: import?
     }
 
     case read(req, fn acc -> {:done, IO.iodata_to_binary(body), acc} end, nil) do

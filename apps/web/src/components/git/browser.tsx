@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Copy,
   Download,
+  ExternalLink,
   File as FileIcon,
   FilePlus,
   FileText,
@@ -15,7 +16,7 @@ import {
   GitBranch,
   GitCommitHorizontal,
   History,
-  MoreHorizontal,
+  Link2,
   Pencil,
   Plus,
   Rocket,
@@ -24,9 +25,11 @@ import {
   Upload,
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useForgeLinks } from "@/components/forges/source-banner";
 import { Panel } from "@/components/page";
 import { useBase, useScope } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,7 +40,11 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+  SlidingIndicator,
+} from "@/components/ui/segmented-control";
 import {
   Select,
   SelectGroup,
@@ -129,7 +136,7 @@ export function RepoBrowser({ search }: { search: GitSearch }) {
   const envBranch = useEnvBranch();
   if (repo.isError)
     return <QueryError error={repo.error} retry={() => repo.refetch()} className="" />;
-  if (!repo.data) return <Skeleton className="h-64 w-full" />;
+  if (!repo.data || refs.isLoading) return <Skeleton className="h-64 w-full" />;
   const ref = search.ref ?? envBranch;
   const view = search.view ?? (search.sha ? "commit" : "tree");
   const path = search.path ?? "";
@@ -224,7 +231,7 @@ function RepoTabs({
   return (
     <nav
       aria-label={t("repo.sections")}
-      className="-mt-2 flex min-w-0 gap-5 overflow-x-auto border-b [scrollbar-width:none]"
+      className="fade-edges relative z-0 -mt-2 flex min-w-0 gap-5 overflow-x-auto border-b [scrollbar-width:none]"
     >
       {items.map((i) => (
         <GitLink
@@ -232,10 +239,10 @@ function RepoTabs({
           search={i.search}
           aria-current={tab === i.id ? "page" : undefined}
           className={cn(
-            "-mb-px flex h-9 shrink-0 items-center gap-2 border-b-2 font-medium text-body outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0",
+            "flex h-9 shrink-0 items-center gap-2 font-medium text-body outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0",
             tab === i.id
-              ? "border-foreground text-foreground [&_svg]:text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground [&_svg]:text-muted-foreground",
+              ? "text-foreground [&_svg]:text-foreground"
+              : "text-muted-foreground hover:text-foreground [&_svg]:text-muted-foreground",
           )}
         >
           {i.icon}
@@ -247,6 +254,7 @@ function RepoTabs({
           )}
         </GitLink>
       ))}
+      <SlidingIndicator className="top-auto bottom-0 z-10 h-0.5 translate-y-0 bg-foreground" />
     </nav>
   );
 }
@@ -269,6 +277,8 @@ function CodeToolbar({
   const info = refInfo(repo, refs, refName);
   const write = can(project, "scripts:write") && info.branch;
   const dir = view === "tree" ? path : dirName(path);
+  const links = useForgeLinks();
+  const onForge = links.file(refName, path, view === "tree");
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <RefSwitcher
@@ -312,6 +322,17 @@ function CodeToolbar({
             <Copy aria-hidden />
           </Button>
         </nav>
+      )}
+      {onForge && (
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          aria-label={t("forge.view_on", { forge: links.forge })}
+          title={t("forge.view_on", { forge: links.forge })}
+          render={<a href={onForge} target="_blank" rel="noreferrer" />}
+        >
+          <ExternalLink aria-hidden />
+        </Button>
       )}
       <div className="ms-auto flex items-center gap-2">
         {view === "tree" && (
@@ -857,7 +878,8 @@ export function Markdown({
   refName?: string;
   dir?: string;
 }) {
-  const [html, setHtml] = useState<string | null>(null);
+  // null: it could not be rendered
+  const [html, setHtml] = useState<string | null>();
   const href = useGitHref();
   const base = useBase();
   const router = useRouter();
@@ -915,7 +937,15 @@ export function Markdown({
     };
   }, [html, refName, api, project.id]);
 
-  if (html === null) return <pre className="whitespace-pre-wrap font-mono text-mono">{text}</pre>;
+  if (html == null)
+    return (
+      <pre
+        aria-busy={html === undefined || undefined}
+        className="whitespace-pre-wrap font-mono text-mono"
+      >
+        {text}
+      </pre>
+    );
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: delegates link clicks (keyboard activation of a link fires click too)
     <div
@@ -966,6 +996,8 @@ export const textLines = (s: string) => {
 function BlobView({ refName, path, blame }: { refName: string; path: string; blame: boolean }) {
   const { project } = useScope();
   const go = useGo();
+  const links = useForgeLinks();
+  const onForge = links.file(refName, path);
   const { repo, refs } = useRepo();
   const info = refInfo(repo.data, refs.data?.refs, refName);
   const write = can(project, "scripts:write") && info.branch;
@@ -1098,47 +1130,56 @@ function BlobView({ refName, path, blame }: { refName: string; path: string; bla
                 <Pencil aria-hidden />
               </Button>
             )}
-            <Menu>
-              <MenuTrigger
-                render={
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t("repo.more")}
-                    title={t("repo.more")}
-                  />
-                }
-              >
-                <MoreHorizontal aria-hidden />
-              </MenuTrigger>
-              <MenuPopup align="end">
-                <MenuItem onClick={() => go({ ref: refName, path, view: "commits" })}>
-                  <History aria-hidden />
-                  {t("repo.history")}
-                </MenuItem>
-                <MenuItem
-                  onClick={() =>
+            <ActionMenu
+              size="icon-sm"
+              label={t("repo.more")}
+              actions={[
+                {
+                  id: "history",
+                  label: t("repo.history"),
+                  icon: <History aria-hidden />,
+                  onSelect: () => go({ ref: refName, path, view: "commits" }),
+                },
+                {
+                  id: "permalink",
+                  label: t("repo.copy_permalink"),
+                  icon: <Link2 aria-hidden />,
+                  onSelect: () =>
                     copy(
                       `${globalThis.location?.origin ?? ""}${globalThis.location?.pathname ?? ""}?${new URLSearchParams(
                         { ref: info.head ?? refName, path, view: "blob" },
                       )}`,
-                    )
-                  }
-                >
-                  <Copy aria-hidden />
-                  {t("repo.copy_permalink")}
-                </MenuItem>
-                {write && (
-                  <>
-                    <MenuSeparator />
-                    <MenuItem variant="destructive" onClick={() => setDel(true)}>
-                      <Trash2 aria-hidden />
-                      {t("repo.delete_file")}
-                    </MenuItem>
-                  </>
-                )}
-              </MenuPopup>
-            </Menu>
+                    ),
+                },
+                !!onForge && {
+                  id: "forge",
+                  label: t("forge.view_on", { forge: links.forge }),
+                  icon: <ExternalLink aria-hidden />,
+                  href: onForge,
+                  newTab: true,
+                },
+                !!onForge && {
+                  id: "forge-link",
+                  label: t("forge.copy_link", { forge: links.forge }),
+                  icon: <Link2 aria-hidden />,
+                  onSelect: () => copy(onForge),
+                },
+                text !== null && {
+                  id: "raw",
+                  label: t("repo.copy_raw"),
+                  icon: <Copy aria-hidden />,
+                  onSelect: () => copy(text),
+                },
+                write && {
+                  id: "delete",
+                  label: t("repo.delete_file"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDel(true),
+                },
+              ]}
+            />
           </div>
         </div>
         {image && imgSrc ? (

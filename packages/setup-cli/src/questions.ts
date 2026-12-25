@@ -46,6 +46,8 @@ export interface AskCtx {
   check: (c: ConnCheck) => Promise<string | null>;
   /** `vm.max_map_count` as a container sees it (null when unknown). */
   mapCount: () => Promise<number | null>;
+  /** Why a host port cannot be published (with its fix), or null; absent: not asked (--dry-run). */
+  portProblem?: (host: string, port: number) => Promise<string | null>;
   /** `ket-setup restore`: no owner account question (the backup has its members). */
   restore?: boolean;
 }
@@ -294,6 +296,41 @@ async function askStorage(ctx: AskCtx, name: string): Promise<Storage> {
   return { kind: "volume", source: names(name).data };
 }
 
+/** A port nobody uses yet: a busy one says who holds it and is asked for again. */
+async function askPort(
+  ctx: AskCtx,
+  label: string,
+  def: number,
+  host: string,
+  taken?: number,
+): Promise<number> {
+  let next = def;
+  for (;;) {
+    const port = num(
+      await ctx.ui.text(label, {
+        def: String(next),
+        validate: (v) =>
+          validPort(v) ?? (num(v) === taken ? `${v} is the public port: another one` : null),
+      }),
+    );
+    const problem = ctx.portProblem ? await ctx.portProblem(host, port) : null;
+    if (problem === null) return port;
+    ctx.ui.fail(problem);
+    next = port < 65535 ? port + 1 : def;
+    if (next === taken) next++;
+  }
+}
+
+/** The first owner account, or null when the answer is no. */
+export async function askOwner(ui: Ui): Promise<Answers["admin"]> {
+  if (!(await ui.confirm("Create the first owner account once Ket is up?", true))) return null;
+  const email = await ui.text("Owner email", { validate: validEmail });
+  const password = await ui.password("Owner password (12+ characters)", {
+    validate: (v) => (v.length >= 12 ? null : "12 or more characters"),
+  });
+  return { email, password };
+}
+
 async function askExpert(ui: Ui, analytics: AnalyticsKind, secrets: Record<string, Secret>) {
   const env: Record<string, string> = {};
   for (const g of ENV_GROUPS) {
@@ -334,8 +371,15 @@ export async function ask(ctx: AskCtx): Promise<Answers> {
   secrets.KET_SECRET_KEY_BASE = await askSecret(ui, "Secret key base", genKeyBase, validKeyBase);
   secrets.KET_ENCRYPTION_KEYS = await askSecret(ui, "Encryption keyring", genKeyring, validKeyring);
   const storage = await askStorage(ctx, name);
-  const publicPort = num(await ui.text("Public port", { def: "8080", validate: validPort }));
-  const adminPort = num(await ui.text("Admin port", { def: "9090", validate: validPort }));
+  const publicPort = await askPort(ctx, "Public port", 8080, "");
+  // checked on loopback, the default: "all interfaces" is checked again before anything is created
+  const adminPort = await askPort(
+    ctx,
+    "Admin port",
+    publicPort === 9090 ? 9091 : 9090,
+    "127.0.0.1",
+    publicPort,
+  );
   const adminBind = (await ui.select(
     "Admin port reachable from",
     [
@@ -354,14 +398,7 @@ export async function ask(ctx: AskCtx): Promise<Answers> {
   });
   const expert = ctx.expert || (await ui.confirm("Expert settings?", false));
   const env = expert ? await askExpert(ui, analytics.kind, secrets) : {};
-  let admin: Answers["admin"] = null;
-  if (!ctx.restore && (await ui.confirm("Create the first owner account once Ket is up?", true))) {
-    const email = await ui.text("Owner email", { validate: validEmail });
-    const password = await ui.password("Owner password (12+ characters)", {
-      validate: (v) => (v.length >= 12 ? null : "12 or more characters"),
-    });
-    admin = { email, password };
-  }
+  const admin = ctx.restore ? null : await askOwner(ui);
   return {
     name,
     image: ctx.image,

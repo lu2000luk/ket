@@ -248,6 +248,59 @@ defmodule Ket.Compliance.DSR.CH do
     end
   end
 
+  # the event property columns a limit on sensitive information clears ({column, JSON text?}); `payload`s of crashes
+  # are left to their retention
+  @properties %{
+    "events" => [{"properties", false}, {"user_set", true}],
+    "crash_occurrences" => [{"properties", false}],
+    "feedback" => [{"properties", false}],
+    "ai_requests" => [{"properties", false}],
+    "revenue_events" => [{"properties", true}]
+  }
+
+  @doc """
+  Removes property `keys` from the stored rows of `subject` (14 §14.1 `limit_sensitive`): from the property columns
+  of its events, crashes, feedback, AI requests and revenue events, and its `user_properties` rows of those keys.
+  Waited for. Returns the rows rewritten or removed.
+  """
+  @spec drop_properties(Subject.t(), [String.t()], keyword()) ::
+          {:ok, non_neg_integer()} | {:error, Error.t()}
+  def drop_properties(subject, keys, opts \\ [])
+  def drop_properties(_subject, [], _opts), do: {:ok, 0}
+
+  def drop_properties(%Subject{} = s, keys, opts) do
+    d = Ket.Analytics.dialect()
+
+    update = fn {table, cols}, cond, params, acc ->
+      sets =
+        Enum.map_join(cols, ", ", fn {c, text?} -> "#{c} = #{d.json_drop(c, keys, text?)}" end)
+
+      with {:ok, [[n]]} <- query(opts, "SELECT count(*) FROM #{table} WHERE #{cond}", params),
+           :ok <- rewrite_rows(opts, table, n, sets, cond, params),
+           do: {:ok, acc + n}
+    end
+
+    profile = fn table, cond, params, acc ->
+      cond = "#{cond} AND #{d.in_list("key", "{keys:Array(String)}")}"
+      params = Map.put(params, "keys", keys)
+
+      with {:ok, [[n]]} <- query(opts, "SELECT count(*) FROM #{table} WHERE #{cond}", params),
+           :ok <- delete_rows(opts, table, n, cond, params),
+           do: {:ok, acc + n}
+    end
+
+    with {:ok, n} <- fold(Enum.sort(@properties), &elem(&1, 0), s, opts, 0, update),
+         do: fold(["user_properties"], & &1, s, opts, n, profile)
+  end
+
+  defp rewrite_rows(_opts, _table, 0, _sets, _cond, _params), do: :ok
+
+  defp rewrite_rows(opts, table, _n, sets, cond, params),
+    do:
+      write(fn ->
+        Ket.Analytics.update(table, sets, {cond, params}, conn: conn(opts), mark: true)
+      end)
+
   @doc "The rows of `subject` still visible in `tables` (0 = logically erased)."
   @spec count([String.t()], Subject.t(), keyword()) ::
           {:ok, non_neg_integer()} | {:error, Error.t()}

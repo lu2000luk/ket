@@ -81,7 +81,9 @@ USER ket
 # the image runs as non-root, which cannot delegate a cgroup subtree (workerd, ket-symbolizer); see README
 # "Resource limits for scripts"
 ENV LANG=C.UTF-8 KET_WORKERD_MODE=nocgroup KET_SYMBOLIZER_MODE=nocgroup KET_TSC_BIN=/opt/tsc/lib/tsc
-ENV KET_KRM_DIST_DIR=/opt/ket/krm KET_KRM_BIN=/opt/ket/krm/krm
+# KRM_IMAGE: the published KRM image, for the docker install command of a node (empty: Ket asks to fill it in)
+ARG KRM_IMAGE=""
+ENV KET_KRM_DIST_DIR=/opt/ket/krm KET_KRM_BIN=/opt/ket/krm/krm KET_KRM_IMAGE=$KRM_IMAGE
 # container defaults so `docker run` needs only KET_SECRET_KEY_BASE and the ClickHouse credentials: KET_DATA_DIR puts the
 # embedded libSQL app DB (file:/var/lib/ket/app.db), WAL, objects, GeoIP and symcache in the volume, and ClickHouse
 # is the compose service name; never default a secret

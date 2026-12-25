@@ -42,7 +42,8 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              messaging: 20,
              audience_sync: 2,
              ad_spend: 3,
-             forges: 2
+             forges: 2,
+             git_source: 3
            ]
 
     assert [
@@ -60,6 +61,7 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"17 * * * *", Ket.Pipelines.Jobs.Expire},
              {"* * * * *", Ket.Scripts.Jobs.Scheduler},
              {"23 3 * * *", Ket.Scripts.Jobs.PruneCaptures},
+             {"37 * * * *", Ket.Scripts.Jobs.PruneCtxLinks},
              {"* * * * *", Ket.Scripts.Jobs.CanaryMonitor},
              {"* * * * *", Ket.Scripts.Jobs.PollRemotes},
              {"17 4 * * *", Ket.Ingest.Jobs.RefreshGeoIP},
@@ -107,6 +109,7 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"43 2 * * *", Ket.Analytics.Jobs.Backup},
              {"*/5 * * * *", Ket.Integrations.Jobs.Health},
              {"* * * * *", Ket.Integrations.Jobs.Pull},
+             {"* * * * *", Ket.Integrations.Jobs.Heartbeat},
              {"29 4 * * *", Ket.Proxy.Jobs.RefreshRanges},
              {"* * * * *", Ket.AlertRules.Jobs.Evaluate},
              {"*/5 * * * *", Ket.Backups.Jobs.Reap},
@@ -123,10 +126,16 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"* * * * *", Ket.Railway.Poller},
              {"* * * * *", Ket.Railway.Jobs.Autoscale},
              {"*/5 * * * *", Ket.Railway.Jobs.OAuthRefresh},
+             {"* * * * *", Ket.Cloudflare.Poller},
              {"11 * * * *", Ket.Grafana.Sync},
              {"*/5 * * * *", Ket.Feedback.Jobs.FormPoll},
              {"* * * * *", Ket.Forges.Jobs.Poll},
-             {"29 4 * * *", Ket.Docs.Jobs.Refresh}
+             {"* * * * *", Ket.GitSource.Jobs.Poll},
+             {"29 4 * * *", Ket.Docs.Jobs.Refresh},
+             {"41 * * * *", Ket.DataRequests.Jobs.Sweep},
+             {"27 * * * *", Ket.Peering.Jobs.Sweep},
+             {"47 4 * * *", Ket.Legal.Jobs.Daily},
+             {"17 * * * *", Ket.Legal.Jobs.Sweep}
            ] =
              Keyword.fetch!(opts[:plugins], Oban.Cron)[:crontab]
 

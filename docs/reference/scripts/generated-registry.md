@@ -61,7 +61,7 @@ type ClientSlug = Open<RegOf<"clients", string>>;
 
 ### `PlatformKey`
 
-Project registries (01 §4.8): built-ins plus project-defined keys; never a closed union.
+Project registries: built-ins plus project-defined keys; never a closed union.
 
 ```ts
 type PlatformKey = Open<RegOf<"platforms", "web" | "ios" | "android" | "server" | "desktop" | "other">>;
@@ -81,7 +81,7 @@ type FeedbackSource = Open<RegOf<"feedbackSources", "widget" | "api" | "crash_di
 
 ### `WindowUnit`
 
-Time windows (01 §4.9): calendar-aligned in the project timezone, week starts Monday.
+Time windows: calendar-aligned in the project timezone, week starts Monday.
 
 ```ts
 type WindowUnit = "minute" | "hour" | "day" | "week" | "month" | "year";
@@ -121,7 +121,7 @@ type FlagMap = RegOf<"flags", Record<string, FlagValue>>;
 
 ### `FlagValue`
 
-Boolean, multivariate (string), number and JSON (remote config) flags; see 05 §4.3.
+Boolean, multivariate (string), number and JSON (remote config) flags.
 
 ```ts
 type FlagValue = JsonValue;

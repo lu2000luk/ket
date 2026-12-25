@@ -42,7 +42,7 @@ interface MetricsApi {
   query(q: MetricsQuery): Promise<ReadonlyArray<MetricSeries>>;
   /** krm_metrics.latest: the newest point of each series within the last 5 minutes. */
   latest(q: Omit<MetricsQuery, "since" | "until" | "stepMs">): Promise<ReadonlyArray<{ metric: string; monitor: string; labels: Readonly<Record<string, string>>; ts: EpochMs; value: number }>>;
-  /** obs.promql (21 §5.3.4) in the script's env: an instant query at `at`, a range query with since/until/stepMs. */
+  /** obs.promql in the script's env: an instant query at `at`, a range query with since/until/stepMs. */
   promql(query: string, opts?: { at?: EpochMs; since?: EpochMs; until?: EpochMs; stepMs?: number }): Promise<JsonValue>;
   monitors: { list(q?: { state?: Monitor["state"]; label?: string }): Promise<ReadonlyArray<Monitor>>; get(name: string): Promise<Monitor | null> };
 }

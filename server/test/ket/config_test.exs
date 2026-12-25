@@ -254,7 +254,7 @@ defmodule Ket.ConfigTest do
         "KET_APP_DB_READ_URL" => "postgres://u@h/db?password=s3cret&sslmode=require"
       })
 
-    dump = c |> Ket.Config.redact() |> inspect()
+    dump = c |> Ket.Config.redact() |> inspect(limit: :infinity)
     refute dump =~ "s3cret"
     assert dump =~ "path=/d/app.db"
     assert dump =~ "sslmode=require"
@@ -281,7 +281,7 @@ defmodule Ket.ConfigTest do
         "KET_APP_DB_URL" => "postgres://ket:hunter2@db/ket"
       })
 
-    dump = c |> Ket.Config.redact() |> inspect()
+    dump = c |> Ket.Config.redact() |> inspect(limit: :infinity)
     refute dump =~ "hunter2"
     refute dump =~ @secret
     assert dump =~ "postgres://ket:[REDACTED]@db/ket"
@@ -289,7 +289,7 @@ defmodule Ket.ConfigTest do
 
   test "redact masks a bare-token userinfo" do
     {:ok, c} = Ket.Config.from_env(%{"KET_CH_URL" => "https://TOK3N@ch.example:8443/ket"})
-    dump = c |> Ket.Config.redact() |> inspect()
+    dump = c |> Ket.Config.redact() |> inspect(limit: :infinity)
     refute dump =~ "TOK3N"
     assert dump =~ "https://[REDACTED]@ch.example:8443/ket"
   end
@@ -316,7 +316,7 @@ defmodule Ket.ConfigTest do
              Keyword.take(Ket.CH.conn_opts(c[:ch_url]), [:username, :password])
 
     assert Ket.CH.conn_opts(c[:ch_url])[:hostname] == "ch"
-    refute inspect(Ket.Config.redact(c)) =~ "p/a#s"
+    refute inspect(Ket.Config.redact(c), limit: :infinity) =~ "p/a#s"
   end
 
   test "KET_DATA_DIR moves the default data paths; set path vars win (11 §5)" do

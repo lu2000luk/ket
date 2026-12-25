@@ -2,14 +2,15 @@
 // (dsr.get, polled until it settles), cancel (dsr.cancel), the access export download (dsr.download, audited) and
 // the completion report link.
 import type { Schemas } from "@ket/api";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Download, FileText } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { MaybeMasked, StateBadge } from "@/components/compliance/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Panel } from "@/components/page";
 import {
   ConfirmButton,
+  ConfirmDialog,
   Facts,
   JsonView,
   Section,
@@ -21,6 +22,7 @@ import { PageSkeleton, QueryError } from "@/components/states";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import {
   Progress,
   ProgressIndicator,
@@ -28,7 +30,9 @@ import {
   ProgressTrack,
   ProgressValue,
 } from "@/components/ui/progress";
+import { Textarea } from "@/components/ui/textarea";
 import { useApi, useOpQuery } from "@/lib/api";
+import { dsrLabel } from "@/lib/dsr";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -40,7 +44,15 @@ export const Route = createFileRoute("/$org/$project/$env/compliance/requests/$r
 
 type Request = Schemas["DataSubjectRequest"];
 
-const SETTLED = new Set(["complete", "failed", "canceled"]);
+const SETTLED = new Set(["complete", "failed", "canceled", "rejected"]);
+
+/** Ket has nothing to run for these requests: members work them outside it. */
+const atHand = (r: Pick<Request, "type" | "options">) =>
+  r.type === "manual" || r.type === "appeal" || r.options?.manual === true;
+
+/** Members move these on themselves (`dsr.update_status`). Exported for tests. */
+export const byHand = (r: Pick<Request, "type" | "status" | "options">) =>
+  !SETTLED.has(r.status ?? "") && atHand(r);
 
 /** Mirrors `Ket.Compliance.DSR.cancel`: an objection or restriction is withdrawable until canceled, others only
  * before processing starts. Exported for tests. */
@@ -65,8 +77,13 @@ function RequestPage() {
   const q = useOpQuery<Request>(
     "dsr.get",
     { env_id: env.id, id: params.requestId },
-    // progress lives in the store tasks: poll until the request settles
-    { refetchInterval: (query) => (SETTLED.has(query.state.data?.status ?? "") ? false : 3000) },
+    // progress lives in the store tasks: poll until the request settles, unless it waits for a member
+    {
+      refetchInterval: (query) => {
+        const r = query.state.data;
+        return SETTLED.has(r?.status ?? "") || (r && byHand(r)) ? false : 3000;
+      },
+    },
   );
   if (q.isPending) return <PageSkeleton />;
   if (q.isError && !q.data) return <QueryError error={q.error} retry={() => q.refetch()} />;
@@ -81,6 +98,10 @@ function Detail({ r }: { r: Request }) {
   const [downloading, setDownloading] = useState(false);
   const cancel = useSave("dsr.cancel", undefined, t("dsr.canceled"));
   const pct = progressOf(r);
+  const [end, setEnd] = useState<"complete" | "rejected" | null>(null);
+  const [note, setNote] = useState("");
+  const finish = useSave("dsr.update_status", undefined, t("dsr.status_saved"));
+  const manual = byHand(r) && can(project, "dsr:write");
 
   async function download() {
     setDownloading(true);
@@ -169,6 +190,14 @@ function Detail({ r }: { r: Request }) {
               {t("dsr.report")}
             </Button>
           )}
+          {manual && (
+            <>
+              <Button variant="outline" onClick={() => setEnd("rejected")}>
+                {t("dsr.reject")}
+              </Button>
+              <Button onClick={() => setEnd("complete")}>{t("dsr.complete_manual")}</Button>
+            </>
+          )}
           {cancelable(r) && can(project, "dsr:write") && (
             <ConfirmButton
               size="default"
@@ -189,29 +218,31 @@ function Detail({ r }: { r: Request }) {
       )}
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-8">
-          <Section title={t("dsr.progress")} variant="bare">
-            <Panel className="p-4">
-              <Progress value={pct}>
-                <div className="flex justify-between">
-                  <ProgressLabel>{t("dsr.progress")}</ProgressLabel>
-                  <ProgressValue />
-                </div>
-                <ProgressTrack>
-                  <ProgressIndicator />
-                </ProgressTrack>
-              </Progress>
-            </Panel>
-            <DataGrid
-              label={t("dsr.tasks")}
-              columns={columns}
-              rows={r.tasks ?? []}
-              rowKey={(x) => x.store ?? ""}
-              controls={false}
-              empty={
-                <p className="px-3 py-6 text-center text-muted-foreground">{t("dsr.no_tasks")}</p>
-              }
-            />
-          </Section>
+          {(!atHand(r) || !!r.tasks?.length) && (
+            <Section title={t("dsr.progress")} variant="bare">
+              <Panel className="p-4">
+                <Progress value={pct}>
+                  <div className="flex justify-between">
+                    <ProgressLabel>{t("dsr.progress")}</ProgressLabel>
+                    <ProgressValue />
+                  </div>
+                  <ProgressTrack>
+                    <ProgressIndicator />
+                  </ProgressTrack>
+                </Progress>
+              </Panel>
+              <DataGrid
+                label={t("dsr.tasks")}
+                columns={columns}
+                rows={r.tasks ?? []}
+                rowKey={(x) => x.store ?? ""}
+                controls={false}
+                empty={
+                  <p className="px-3 py-6 text-center text-muted-foreground">{t("dsr.no_tasks")}</p>
+                }
+              />
+            </Section>
+          )}
           <Section title={t("dsr.options")}>
             <JsonView label={t("dsr.options")} value={r.options ?? {}} />
           </Section>
@@ -220,7 +251,7 @@ function Detail({ r }: { r: Request }) {
           <Facts
             className="grid-cols-1 gap-y-1 [&_dd]:mb-2"
             items={[
-              [t("dsr.type"), r.type],
+              [t("dsr.type"), dsrLabel("t", r.type)],
               [t("dsr.status"), <StateBadge key="s" state={r.status} />],
               [
                 t("dsr.subject"),
@@ -230,7 +261,26 @@ function Detail({ r }: { r: Request }) {
                 </span>,
               ],
               [t("dsr.reference"), r.reference],
-              [t("dsr.region"), r.region],
+              [t("dsr.jurisdiction"), dsrLabel("j", r.jurisdiction)],
+              ...(r.submission_id
+                ? [
+                    [
+                      t("dsr.from_form"),
+                      <Link
+                        key="form"
+                        to="/$org/$project/$env/compliance/requests/inbox"
+                        params={{ org: org.slug, project: project.slug, env: env.slug }}
+                        search={{ status: "all", submission: r.submission_id }}
+                        className="rounded-sm font-mono text-mono underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {r.submission_id}
+                      </Link>,
+                    ] as [string, ReactNode],
+                  ]
+                : []),
+              ...(typeof r.options?.note === "string"
+                ? [[t("dsr.note"), r.options.note] as [string, string]]
+                : []),
               [t("dsr.requested_by"), r.requested_by, true],
               [t("dsr.requested"), when(r.requested_at)],
               [t("dsr.deadline"), when(r.deadline_at)],
@@ -248,6 +298,40 @@ function Detail({ r }: { r: Request }) {
           />
         </Section>
       </div>
+      {(["complete", "rejected"] as const).map((status) => (
+        <ConfirmDialog
+          key={status}
+          open={end === status}
+          onOpenChange={(o) => !o && setEnd(null)}
+          title={status === "complete" ? t("dsr.complete_title") : t("dsr.reject_title")}
+          description={status === "complete" ? t("dsr.complete_body") : t("dsr.reject_body")}
+          confirmLabel={status === "complete" ? t("dsr.complete_manual") : t("dsr.reject")}
+          destructive={status === "rejected"}
+          extra={
+            <Field>
+              <FieldLabel>{t("dsr.note")}</FieldLabel>
+              <Textarea
+                autoFocus
+                rows={3}
+                maxLength={4000}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+              <FieldDescription>
+                {r.contact === "email" ? t("dsr.note_sent") : t("dsr.note_kept")}
+              </FieldDescription>
+            </Field>
+          }
+          onConfirm={() =>
+            finish.mutateAsync({
+              env_id: env.id,
+              id: r.id,
+              status,
+              note: note.trim() || undefined,
+            })
+          }
+        />
+      ))}
     </SettingsPage>
   );
 }

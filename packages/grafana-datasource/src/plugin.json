@@ -1,0 +1,24 @@
+{
+  "$schema": "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/developers/plugins/plugin.schema.json",
+  "type": "datasource",
+  "name": "Ket",
+  "id": "%PLUGIN_ID%",
+  "metrics": true,
+  "annotations": true,
+  "alerting": true,
+  "backend": true,
+  "executable": "gpx_ket",
+  "category": "other",
+  "queryOptions": { "minInterval": true, "maxDataPoints": true },
+  "info": {
+    "description": "Product analytics, KetQL and annotations from a self-hosted Ket",
+    "author": { "name": "Ket" },
+    "keywords": ["ket", "analytics", "product analytics", "datasource"],
+    "logos": { "small": "img/logo.svg", "large": "img/logo.svg" },
+    "links": [],
+    "screenshots": [],
+    "version": "%VERSION%",
+    "updated": "%TODAY%"
+  },
+  "dependencies": { "grafanaDependency": ">=11.6.0", "plugins": [] }
+}

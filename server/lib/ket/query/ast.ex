@@ -388,12 +388,15 @@ defmodule Ket.Query.Ast do
       exclude_test_accounts: %Schema{type: :boolean, nullable: true},
       source: %Schema{
         type: :string,
-        maxLength: 64,
-        pattern: "^(sdk|all|import:[a-z][a-z0-9_]{0,31}|int_[0-9a-z]{26})$",
+        maxLength: 72,
+        pattern:
+          "^(sdk|all|import:[a-z][a-z0-9_]{0,31}|int_[0-9a-z]{26}|peer:int_[0-9a-z]{26}(/env_[0-9a-z]{26})?)$",
         nullable: true,
         description:
           "which collector's events count (12 §9.4): sdk (Ket's SDKs), all, import:<kind> (posthog, umami, " <>
-            "matomo) or one import integration `int_...`; default the environment's primary analytics source"
+            "matomo), one import integration `int_...`, or a connected Ket instance " <>
+            "(`peer:int_.../env_...`, asked live; `insights.sources` lists them); default the environment's " <>
+            "primary analytics source"
       },
       compare: %Schema{type: :string, enum: ["previous_period"], nullable: true},
       compare_to: %Schema{

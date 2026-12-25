@@ -62,10 +62,15 @@ upgrade one minor at a time.
 Liveness is `/_health/live` and readiness `/_health/ready` on the admin port 9090, which the chart keeps off the
 Ingress and the NetworkPolicy keeps inside the release. See [Operating Ket](operations.md) for the checks.
 
-## Not in the chart yet
+## Monitoring the nodes
 
-- The Prometheus alert rules and Grafana dashboards are read from `files/`, which roadmap #125 fills; the
-  `monitoring.*` switches render nothing until then.
+`krm.daemonset.enabled` runs the resource monitor on every node: [Install KRM](krm/install.md#kubernetes).
+
+## Limits of the chart
+
+- The `monitoring.*` switches ship the Prometheus alert rules and Grafana dashboards you put into the chart's `files/`
+  folder. It is empty at first, so they render nothing. [Grafana](../admin/integrations/grafana.md) generates
+  dashboards instead.
 - workerd runs inside the scripts container (`KET_WORKERD_MODE=nocgroup`), bounded by the pod's limits; there is no
   sidecar mode.
 - No kind/k3d end-to-end run is part of CI; `just helm-check` lints and renders the chart.

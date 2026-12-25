@@ -27,6 +27,7 @@ A failing call throws a `KetError` with `code`, `message` and sometimes `details
 | `<op> is not available in <hook>` | this hook's variant does not allow that call (for example a notification on the request path) | move the work to `.background` or a job |
 | `details.reason: "recursion"` | an AI call from an AI provider hook | do not call the AI gateway from its own provider hooks |
 | `details.reason: "egress_denied"`, `"egress_not_allowed"`, `"egress_blocked"` | the [egress policy](limits.md#network) refused the URL | change the policy, or call another host |
+| `details.peer_scope` is set | the other Ket instance does not share that Op ([Ket to Ket](../guides/ket-to-ket.md#use-it-from-a-script)) | its admin adds the Op to the share; then run `ket_peers.handshake` here |
 | `details.reason: "scratch_read_only"` | a write in a read-only scratch run | run it with **Writes** |
 | `details.reason: "not_scratch"` | `utils.scratchpad` outside the scratchpad | load the data with the bridge (`users.get`, …) |
 | `reading secrets needs secrets:read` | `secrets.get` in a scratch run without that permission | ask for `secrets:read`, or use `secrets.ref` |
@@ -80,6 +81,7 @@ does not exist. Check **AI → Models** or the project's clients, or guard with 
 | `circuit_open` | the [breaker](debugging.md#circuit-breakers) opened after repeated failures; fix the cause, then **Reset** on the **Hooks** page |
 | `rejected` | a request-path hook could not start in time (pool saturated, or too little deadline left) |
 | `shed` | the pool was saturated; background work goes first |
+| `error` with `status_<code>` or `connect`, `invalid_result` | an [external script](external-scripts.md#the-answer): what its workflow answered; the log line shows the start of the answer |
 
 ## Build errors
 
@@ -94,6 +96,7 @@ The editor's problems list and `ket scripts push` show build diagnostics with th
 | `no .background variant` | the hook has no `.background` | use the sync variant |
 | `a hook id is registered twice` | two assignments to the same hook in one script | merge them into one handler |
 | `the bundle is over 10 MB` | large npm packages | import only what you use |
+| `<hook> cannot run outside Ket` | an external script names a hook something waits for | use the variant the message names, or a JavaScript script |
 
 Warnings such as `unknown hook option` or `schedule <n> has no schedules.cron:<n> handler` do not block the build.
 
@@ -103,6 +106,10 @@ Warnings such as `unknown hook option` or `schedule <n> has no schedules.cron:<n
 |---|---|---|
 | The deploy waits for approval | the environment is [protected](git.md#protected-environments-and-deploy-requests), or the script adds capabilities you cannot grant | another member approves it under **Repository → Deploy requests** |
 | A CI deploy is refused listing capabilities | an API key cannot add capabilities without `scripts:grant` | deploy that change once from the dashboard, or give the key `scripts:grant` |
+| `there is no integration named <name> in this environment` | an external script's integration is missing or off here | add it under **Settings → Integrations**, or turn it on for this environment |
+| An external script fails with `status_404` | the workflow is off, or its path is wrong; n8n's test URL answers only while its editor listens | activate the workflow, check the path, then **Send test** |
+| An external script fails with `status_401` or `status_403` | the tool refused the integration's credentials | correct them under **Settings → Integrations** |
+| An external script's deployment paused itself | its workflow answered 410: it was deleted or unpublished | publish the workflow or fix the path, then **Resume** |
 | A canary rolled back | its error rate or p99 exceeded the stable version's ([automatic rollback](deploying.md#automatic-rollback-and-steps)) | open the canary's failed invocations |
 | `ng env/<env> build failed: scripts/<slug>: …` on `git push` | a build failed; nothing moved | fix it and push again |
 | `ng … mirrored from <url>` | the branch follows a [linked remote](git.md#linked-remotes) | push to the remote instead |

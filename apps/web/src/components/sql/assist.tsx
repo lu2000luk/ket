@@ -6,6 +6,7 @@ import { WandSparkles, X } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useRef, useState } from "react";
 import { useAgent } from "@/components/agent/panel";
 import { UnifiedDiff } from "@/components/agent/parts";
+import { ErrorFix } from "@/components/error-fix";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,6 @@ import { useApi } from "@/lib/api";
 import { hunks, lineDiff } from "@/lib/diff";
 import { formatNumber, t } from "@/lib/i18n";
 import { DIALECT_LABEL, type Dialect } from "@/lib/sql";
-import { errorMessage } from "@/lib/toast";
 
 export type AssistTask = "write" | "explain" | "fix" | "optimize" | "convert";
 export type AssistDialect = Dialect;
@@ -184,7 +184,7 @@ export function EditorAssistPanel({
         <Alert variant="error">
           <AlertTitle>{t("sqla.failed")}</AlertTitle>
           <AlertDescription>
-            <p>{errorMessage(error)}</p>
+            <ErrorFix error={error} className="text-sm" />
             <Button variant="ghost" size="xs" className="self-start" onClick={dismiss}>
               {t("sqla.dismiss")}
             </Button>
@@ -517,11 +517,7 @@ export function BuilderAskBar({
         }
         onDismiss={dismiss}
       />
-      {error != null && (
-        <p role="alert" className="text-destructive-foreground text-sm">
-          {errorMessage(error)}
-        </p>
-      )}
+      {error != null && <ErrorFix error={error} className="text-sm" />}
     </div>
   );
 }

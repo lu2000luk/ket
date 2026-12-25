@@ -24,7 +24,7 @@ Configure an app-DB connector in an environment. Permission `connectors:write`, 
 | `max_concurrency` | integer |  | calls in flight per node before connector_busy (default 20) |
 | `mode` | "read_only" \| "read_write" |  | default read_only; write grants work only on read_write |
 | `pool_size` | integer |  |  |
-| `private_network` | boolean |  | allow private address ranges (default true, OD-29) |
+| `private_network` | boolean |  | allow private address ranges (default true) |
 | `settings` | object |  | replaces the stored settings: host, port, database, tls {mode: disable\|require\|verify_full, ca_pem}; postgres search_path, application_name; mysql flavor (mysql\|mariadb); mongodb auth_source; sqlite url or path; http base_url, headers, health_path; prometheus, loki, tempo the same plus tenant |
 | `statement_timeout_ms` | integer |  |  |
 

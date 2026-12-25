@@ -501,6 +501,7 @@ defmodule Ket.Ops.Insights.Run do
   alias Ket.Integrations.Imports
   alias Ket.Ops.Annotations.Include
   alias Ket.Ops.Insights.Query
+  alias Ket.Ops.Peering.Calls
   alias Ket.Ops.SQL.Common
   alias Ket.Otel.Metrics
   alias OpenApiSpex.Schema
@@ -716,7 +717,15 @@ defmodule Ket.Ops.Insights.Run do
 
   @doc false
   # also `shares.view` (08 §2.14): a stored AST run in the target environment; `refresh` skips the cache read
+  # `Ket.Peering`: a source on another Ket instance
   def run_ast(actor, q, refresh, opts) do
+    case q["source"] || q[:source] do
+      "peer:" <> _ = peer -> Calls.insight(actor, peer, q, opts)
+      source -> run_here(actor, q, source, refresh, opts)
+    end
+  end
+
+  defp run_here(actor, q, source, refresh, opts) do
     t = opts[:target]
 
     Insights.run(
@@ -726,13 +735,13 @@ defmodule Ket.Ops.Insights.Run do
         config_version: t.env.config_version,
         env_id: t.env_id,
         timezone: Tenancy.get_project(t.project_id).timezone,
-        primary_source: Imports.primary_source(t),
         group_types: Ket.Groups.type_indexes(t.project_id),
         database: Query.database(),
         request_id: actor.request_id,
         # same as `insights.query`; the AST's `auto_sampling: false` still opts out
         auto_sample: true
       )
+      |> Keyword.merge(Imports.query_opts(t, source))
     )
   end
 end

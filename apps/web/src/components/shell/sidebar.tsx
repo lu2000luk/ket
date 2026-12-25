@@ -31,6 +31,7 @@ import {
   useState,
 } from "react";
 import { EntityIcon } from "@/components/icons/entity-icon";
+import { ContextMenu, linkUnder, type MenuAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import {
@@ -51,7 +52,7 @@ import { useApi, useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import { findNav, NAV, type NavSection } from "@/lib/nav";
 import { can, instanceQuery, type Me, type MeProject } from "@/lib/session";
-import { type Pin as PinEntry, type Pins, useSectionOpen } from "@/lib/sidebar";
+import { type Pin as PinEntry, type Pins, useRemembered, useSectionOpen } from "@/lib/sidebar";
 import { setTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import type { Scope } from "./app-shell";
@@ -114,13 +115,18 @@ export function SidebarBody({
               </div>
             </div>
             <ScrollArea className="min-h-0 flex-1" scrollFade verticalOnly>
-              <nav
-                aria-label={t("shell.nav")}
+              <ContextMenu
+                actions={(at) => [
+                  ...linkUnder(at),
+                  "separator",
+                  pins && pinActionOf(at.target, pins),
+                ]}
                 onKeyDown={onNavKeys}
                 className={cn("flex flex-col gap-0.5 px-2 pt-2 pb-4", rail && "items-center gap-2")}
+                render={<nav aria-label={t("shell.nav")} />}
               >
                 {nav}
-              </nav>
+              </ContextMenu>
             </ScrollArea>
             <SidebarFooter me={scope.me} rail={rail} onRail={onRail} onShortcuts={onShortcuts} />
           </div>
@@ -128,6 +134,20 @@ export function SidebarBody({
       </LucideProvider>
     </SidebarContext.Provider>
   );
+}
+
+/** "Pin to the sidebar" or "Unpin" for the link under the pointer, when its page can be pinned. */
+function pinActionOf(target: HTMLElement, pins: Pins): MenuAction | null {
+  const el = target.closest<HTMLElement>("[data-pin]");
+  const path = el?.dataset.pin;
+  if (!el || !path) return null;
+  const pinned = pins.pins.find((p) => p.path === path);
+  return {
+    id: "pin",
+    label: t(pinned ? "shell.unpin_page" : "shell.pin_page"),
+    icon: pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />,
+    onSelect: () => pins.toggle(pinned ?? { path, label: el.dataset.pinLabel ?? path }),
+  };
 }
 
 /** Arrow keys move between the visible rows of the nav (links and section headers), Home/End jump. */
@@ -273,7 +293,7 @@ export function EnvNav({ base, project }: { base: string; project: MeProject }) 
           })}
         </NavGroup>
       )}
-      <SharedPins base={base} rest={rest} project={project} />
+      <SharedPins key={project.id} base={base} rest={rest} project={project} />
       {rail ? (
         <div className="flex flex-col items-center gap-1 border-sidebar-border border-t pt-2">
           {sections.map((s) => (
@@ -365,7 +385,7 @@ function RailSection({
 /**
  * A titled, collapsible group of sidebar links. The open state is stored per member under `id` (default: the
  * label); `active` (the group holds the current page) opens it. In the rail the title hides and a hairline separates
- * groups. Mouse toggles animate (≤ 180 ms, grid rows + opacity); keyboard toggles and reduced motion do not.
+ * groups. Mouse toggles animate (grid rows + opacity on a spring); keyboard toggles and reduced motion do not.
  * `own` marks a section the member owns (pinned pages, their account): its chevron carries a little more weight.
  */
 export function NavGroup({
@@ -429,7 +449,7 @@ export function NavGroup({
             data-own={own || undefined}
             strokeWidth={own ? 2.25 : undefined}
             className={cn(
-              "size-3 shrink-0 text-muted-foreground data-own:text-foreground transition-transform duration-(--duration-fast) ease-out group-hover/sec:text-foreground data-instant:transition-none motion-reduce:transition-none",
+              "size-3 shrink-0 text-muted-foreground data-own:text-foreground transition-[rotate] spring-bouncy group-hover/sec:text-foreground data-instant:transition-none",
               open && "rotate-90",
             )}
           />
@@ -441,7 +461,7 @@ export function NavGroup({
         inert={!open}
         data-instant={instant || undefined}
         style={{ gridTemplateRows: open ? "1fr" : "0fr", opacity: open ? 1 : 0 }}
-        className="grid transition-[grid-template-rows,opacity] duration-(--duration-popover) ease-out data-instant:transition-none motion-reduce:transition-none"
+        className="grid transition-[grid-template-rows,opacity] spring-gentle data-instant:transition-none"
       >
         {/* rows use inset focus rings: this box clips while it collapses */}
         <div className="min-h-0 overflow-hidden">
@@ -471,7 +491,7 @@ function SharedPins({
     { project_id: project.id, pinned: true },
     { enabled: can(project, "insights:read"), retry: false },
   );
-  const list = q.data?.dashboards ?? [];
+  const list = useRemembered(`dashboards:${project.id}`, q.data?.dashboards);
   if (list.length === 0) return null;
   return (
     <NavGroup id="shared-dashboards" label={t("views.nav_dashboards")}>
@@ -528,6 +548,8 @@ export function NavLink({
       to={href as "/"}
       activeOptions={{ exact: true }}
       data-nav-row
+      data-pin={pin?.path}
+      data-pin-label={pin?.label}
       data-active={active || undefined}
       aria-current={active ? "page" : undefined}
       aria-label={rail ? children : undefined}
@@ -615,7 +637,7 @@ function SidebarFooter({
 
 /**
  * The collapse control's icon shows its state: the panel's chevron points left (collapse) while expanded and turns
- * to point right (expand) in the rail, rotating in 180 ms so the change reads as the panel moving.
+ * to point right (expand) in the rail, turning on a spring so the change reads as the panel moving.
  */
 function SidebarToggleIcon({ rail }: { rail: boolean }) {
   return (
@@ -635,7 +657,7 @@ function SidebarToggleIcon({ rail }: { rail: boolean }) {
       <path d="M9 3v18" />
       <path
         d="m16 15-3-3 3-3"
-        className="origin-center transition-transform duration-(--duration-popover) ease-out [transform-box:fill-box] group-data-rail/tog:rotate-180"
+        className="origin-center transition-[rotate] spring-bouncy [transform-box:fill-box] group-data-rail/tog:rotate-180"
       />
     </svg>
   );

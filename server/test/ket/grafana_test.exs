@@ -9,6 +9,7 @@ defmodule Ket.GrafanaTest do
   alias Ket.Integrations.Integration
   alias Ket.Integrations.Kinds.Grafana, as: Kind
   alias Ket.Krm.{Ingest, Monitor}
+  alias Ket.Obs.PromQL.Parser
   alias Ket.Test.{ConnectorsFixture, FakeGrafana}
 
   @goldens Path.expand("../fixtures/grafana/generated", __DIR__)
@@ -111,20 +112,29 @@ defmodule Ket.GrafanaTest do
       assert Generate.hash(d.json) == Generate.hash(Jason.decode!(Generate.encode(d.json)))
     end
 
-    # 27 §8.4 (#565): the Railway dashboards read job="railway" series by the PromQL API's names
-    test "the Railway dashboards: a golden each, only with railway on" do
+    # 27 §8.4 (#565), 28 §15.4 (#585): the platform dashboards read their job's series by the PromQL API's names
+    for {platform, second} <- [railway: "railway-service", cloudflare: "cloudflare-worker"] do
+      @platform platform
+      @second second
+
+      test "the #{platform} dashboards: a golden each, only with #{platform} on",
+        do: platform_goldens(@platform, @second)
+    end
+
+    defp platform_goldens(platform, second) do
+      name = to_string(platform)
       ctx = %{env_id: @env_id, links: %{"nodes" => "https://ket.example.com/acme/app/prod/nodes"}}
-      refute Enum.any?(Generate.dashboards(ctx), &String.starts_with?(&1.key, "railway"))
+      refute Enum.any?(Generate.dashboards(ctx), &String.starts_with?(&1.key, name))
 
-      railway =
+      found =
         ctx
-        |> Map.put(:railway, true)
+        |> Map.put(platform, true)
         |> Generate.dashboards()
-        |> Enum.filter(&String.starts_with?(&1.key, "railway"))
+        |> Enum.filter(&String.starts_with?(&1.key, name))
 
-      assert Enum.map(railway, & &1.key) == ~w(railway railway-service)
+      assert Enum.map(found, & &1.key) == [name, second]
 
-      for d <- railway do
+      for d <- found do
         path = Path.join(@goldens, d.key <> ".json")
         json = Generate.encode(d.json, pretty: true) <> "\n"
 
@@ -133,7 +143,11 @@ defmodule Ket.GrafanaTest do
           else: assert(File.read!(path) == json, "#{d.key} differs from its golden")
 
         exprs = for p <- d.json["panels"], t <- p["targets"], do: t["expr"]
-        assert Enum.all?(exprs, &(&1 =~ ~s(job="railway")))
+        assert Enum.all?(exprs, &(&1 =~ ~s(job="#{name}")))
+        # Ket's own PromQL API answers every one of them
+        for e <- exprs, q = String.replace(e, "$__rate_interval", "5m") do
+          assert {:ok, _} = Parser.parse(q)
+        end
       end
     end
   end
@@ -276,6 +290,25 @@ defmodule Ket.GrafanaTest do
 
       assert action(results, "railway-service") == "pushed"
       pushed = FakeGrafana.dashboard(c.fake, row(c, "railway").uid)
+      assert pushed.folder == "ket"
+    end
+
+    test "an env with a tracked Cloudflare Worker gets the Cloudflare dashboards", c do
+      Repo.insert!(%Monitor{
+        org_id: c.org,
+        project_id: c.project,
+        env_id: c.env,
+        name: "cf.shop-api",
+        platform: "cloudflare",
+        group_key: "cloudflare:acc-1",
+        state: "online"
+      })
+
+      assert {:ok, %{created: 11, results: results}} =
+               op(c, "grafana_dashboards.generate", %{integration: "grafana"})
+
+      assert action(results, "cloudflare-worker") == "pushed"
+      pushed = FakeGrafana.dashboard(c.fake, row(c, "cloudflare").uid)
       assert pushed.folder == "ket"
     end
 

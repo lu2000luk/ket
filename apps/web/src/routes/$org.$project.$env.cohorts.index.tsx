@@ -11,8 +11,9 @@ import { completeRules, RulesEditor } from "@/components/data/rules-editor";
 import { SaveCohortDialog } from "@/components/data/save-cohort";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
+import { aggregateSource, useAnalyticsSources } from "@/components/insights/vocab";
 import { HideWhenEmpty, Page, PageHeader, Panel, SectionHeader } from "@/components/page";
-import { EmptyState, NoAccess, QueryError } from "@/components/states";
+import { AggregateOnly, EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Ago } from "@/components/time";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,8 @@ function Cohorts() {
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
   const navigate = useNavigate();
   const write = can(project, "cohorts:write");
+  // cohorts pick users: a totals-only primary source brings none
+  const totals = aggregateSource(useAnalyticsSources(project, env));
   const [q0, setQ] = useUrlFilter("q");
   const [search, setSearch] = useState(q0 ?? "");
   const [kind] = useUrlFilter("kind");
@@ -123,39 +126,6 @@ function Cohorts() {
       defaultHidden: true,
       cell: (c) => <Ago iso={c.updated_at} />,
     },
-    ...(write
-      ? [
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("data.actions")}</span>,
-            label: t("data.actions"),
-            hideable: false,
-            className: "w-px text-end",
-            cell: (c: Cohort) => (
-              <span className="flex justify-end gap-0.5">
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={t("cohorts.duplicate_label", { name: c.name })}
-                  title={t("cohorts.duplicate_label", { name: c.name })}
-                  onClick={() => duplicate.mutate({ project_id: project.id, id: c.id })}
-                >
-                  <Copy aria-hidden />
-                </Button>
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={t("cohorts.delete_label", { name: c.name })}
-                  title={t("cohorts.delete_label", { name: c.name })}
-                  onClick={() => setDeleting(c)}
-                >
-                  <Trash2 aria-hidden />
-                </Button>
-              </span>
-            ),
-          },
-        ]
-      : []),
   ];
 
   return (
@@ -222,6 +192,26 @@ function Cohorts() {
           columns={columns}
           rows={cohorts}
           rowKey={(c) => c.id}
+          rowActions={
+            write
+              ? (c) => [
+                  {
+                    id: "duplicate",
+                    label: t("cohort.duplicate"),
+                    icon: <Copy aria-hidden />,
+                    onSelect: () => duplicate.mutate({ project_id: project.id, id: c.id }),
+                  },
+                  {
+                    id: "delete",
+                    label: t("cohorts.delete"),
+                    icon: <Trash2 aria-hidden />,
+                    destructive: true,
+                    confirm: "dialog",
+                    onSelect: () => setDeleting(c),
+                  },
+                ]
+              : undefined
+          }
           loading={q.isPending}
           onOpen={(c) => void navigate({ href: href(c) })}
           toolbar={
@@ -242,7 +232,7 @@ function Cohorts() {
                 size="sm"
                 aria-label={t("cohorts.search")}
                 placeholder={t("cohorts.search")}
-                className="order-first max-w-xs"
+                className="order-first w-64"
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -257,6 +247,11 @@ function Cohorts() {
                 variant="no-results"
                 title={t("cohorts.no_match")}
                 description={t("cohorts.no_match_body")}
+              />
+            ) : totals ? (
+              <AggregateOnly
+                what={t("cohorts.title")}
+                description={t("source.aggregate_only_users", { name: totals.name ?? "" })}
               />
             ) : (
               <EmptyState

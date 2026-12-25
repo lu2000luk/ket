@@ -220,6 +220,8 @@ defmodule Ket.Ingest.JSON do
     {out, ws}
   end
 
+  # Jason's null, of a map built in this VM: `:json` would write the text "nil"
+  defp clamp(nil, _, ws), do: {:null, ws}
   defp clamp(v, _, ws), do: {v, ws}
 
   # back up to a UTF-8 boundary

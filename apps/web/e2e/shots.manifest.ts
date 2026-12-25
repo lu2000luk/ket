@@ -13,22 +13,33 @@ import { liveStream, peopleOps } from "./people.fixtures";
 import { AD_SPEND_SHOTS } from "./shots.ad-spend";
 import { AI_CONFIG_SHOTS } from "./shots.ai-config";
 import { ALERT_SHOTS } from "./shots.alerts";
+import { ANNOTATION_SHOTS } from "./shots.annotations";
 import { BACKUP_SHOTS } from "./shots.backups";
 import { BROADCAST_SHOTS } from "./shots.broadcasts";
+import { cloudflareShots } from "./shots.cloudflare";
 import { CRASH_SHOTS } from "./shots.crash";
 import { DOCS_SHOTS } from "./shots.docs";
+import { DSR_FORM_SHOTS } from "./shots.dsr-forms";
+import { EXTERNAL_SHOTS } from "./shots.external";
+import { FORGE_SHOTS } from "./shots.forges";
 import { GIT_SHOTS } from "./shots.git";
+import { GRAFANA_JSON_SHOTS } from "./shots.grafana-json";
+import { GUARD_SHOTS } from "./shots.guards";
 import { HELPER_SHOTS } from "./shots.helpers";
 import { ICON_SHOTS } from "./shots.icons";
+import { importShots } from "./shots.imports";
 import { insightShots } from "./shots.insights";
 import { INTEGRATION_SHOTS } from "./shots.integrations";
 import { JOURNEY_SHOTS } from "./shots.journeys";
+import { LEGAL_SHOTS } from "./shots.legal";
 import { LIVE_BOARD_SHOTS } from "./shots.live-boards";
 import { MARKETING_SHOTS } from "./shots.marketing";
+import { menuShots } from "./shots.menus";
 import { NODE_SHOTS } from "./shots.nodes";
 import { OBS_TILE_SHOTS } from "./shots.obs-tiles";
 import { OBSERVABILITY_SHOTS } from "./shots.observability";
 import { OTEL_SHOTS } from "./shots.otel";
+import { PEERING_SHOTS } from "./shots.peering";
 import { railwayShots } from "./shots.railway";
 import { reportShots } from "./shots.reports";
 import { REQUEST_SHOTS } from "./shots.requests";
@@ -72,6 +83,8 @@ export interface Shot {
   sseOpen?: boolean;
   /** then clicks the button with this name and shoots the dialog it opens */
   click?: string;
+  /** the item of the menu that `click` opened, which opens the dialog */
+  item?: string;
   /** then, inside that dialog: click a control by role and name, or fill a textbox by its label */
   steps?: ({ click: string; role?: "button" | "switch" } | { fill: string; value: string })[];
   /** steps after the page settled, before the shot: open a menu, hover for a tooltip, toggle a picker */
@@ -424,6 +437,25 @@ const adminSettingsOps = (info: unknown) => ({
         source: "env",
         restart: false,
       },
+      ...(
+        [
+          ["session_ttl_days", 14, 7, 1, 365, "days"],
+          ["upload_max_mb", 200, 200, 1, 2048, "MB"],
+          ["webhook_delivery_retention_days", 30, 30, 1, 365, "days"],
+          ["job_history_retention_days", 30, 90, 1, 365, "days"],
+        ] as const
+      ).map(([key, dflt, value, min, max, unit]) => ({
+        key,
+        env_var: `KET_${key.toUpperCase()}`,
+        type: "integer",
+        min,
+        max,
+        unit,
+        value,
+        default: dflt,
+        source: value === dflt ? "default" : "instance",
+        restart: false,
+      })),
     ],
   },
 });
@@ -542,7 +574,7 @@ export const ANALYTICS_SHOTS: Shot[] = [
   },
 ];
 
-export const SHOTS: Shot[] = [
+const PAGE_SHOTS: Shot[] = [
   // owner item 3o: the editable Overview (a personal layout, edit mode, the add-tile menu, widgets on a dashboard)
   { area: "views", name: "overview-default", route: "/acme/app/production", ops: overviewOps },
   { area: "views", name: "overview-personal", route: "/acme/app/production", ops: viewOps },
@@ -736,6 +768,7 @@ export const SHOTS: Shot[] = [
   { area: "gallery", name: "components", route: "/spike/gallery" },
   ...insightShots(ME),
   ...SCRIPT_SHOTS,
+  ...EXTERNAL_SHOTS,
   ...CRASH_SHOTS,
   ...AI_CONFIG_SHOTS,
   ...AI_OBS_SHOTS.map((s) => ({ area: "ai-obs", ...s })),
@@ -745,17 +778,23 @@ export const SHOTS: Shot[] = [
   ...SETTINGS_SHOTS_3,
   ...ssoShots(ME),
   ...INTEGRATION_SHOTS,
+  ...importShots(),
   ...ALERT_SHOTS,
   ...WIDGET_SHOTS,
+  ...DSR_FORM_SHOTS,
   ...UI_KIT_SHOTS,
   ...AD_SPEND_SHOTS,
+  ...ANNOTATION_SHOTS,
   ...viewShots([...CRASH_SHOTS, ...FLAG_SHOTS]),
   ...shareShots,
   ...reportShots,
   ...AGENT_SHOTS,
   ...HELPER_SHOTS,
+  ...GUARD_SHOTS,
   ...GIT_SHOTS,
+  ...FORGE_SHOTS,
   ...ICON_SHOTS,
+  ...PEERING_SHOTS,
   ...OTEL_SHOTS,
   ...REQUEST_SHOTS,
   ...MARKETING_SHOTS,
@@ -764,8 +803,11 @@ export const SHOTS: Shot[] = [
   ...OBSERVABILITY_SHOTS,
   ...OBS_TILE_SHOTS,
   ...LIVE_BOARD_SHOTS,
+  ...LEGAL_SHOTS,
+  ...GRAFANA_JSON_SHOTS,
   ...NODE_SHOTS,
   ...DOCS_SHOTS,
+  ...cloudflareShots,
   ...railwayShots(overviewOps),
   // DESIGN.md "Opinionated forms": rare fields closed as chips, then one opened
   ...[
@@ -900,6 +942,8 @@ export const SHOTS: Shot[] = [
   ...ANALYTICS_SHOTS,
 ];
 
+export const SHOTS: Shot[] = [...PAGE_SHOTS, ...menuShots(PAGE_SHOTS)];
+
 /** The people and data area (OXU-327): users, user detail tabs, events, registry, cohorts, groups, User Store. */
 function peopleShots(): Shot[] {
   const p = "/acme/app/production";
@@ -972,7 +1016,7 @@ function peopleShots(): Shot[] {
       route: `${p}/users`,
       ops,
       play: async (page) => {
-        await page.getByRole("row").nth(1).getByRole("cell").last().click();
+        await page.getByRole("row").nth(1).getByRole("cell").nth(1).click();
         await page.getByRole("dialog").waitFor();
       },
     },

@@ -67,7 +67,11 @@ export function AgentChangeLine({
     <section
       aria-label={t("agent.change_label")}
       data-testid="agent-change"
-      className={cn("flex min-w-0 flex-col rounded-xl border bg-gray-100", className)}
+      // it comes after the page (its object first, then the audit log): it floats at the end and moves nothing
+      className={cn(
+        "sticky bottom-4 z-10 order-last flex min-w-0 flex-col rounded-xl border bg-popover",
+        className,
+      )}
     >
       <div className="flex min-h-9 min-w-0 items-center gap-2 py-1 ps-3 pe-1">
         <Sparkles aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
@@ -89,10 +93,7 @@ export function AgentChangeLine({
             {open ? t("agent.change_hide") : t("agent.change_show")}
             <ChevronDown
               aria-hidden
-              className={cn(
-                "size-3 transition-transform duration-(--duration-fast) ease-out motion-reduce:transition-none",
-                open && "rotate-180",
-              )}
+              className={cn("size-3 transition-[rotate] spring-bouncy", open && "rotate-180")}
             />
           </Button>
         )}

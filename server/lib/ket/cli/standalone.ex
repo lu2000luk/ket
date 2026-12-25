@@ -105,8 +105,7 @@ defmodule Ket.CLI.Standalone do
         0
 
       {:error, message} ->
-        Prompt.status(:error, message, opts)
-        1
+        Remote.unreachable(message, opts)
     end
   end
 
@@ -120,8 +119,7 @@ defmodule Ket.CLI.Standalone do
         :shell
 
       {:error, message} ->
-        Prompt.status(:error, message, opts)
-        1
+        Remote.unreachable(message, opts)
     end
   end
 

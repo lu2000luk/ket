@@ -5,9 +5,15 @@
       host = System.get_env("KET_DEPS_HOST", "127.0.0.1")
       db = System.get_env("KET_TEST_PG_DB", "ket_test")
 
-      # shared-sandbox tests queue many writers on one connection: do not drop them when the machine is loaded
+      # shared-sandbox tests queue many writers on one connection, and an async test waits for another's uncommitted
+      # row with the same unique value (the org `acme`): do not drop them when the machine is loaded. ExUnit's timeout
+      # is the one that ends a test.
       {"postgres://ket:ket@#{host}:15432/#{db}",
-       pool: Ecto.Adapters.SQL.Sandbox, queue_target: 5_000, queue_interval: 10_000}
+       pool: Ecto.Adapters.SQL.Sandbox,
+       queue_target: 5_000,
+       queue_interval: 10_000,
+       timeout: 120_000,
+       ownership_timeout: :infinity}
 
     "libsql" ->
       dir = Path.join(Mix.Project.build_path(), "repo_test")

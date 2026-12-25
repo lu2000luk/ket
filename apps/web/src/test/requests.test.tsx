@@ -7,10 +7,21 @@ import type { CodeEditorProps } from "@/components/editor/monaco";
 import { boxPosition, categoryFill } from "@/components/requests/flamegraph";
 import { ApiError, type OpInput, type OpName } from "@/lib/api";
 import { t } from "@/lib/i18n";
+import type { RequestTraceDetail } from "@/lib/requests";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
 import { aiObsOps, REQUESTS } from "../../e2e/ai-obs.fixtures";
-import { edgeOps, requestOps } from "../../e2e/shots.requests";
+import { cloudflareTraceOps, otelOps } from "../../e2e/shots.otel";
+import {
+  cloudflareOps,
+  edgeOps,
+  RAY_BLOCKED,
+  REQ_CF,
+  REQ_CF_NOLOG,
+  REQ_WORKER,
+  requestOps,
+  workerDetail,
+} from "../../e2e/shots.requests";
 
 // Monaco needs a real browser: the KEX editor is a textarea speaking the same props
 vi.mock("@/components/editor", () => ({
@@ -434,6 +445,155 @@ describe("Railway's edge (27 §11, #568)", () => {
     const r = renderRoute(`${BASE}/requests`, { api: api() });
     await r.findByRole("table", { name: t("reqtrace.title") });
     expect(r.queryByRole("button", { name: t("reqtrace.edge.only") })).toBeNull();
+  });
+});
+
+describe("Cloudflare (28 §13-§14, #584)", () => {
+  // the harness' mock server answers HTTP; vitest's mock API wants the app's ApiError
+  const orNotFound = (name: string) => (i: OpInput) => {
+    try {
+      return call(cloudflareOps[name], i);
+    } catch {
+      throw new ApiError(404, "not_found", "nothing stored");
+    }
+  };
+  const cfApi = (over: Ops = {}) =>
+    api({
+      ...cloudflareOps,
+      "request_traces.get": orNotFound("request_traces.get"),
+      "cloudflare_edge.http_log": orNotFound("cloudflare_edge.http_log"),
+      ...over,
+    });
+  const edgeOf = (r: ReturnType<typeof renderRoute>) =>
+    r.findByRole("region", { name: t("reqtrace.edge.title") });
+
+  it("shows the Edge section: data center, ray id, statuses, cache and the Worker's run", async () => {
+    const r = renderRoute(`${BASE}/requests/${REQ_WORKER}`, { api: cfApi() });
+    const edge = await edgeOf(r);
+    for (const label of [
+      "reqtrace.cf.colo",
+      "reqtrace.cf.ray",
+      "reqtrace.cf.origin_status",
+      "reqtrace.cache",
+      "reqtrace.cf.outcome",
+      "reqtrace.cf.cpu",
+      "reqtrace.cf.wall",
+    ] as const)
+      expect(within(edge).getByText(t(label))).toBeTruthy();
+    expect(within(edge).getByText("checkout-api")).toBeTruthy();
+    expect(within(edge).getByText(/8f3a1c2d4e5f6071-FRA/)).toBeTruthy();
+    const open = within(edge).getByRole("link", { name: t("reqtrace.cf.open") });
+    expect(open.getAttribute("href")).toMatch(/^https:\/\/dash\.cloudflare\.com\/\?to=/);
+    // no Railway facts
+    expect(within(edge).queryByText(t("reqtrace.edge.replica"))).toBeNull();
+  });
+
+  it("draws the Worker's spans, else a synthetic bar from the HTTP row", async () => {
+    const real = renderRoute(`${BASE}/requests/${REQ_WORKER}?view=waterfall`, { api: cfApi() });
+    const tree = await real.findByRole("tree", { name: t("otel.waterfall") });
+    expect(within(tree).getByText("fetch ket.example.com")).toBeTruthy();
+    expect(within(tree).queryByText("cloudflare.edge FRA")).toBeNull();
+    real.unmount();
+
+    const drawn = renderRoute(`${BASE}/requests/${REQ_CF}?view=waterfall`, { api: cfApi() });
+    const bars = await drawn.findByRole("tree", { name: t("otel.waterfall") });
+    expect(within(bars).getByText("cloudflare.edge FRA")).toBeTruthy();
+    expect(within(bars).queryByText("edge.queue")).toBeNull();
+  });
+
+  it("reads the Worker's log lines by trace id and by each ray id", async () => {
+    const r = renderRoute(`${BASE}/requests/${REQ_WORKER}?view=logs`, { api: cfApi() });
+    expect(await r.findByText(/checkout started cart=/)).toBeTruthy();
+    const reads = r.api.calls
+      .filter((c) => c.name === "otel_logs.search")
+      .map((c) => c.input as { trace_id?: string; attributes?: { key: string; value: string }[] });
+    expect(reads.filter((i) => i.trace_id).length).toBe(1);
+    expect(reads.flatMap((i) => i.attributes ?? []).map((a) => a.value)).toEqual([
+      "8f3a1c2d4e5f6071",
+      "8f3a1c2b99aa0b1c",
+    ]);
+  });
+
+  it("reads the log lines of the parent ray the HTTP row names", async () => {
+    const parent = "8f3a1c2b99aa0b1d";
+    const d = structuredClone(workerDetail) as unknown as RequestTraceDetail;
+    const cf = d.edge?.http_log?.cloudflare;
+    if (cf) cf.parent_ray_id = parent;
+    const r = renderRoute(`${BASE}/requests/${REQ_WORKER}?view=logs`, {
+      api: cfApi({ "request_traces.get": d }),
+    });
+    await r.findByText(/checkout started cart=/);
+    const rays = r.api.calls
+      .filter((c) => c.name === "otel_logs.search")
+      .flatMap((c) => (c.input as { attributes?: { value: string }[] }).attributes ?? []);
+    expect(rays.map((a) => a.value)).toContain(parent);
+  });
+
+  it("offers Open, the trace id and the request id on every row, the ray id on Cloudflare's", async () => {
+    const labels = async (ops: Ops) => {
+      const r = renderRoute(`${BASE}/requests`, { api: cfApi(ops) });
+      const table = await r.findByRole("table", { name: t("reqtrace.title") });
+      const row = await waitFor(() => {
+        const el = table.querySelector("tr[data-row]");
+        if (!el) throw new Error("no row yet");
+        return el;
+      });
+      fireEvent.contextMenu(row);
+      const menu = await r.findByRole("menu");
+      const names = within(menu)
+        .getAllByRole("menuitem")
+        .map((m) => m.textContent ?? "");
+      r.unmount();
+      return names.join("|");
+    };
+    const list = (edge: object) => ({
+      "request_traces.list": { requests: [{ ...workerDetail.trace, ...edge }], next: null },
+    });
+    const cf = await labels(list({}));
+    for (const k of [
+      "menu.open",
+      "reqtrace.copy_trace",
+      "reqtrace.cf.copy_ray",
+      "menu.copy_id",
+    ] as const)
+      expect(cf).toContain(t(k));
+    const direct = await labels(list({ edge_kind: null, edge_request_id: null }));
+    expect(direct).toContain(t("reqtrace.copy_trace"));
+    expect(direct).not.toContain(t("reqtrace.cf.copy_ray"));
+  });
+
+  it("says what to turn on when no HTTP row arrived", async () => {
+    const r = renderRoute(`${BASE}/requests/${REQ_CF_NOLOG}`, { api: cfApi() });
+    expect(await r.findByText(t("reqtrace.cf.unavailable"))).toBeTruthy();
+  });
+
+  it("opens a blocked request from the ray link, with the action and the rule", async () => {
+    const r = renderRoute(`${BASE}/requests?edge=${RAY_BLOCKED}`, { api: cfApi() });
+    const edge = await edgeOf(r);
+    expect(r.router.state.location.pathname).toBe(`${BASE}/requests/${RAY_BLOCKED}`);
+    expect(within(edge).getAllByText(/Block scanners on the AI proxy/).length).toBeGreaterThan(0);
+    expect(r.api.calls.some((c) => c.name === "railway_edge.http_log")).toBe(false);
+  });
+
+  it("filters by the edge's kind, in both lists", async () => {
+    const r = renderRoute(`${BASE}/requests?edge_kind=cloudflare`, { api: cfApi() });
+    await r.findByRole("table", { name: t("reqtrace.title") });
+    const kept = r.api.calls.find((c) => c.name === "request_traces.list")?.input;
+    expect(kept).toMatchObject({ edge_kind: "cloudflare" });
+    r.unmount();
+
+    const only = renderRoute(`${BASE}/requests?edge_only=1&edge_kind=cloudflare`, { api: cfApi() });
+    const grid = await only.findByRole("table", { name: t("reqtrace.edge.logs") });
+    await waitFor(() => expect(within(grid).getAllByRole("row").length).toBe(3));
+  });
+
+  it("a trace marks the Worker's spans and links to the kept request of the same trace id", async () => {
+    const r = renderRoute(`${BASE}/traces/4bf92f3577b34da6a3ce929d0e0e4736`, {
+      api: api({ ...otelOps, ...cloudflareTraceOps }),
+    });
+    const link = await r.findByRole("link", { name: t("reqtrace.trace_link") });
+    expect(link.getAttribute("href")).toContain(`/requests/${REQ_WORKER}`);
+    expect(r.getAllByText("Cloudflare").length).toBeGreaterThan(0);
   });
 });
 

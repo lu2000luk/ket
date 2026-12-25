@@ -1,0 +1,19 @@
+{
+  "vars_schema": {
+    "type": "object",
+    "properties": {
+      "processor": {
+        "type": "boolean",
+        "description": "You also process personal data on behalf of customers (Art 30(2))",
+        "default": true
+      },
+      "controllers": {
+        "type": "string",
+        "description": "The customers you process data for, or where that list is kept",
+        "default": "the customers with a data processing agreement, listed in the register of agreements",
+        "maxLength": 5000
+      }
+    }
+  },
+  "filled_by": {}
+}

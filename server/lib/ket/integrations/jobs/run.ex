@@ -7,5 +7,9 @@ defmodule Ket.Integrations.Jobs.Run do
   use Oban.Worker, queue: :integrations, max_attempts: 1
 
   @impl Oban.Worker
-  def perform(%Oban.Job{args: %{"run_id" => id}}), do: Ket.Integrations.perform_run(id)
+  def perform(%Oban.Job{args: %{"run_id" => id}}), do: snooze(Ket.Integrations.perform_run(id))
+
+  # a kind that works in slices (a rate-limited backfill): the same run goes on after `s` seconds
+  defp snooze({:more, s}), do: {:snooze, max(s, 1)}
+  defp snooze(:ok), do: :ok
 end

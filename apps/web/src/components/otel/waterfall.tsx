@@ -41,7 +41,7 @@ const color = (i: number | undefined) => `var(--chart-${i ?? 1})`;
 
 /** A bar's fill; a cached span's is mixed toward the surface (lighter in light mode, dimmer in dark). */
 export const fill = (c: string, faded: boolean) =>
-  faded ? `color-mix(in oklch, ${c} 40%, var(--card))` : c;
+  faded ? `color-mix(in oklab, ${c} 40%, var(--card))` : c;
 
 /** The stripes of a span that ran after the response was sent (flamegraph and waterfall). */
 export const HATCH =
@@ -211,7 +211,7 @@ export function Waterfall({ trace, decor }: { trace: Trace; decor?: WaterfallDec
                       <ChevronRight
                         aria-hidden
                         className={cn(
-                          "size-3 transition-transform duration-(--duration-fast)",
+                          "size-3 transition-[rotate] spring-bouncy",
                           !collapsed.has(s.span_id) && "rotate-90",
                         )}
                       />

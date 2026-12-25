@@ -5,7 +5,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Choice } from "@/components/data/parts";
+import { ErrorFix } from "@/components/error-fix";
 import { Facts, SidePanel } from "@/components/page";
+import { ConfirmButton } from "@/components/settings/kit";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -14,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const SENDERS = ["client", "server", "scripts", "dashboard", "imports", "krm"] as const;
 const TYPES = ["string", "number", "integer", "boolean", "object", "array", "any"] as const;
@@ -152,10 +154,10 @@ function PermissionForm({
   const [windowS, setWindowS] = useState(rule?.rate_limit?.window_s ?? 60);
   const [by, setBy] = useState(rule?.rate_limit?.by ?? "sender");
   const [enabled, setEnabled] = useState(rule?.enabled ?? true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const opts = {
     onSuccess: () => toast.success(t("perm.saved")),
-    onError: (e: unknown) => setError(errorMessage(e)),
+    onError: (e: unknown) => setError(e),
   };
   const save = useOpMutation("event_permissions.set", opts);
   const remove = useOpMutation("event_permissions.delete", opts);
@@ -307,26 +309,20 @@ function PermissionForm({
           {t("perm.enabled")}
         </Label>
       </fieldset>
-      {error && (
-        <p role="alert" className="text-body text-destructive-foreground">
-          {error}
-        </p>
-      )}
+      <ErrorFix error={error} className="text-body" />
       {canWrite && (
         <div className="flex gap-2">
           <Button type="submit" size="sm" loading={save.isPending}>
             {t("common.save")}
           </Button>
           {rule && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              loading={remove.isPending}
-              onClick={() => remove.mutate({ project_id: projectId, pattern: name })}
-            >
-              {t("perm.remove")}
-            </Button>
+            <ConfirmButton
+              label={t("perm.remove")}
+              title={t("perm.remove_title", { pattern: name })}
+              description={t("perm.remove_body")}
+              pending={remove.isPending}
+              onConfirm={() => remove.mutate({ project_id: projectId, pattern: name })}
+            />
           )}
         </div>
       )}

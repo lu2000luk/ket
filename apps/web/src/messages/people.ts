@@ -9,7 +9,6 @@ export const peopleEn = {
   "cohort.id_type": "Id type",
   "cohort.ids": "Ids",
   "cohort.match_prefix": "Users matching",
-  "cohort.more": "More actions",
   "cohort.no_members_body": "Refresh the cohort, or widen its rules.",
   "cohort.refresh_failed": "The last refresh failed",
   "cohort.version": "Version",
@@ -115,9 +114,7 @@ export const peopleEn = {
   "user.dsr_erase_body":
     "Every event, property, User Store key and derived value of this user is deleted in every store. This cannot be undone.",
   "user.dsr_erase_filed": "Erasure requested ({id})",
-  "user.dsr_erase_help": "Type it exactly to confirm.",
   "user.dsr_erase_title": "Erase this user's data?",
-  "user.dsr_erase_type": "Type {label} to confirm",
   "user.dsr_export": "Export data",
   "user.dsr_none": "No requests",
   "user.dsr_none_body": "Export or erase this user's data from the buttons above.",

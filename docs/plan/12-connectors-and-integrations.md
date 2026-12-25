@@ -103,6 +103,7 @@ Each kind is a module implementing `Ket.Integrations.Kind` (`config_schema/0`, `
 | `benchmark_source` | in | model and provider benchmark data synced on a schedule (interval, cron or manual) into persisted snapshots: kinds `artificial_analysis`, `openrouter_stats` (16 §13, R-35) |
 | `release_source`, `artifact_source`, `git_source` | in (git: in + out) | forge releases, debug artifacts and the primary git repository (14 Part A, R-32) |
 | `survey_source` | in | form platform definitions and responses as Ket surveys (14 Part B, R-32) |
+| `ket_peer` | in | another Ket instance: its shared data and Ops (kind `ket`, 21 Part B, #411) |
 
 Catalog (v1):
 
@@ -112,12 +113,12 @@ Catalog (v1):
 | `webhook` (Standard Webhooks signed), `pagerduty`, `grafana_irm`, `alertmanager` | `notification_channel`, `alert_sink` | §4.3 |
 | `n8n`, `node_red`, `activepieces`, `windmill`, `workflow` (any HTTPS URL) | `script_source`, `notification_channel` | §5 |
 | `otlp` | `telemetry_sink` | §6.3 |
-| `grafana` | `annotation_sink`, `alert_source`, `notification_channel` (via its IRM URL) | §7 |
+| `grafana` | `annotation_sink`, `annotation_source` (22 §21), `alert_source`, `notification_channel` (via its IRM URL) | §7 |
 | `prometheus`, `loki`, `tempo` | `data_source` (+ `alert_source` for Prometheus via Alertmanager) | §7.2 |
 | `alertmanager_receiver` | `alert_source` | §10.3 |
-| `cap` | `event_source` (aggregates), token verification | §8 |
+| `cap` | `event_source` (aggregates), `token_verification`, `alert_source` | §8 |
 | `plausible`, `umami`, `matomo`, `posthog` | `event_source` | §9 |
-| `uptime_kuma` | `event_source` (heartbeats), `status_target` | §10.1 |
+| `uptime_kuma` | `alert_source`, `event_source` (heartbeats), `status_target` | §10.1 |
 | `sentry`, `glitchtip` | `event_source` (crashes), issue-state write-back, `notification_channel` (forward) | §10.2 |
 
 R-40 (21 §3) adds the capabilities `otel_pull`, `otel_backfill`, `otel_federated` and `ket_peer`, widens `telemetry_sink` (vendor encoders, forward rules, product metrics), extends `prometheus`, `loki` and `tempo` with pull, backfill and export, and adds the kinds `jaeger`, `zipkin`, `openobserve`, `signoz`, `uptrace`, `hyperdx`, `otel_clickhouse`, `elastic_apm`, `datadog`, `honeycomb`, `newrelic`, `axiom`, `grafana_cloud`, `dynatrace`, `betterstack` and `ket` (another Ket instance, 21 Part B), each with a capability matrix.
@@ -160,9 +161,9 @@ As built (#230): all 15 Ops are org-scoped paths (`/api/v1/orgs/:org_id/integrat
 - Imported data needs no new API: it lands in Ket's own stores (§9.5) and reaches `ctx.user`, cohorts and flags like SDK data.
 - Cap token checks: `utils.cap.verify("<integration name>", token)` (§8.3), allowed in every hook class (it is a short call to the customer's own Cap server, bounded by the hook deadline).
 
-Types (added to `packages/script-types/index.d.ts` and the 03 §7 block together by #232 and #242; shown here unchecked until then):
+Types (in `packages/script-types/index.d.ts` and the 03 §7 block since #232 and #242; `verify` resolves to `CapResult`, §8):
 
-```ts nocheck lands with roadmap #232 and #242
+```ts nocheck excerpt, the full types are in 03 §7
 interface NotifyMessage { title: string; text: string; severity?: "critical" | "error" | "warning" | "info"; url?: string; dedupKey?: string }
 interface Utils {
   notify(integration: string, msg: NotifyMessage): Promise<{ ok: true } | { ok: false; error: string }>;
@@ -373,6 +374,8 @@ An `alert_source` integration owns an incoming endpoint. Its payload is normaliz
 - External workflows (§5): an integration route of kind `n8n`/`node_red`/`activepieces`/`windmill`/`workflow`.
 - Journeys: a script handler may call any journey Op, and once R-28 journeys have a webhook entry node it can name the integration directly; this plan adds no journey trigger of its own (05 is not edited here).
 
+As built (#242, #247, Milestone H): the shared half of every `alert_source` kind is `Ket.Integrations.AlertSource` (moved out of the `grafana` kind): `record/4` opens and resolves incidents, forwards them when `forward` is on, and queues the `webhooks.receive:<name>` handlers of an env install with `{source, status, incidents, raw}`. Test notifications reach only the handlers. `Ket.AlertRules.settle_external/2` closes the open incidents of one install that a test picks (a monitor the status page shows up again, an attack notice that ran out); `AlertSource.settle/2` forwards those resolves when `forward` is on. A monitor put under maintenance resolves through `close_external/3` and is not forwarded. An install of which only a part fails (one of several share links, the push but not the status page) is `degraded`, not `failing`: a failing install is not polled. Incident source `cap` is new. An install whose kind gained an inbound scheme later gets its endpoint at the next save.
+
 ## 5. External script sources (n8n, Node-RED, Activepieces, Windmill)
 
 ### 5.1 Model: a third script runtime
@@ -455,6 +458,10 @@ Licences, for the docs: n8n is under the Sustainable Use License (not OSI open s
 - **`packages/n8n-nodes-ket`** (npm `@ket/n8n-nodes-ket`, MIT, keyword `n8n-community-node-package`, built with `@n8n/node-cli`, no runtime dependencies so it can pass n8n's verified-node rules): credentials `KetApi` (Ket URL + `sk`/`sat` key); a declarative **Ket** node over the REST API (capture event, identify, get/set user properties, User Store get/set/incr, flag get/set state, trigger a job, ack/resolve an incident, deploy a script, run an insight) generated from the OpenAPI subset; a programmatic **Ket Trigger** node whose webhook lifecycle (`checkExists` / `create` / `delete`) creates, updates and deletes an external script bound to the n8n production URL for the eligible hooks the user picks, and verifies Ket's signature in the node. Publishing to npm (and the n8n creator portal, which requires GitHub Actions provenance) is a manually triggered workflow, like the binaries (R-25).
 - **`packages/activepieces-piece-ket`** (npm `@ket/piece-ket`, MIT, `@activepieces/pieces-framework`): the same actions with `createAction`, and a `TriggerStrategy.WEBHOOK` trigger whose `onEnable` registers `context.webhookUrl` as an external script and `onDisable` removes it. Installed on self-hosted Activepieces from Settings → My Pieces → Install Piece by npm name.
 - Node-RED and Windmill: importable flow / script templates in `docs/guides/integrations/` (signature check, calling Ket's REST API with the OpenAPI client). A Node-RED node package is a later row if asked (scoped name rule for new Node-RED modules noted).
+
+As built (Milestone H, #234): both packages have the same 21 actions, written once in `scripts/automation-nodes/operations.mjs`; `generate.mjs` checks them against `server/priv/openapi/ket.json` and writes the n8n properties, the piece's actions and a copy of the shared external-script client into each package (`--check` in the `js` CI job). Deviations: the packages are outside the pnpm workspace with their own npm lockfiles, because n8n and Activepieces ship large SDKs with their own TypeScript pins; the credential also holds the organization, project and environment ids (an `sk` cannot ask `/me`) and the signing secret; the trigger creates the project's `n8n` / `activepieces` integration when it is missing (never with a loopback address); "trigger a job" is `script_schedules.run`, since `jobs.enqueue` has no public Op; `journeys.node` answers with the workflow's last node, because n8n's Respond to Webhook node refuses custom triggers; a test in the editor uses a second script that is never deployed and gets the latest matching event or a sample through `scripts.test`; an n8n with a custom `N8N_ENDPOINT_WEBHOOK` needs the Webhook node (the integration always calls `/webhook/`). The piece is published as one bundled file without dependencies, like the official pieces. CI job `automation-nodes`; `automation-nodes.yml` (`workflow_dispatch` only) publishes with npm provenance. Tests run the built packages against a fake that checks every request with the OpenAPI document; a server test runs the trigger's calls with a real `sk`. Both triggers add the signed `webhook-id` to their output as `delivery_id`, for dropping duplicates; the n8n trigger warns in the log when the existing integration has another address. n8n and Activepieces run `delete` / `onDisable` before they publish a change, so a republish replaces the script. Nothing was published and no live n8n or Activepieces was used. The Node-RED and Windmill templates are in `docs/admin/integrations/` (#233).
+
+As built (Milestone H, #233): `Ket.Scripts.External` (manifest, delivery, tests), `Ket.Integrations.ScriptSource` (URLs, auth, signature) and the kinds in `Ket.Integrations.Kinds.ScriptSources` (category `automation`, also `notification_channel`: `alert_route` receives alerts and `utils.notify` as signed `ket.notification` requests). An external script is a normal script with runtime `external` whose one source file is `ket.external.json` (`{hooks, external}`), so versions, git, deploy requests, canaries and the CLI (`scripts/<slug>/ket.external.json`) needed no second path. Deviations: `external.target` (`script`, `flow`, `route`) picks the Windmill endpoint; a full `url` must be on the install's own origin; `mode` follows the hooks (`journeys.node` = `reply`, everything else `async`) and a script cannot mix both; a journey node must be `execution: durable`; the `webhook-id` of a durable delivery is derived from its idempotency key (the `inv_` id of each attempt is in the body); `org`, `project` and `env` in the body are ids; `ctx_url` carries a random token stored as its SHA-256 (`KET_EXTERNAL_HOOK_CTX_TTL_S`, single use, expired ones deleted hourly) instead of a signed URL and is null without `KET_PUBLIC_URL`; the size and timeout ceilings are `KET_EXTERNAL_HOOK_MAX_BYTES` and `KET_EXTERNAL_HOOK_MAX_TIMEOUT_MS`; `Retry-After` counts up to 1 h; 410 pauses the version's deployments in that environment and marks the integration `failing`; the per-integration breaker counts only an unreachable tool, timeouts and 5xx; Activepieces' newer 408 is a timeout like its 204; `pii: "full"` is the `pii` capability, granted at deploy like any other; a `scripts.test` of an external script needs a member's approval when a model asks for it, because the workflow really runs. `scripts.test_cases` refuses external scripts. Guides: `docs/scripts/external-scripts.md` and one page per tool in `docs/admin/integrations/`, with the Node-RED flow and the Windmill script. Tests use a local HTTP fake that verifies the signature; no live tool was called. #234 (the n8n and Activepieces packages) builds on `scripts.create`, `script_versions.create` and `script_deployments` as they are.
 
 ## 6. OpenTelemetry
 
@@ -540,6 +547,16 @@ Decision: **both** a zero-install path and a plugin.
 
 As built (#239): `insights.frame` is env-scoped like the other insight Ops (`POST /api/v1/environments/:env_id/insights/frame`), takes exactly one of `insight_id`, `ast`, `ketql` (shorthand for `sql` with dialect `ketql`) or `sql`, and reuses `insights.export`'s source, masking and table shaping (wide or long, 100 000 rows). `from`/`to` take epoch ms or ISO 8601 and become `date_from`/`date_to`; `interval_ms` becomes the largest of minute..month that fits; explicit `variables` win. Output `{fields: [{name, type: time|number|string}], rows, records?, meta}` with times in epoch ms; `records: true` adds row objects for Infinity's root selector. Shipped in `deploy/grafana-examples/` (outside the monitoring overlay's mounted `deploy/grafana`): `ket-infinity.yaml`, `ket-dashboards.yaml` and the example `ket-product.json`; guide `docs/guides/integrations/grafana.md`. The Ket plugin is #240 (not built here); it can call `insights.frame` unchanged.
 
+As built (Milestone H, #240): `packages/grafana-datasource`, plugin id `ket-ket-datasource`, Grafana ≥ 11.6.
+
+- **Backend** (`pkg/`, `grafana-plugin-sdk-go` 0.303.3, Go 1.27.4 pinned in the package's own `mise.toml`, not the root's): insight and KetQL queries through `insights.frame`, annotation queries through `annotations.list` (time, timeEnd, title, text, tags; paged up to the query's limit), the picker through `insights.list` and completion through `sql.schema` as resource calls. No Op changed. *Time series* (default) sorts by time and turns text columns into labels, so alert rules get one instance per series; *Table* and *Long table* keep rows. Errors are downstream errors that name the fix.
+- **Settings**: URL, key, `envId` (empty: `current`, for an env-bound key), `projectId` (else looked up with `environments.get`), `timeout`, `maxResponseMB`, `maxConcurrentQueries`, private CA, skip TLS verification.
+- **Variables**: `{name:Type}` in KetQL binds the dashboard variable of the same name through `params` (lists for `Array(…)`); `$name` is replaced in the text with quotes escaped, multi-value ones as a quoted list. Query variables use the same editor.
+- **Not `@grafana/create-plugin`**: its scaffold (webpack, jest, `@grafana/*` packages) would add several hundred packages to the workspace. `scripts/build.mjs` bundles with the workspace's esbuild into the AMD module Grafana loads, `src/grafana.d.ts` types the used part of Grafana's packages (checked against 11.6.16 and 13.4.0), and the Go build runs for linux and macOS (amd64, arm64) and windows amd64.
+- **Signing**: unsigned by default. `pnpm run sign --rootUrls …` runs `@grafana/sign-plugin` 4.0.0; Grafana signs only ids that start with the operator's Grafana Cloud org slug, so `--id <org>-ket-datasource` builds the plugin under another id.
+- **Distribution**: manual workflow `.github/workflows/grafana-datasource.yml` (R-25) releases the zip as `grafana-datasource-v<version>`; CI job `grafana-datasource` runs both test suites and builds the zip. Example provisioning: `deploy/grafana-examples/ket-datasource.yaml`.
+- The smoke check ran on Grafana OSS 11.6.16 and 13.4.0 with a fake Ket: unsigned loading, health, panels, a query variable, annotations and a firing alert rule. Raw backend SQL (`sql.dialect`) is not offered in the editor; a saved SQL insight covers it.
+
 ### 7.2 Prometheus, Loki and Tempo as data sources
 
 New connector driver kinds (03 §12) owned by `prometheus` / `loki` / `tempo` integrations: base URL, auth (Basic, Bearer, Grafana Cloud instance id + access-policy token), optional tenant header `X-Scope-OrgID` (Loki, Tempo, Mimir). Kind ops:
@@ -564,7 +581,7 @@ As built (#241): the drivers are `Ket.Connectors.Prometheus`, `.Loki` and `.Temp
 - **Grafana → Ket**: the `grafana` kind with `alert_source` gives a webhook contact point URL (Grafana Alerting "Webhook" integration). Ket verifies Grafana's HMAC: header `X-Grafana-Alerting-Signature`, hex HMAC-SHA256 of the body, or of `timestamp:body` when the timestamp header is configured ([docs](https://grafana.com/docs/grafana/latest/alerting/configure-notifications/manage-contact-points/integrations/webhook-notifier/)); new `Ket.Webhooks.Verify` scheme `grafana` (the existing `hmac` scheme plus the optional timestamp, ±5 min). Each element of `alerts[]` becomes an incident keyed by its `fingerprint`, `status` firing/resolved, labels and annotations kept, `generatorURL`/`dashboardURL` linked; handlers per §4.7.
 - **Ket → Grafana**: the `grafana_irm` channel (§4.3), or the `alertmanager` channel pointed at the Alertmanager Grafana uses.
 
-As built (#239): kind `grafana` (`Ket.Integrations.Kinds.Grafana`, provides `alert_source`, `annotation_sink`, `notification_channel` through an optional `irm_url` as the `grafana_irm` kind sends it). Its config `signature_header`/`timestamp_header` are copied to the inbound endpoint on create and update (a cleared one returns to the default). Incidents are keyed `grafana:<fingerprint>` (a hash of the labels without one), labels keep annotations as `annotation.<key>` and links as `url.generator|dashboard|panel|silence`; `severity` maps critical/error/warning/info (page/high/fatal → critical, warn/medium → warning, low/none → info, else error). A repeat of a firing alert counts up the open incident. `forward: true` sends new and resolved incidents through the scope's default routes (`Ket.AlertRules.forward_external/2`; `close_external/3` returns what `resolve_external/3` resolved). Script handlers (`webhooks.receive:<install name>`) run only for env installs, best effort (incidents are recorded first).
+As built (#239): kind `grafana` (`Ket.Integrations.Kinds.Grafana`, provides `alert_source`, `annotation_sink`, `notification_channel` through an optional `irm_url` as the `grafana_irm` kind sends it). Its config `signature_header`/`timestamp_header` are copied to the inbound endpoint on create and update (a cleared one returns to the default). Incidents are keyed `grafana:<install id>:<fingerprint>` (a hash of the labels without one), labels keep annotations as `annotation.<key>` and links as `url.generator|dashboard|panel|silence`; `severity` maps critical/error/warning/info (page/high/fatal → critical, warn/medium → warning, low/none → info, else error). A repeat of a firing alert counts up the open incident. `forward: true` sends new and resolved incidents through the scope's default routes (`Ket.AlertRules.forward_external/2`; `close_external/3` returns what `resolve_external/3` resolved). Script handlers (`webhooks.receive:<install name>`) run only for env installs, best effort (incidents are recorded first).
 
 ### 7.4 Annotations
 
@@ -573,6 +590,8 @@ The `grafana` kind with `annotation_sink`: base URL, a service account token wit
 R-41 (22 §21) makes this two-way: the `grafana` kind also pulls annotations (`annotation_source`, a 60 s poll with loop prevention by `ket:id:` tags), Ket annotations of every kind (manual ones included) are pushed, updated and deleted, and the Ket data source plugin (#240) answers annotation queries.
 
 As built (#239): `Ket.Integrations.Annotations` maps bus events (`script.canary_*`, `script.quarantined` → `deploys`; `flags.rules_changed`, `flag.rollout_halted`, `flag.scheduled_change_failed` → `flags`; `experiment.started|stopped|concluded` → `experiments`) and takes direct `Ket.Integrations.annotate/3` calls where the bus has no event: script deploys and rollbacks (`Ket.Scripts.Deployments`, after commit), release deploys (`Ket.Crashes.Releases.deploy/4`) and incident transitions (`Ket.AlertRules`: a point on firing, a region on resolve, every source). Config `events` picks kinds (`deploys flags releases experiments incidents`, default all), `tags` adds tags; tags are `ket`, the env slug, the kind, then details (`script:<slug>`, `release:<version>`, the bus type, the incident source and severity). One Oban job per install (queue `integrations`, 8 attempts, exponential backoff); kinds implement the new optional `annotate/3` callback. Not built: AI routing changes (no event exists yet) and release creation (only deploys); the two-way pull, update and delete of R-41 (`annotation_source`) and manual annotations stay with their row and plug in at `Annotations`.
+
+As built (#432): two-way, see 22 §21; the `events` setting and the bus mapping above are replaced by `annotation_kinds` over the rows of `Ket.Annotations`.
 
 ## 8. Cap (proof-of-work CAPTCHA)
 
@@ -586,6 +605,16 @@ Cap ([repo](https://github.com/tiagozip/cap), docs at trycap.dev) is self-hosted
 - **Push (optional)**: capd's signed webhooks (`cap-signature: t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<body>">`, `cap-webhook-id`, body `type` ∈ `cap.event`, `cap.digest`, `cap.test`, `cap.update`, `cap.security`, `cap.instance`, [webhooks.md](https://github.com/tiagozip/cap/blob/main/docs/guide/capd/webhooks.md)) are received as incidents/notifications (`cap.security`) and as a trigger for an immediate poll; the signature is the `stripe`-style scheme on a different header, added as Verify scheme `cap`. Whether `cap.event` carries a per-verification record is not documented; #242 checks the capd source and, if it does, counts it live.
 - **Token verification**: `utils.cap.verify(<integration>, token)` and Op `cap.verify` call `POST <capd>/<siteKey>/siteverify {secret, response}` (reCAPTCHA-shaped; `{success: true}` or `{success: false, error}`; tokens are single-use) with the site key's secret from the integration credentials ([siteverify.js](https://github.com/tiagozip/cap/blob/main/capd/src/siteverify.js)). Example: an `http.route` or `ai.onRequest.beforeSend` handler that blocks unauthenticated AI calls without a valid Cap token. The verification result is not stored beyond the invocation log.
 - **Uses**: Cap tiles on dashboards (solve rate, failure rate, challenges by country), alert rules on `import.cap.failed_ratio`, and the web analytics page shows bot-challenge stats next to traffic when both exist for a host.
+
+As built (#242, Milestone H; read against capd 4.1.5, `main` at 8d4da058): kind `cap` (`Ket.Integrations.Kinds.Cap`), numbers through `Ket.Integrations.Imports.Aggregates` (`imported_aggregates`, replace on re-read).
+
+- **`cap.event`** does carry one challenge per record, but it is not counted live: capd sends only the events matching each webhook's conditions and drops some above its queue limit, so a sum would disagree with capd's own statistics. `cap.event` and `cap.digest` start an early poll, at most one a minute. `cap.security` opens an incident per advisory; the attack types of 4.1 (`cap.account_attack`, `cap.account_sms_fraud`, `cap.account_send_held`) open a warning that ends 30 minutes after the last notice, without account or IP in the labels.
+- **Schedule**: capd's days and hours are UTC (not the project timezone), so `yesterday` is read once more after 00:10 UTC. A gap longer than a day is filled from the daily series; backfilled days already held by the hour are left alone.
+- **Countries**: with an API key `geo-stats` is all-time, so the import stores each country's growth since the day's first poll; a share link's `geo-stats` follows its duration.
+- **Share links** do not reveal the site key: the dimension is `share:<hash12>` with the key's name kept in the cursor. Several links or keys fit one install.
+- **Tokens**: `utils.cap.verify` and `cap.verify` resolve to `{success, error, unavailable, action, riskFlags, behavior}`; an unreachable capd is `unavailable: true` instead of an exception, so the script picks fail open or closed.
+- **Reading**: Op `imported_metrics.query` (new; also read by the widgets `cap.overview`, `cap.countries` and `uptime.monitors`), alert metrics `import.cap.failed_ratio` and `import.value` (any imported metric). The web view (version 2) has a Cap tile, shown only where a `cap` install exists; it is per environment, as capd reports no host.
+- Not built: `import.lag` (belongs to the event imports, #244/#245) and rows per `cap.event`. Guide: `docs/admin/integrations/cap.md`.
 
 ## 9. Analytics imports and "Ket as a non-collector"
 
@@ -668,6 +697,38 @@ Seams left for later rows: Umami and Matomo adapters (#244) and Plausible (#245)
 bring theirs), the aggregate-only notice (#245), the `import.lag` alert metric and freshness `degraded`, ingest stats
 and usage split by `source`, cohorts counting the primary source, and the DSR page's link to the source's own delete.
 
+As built (Milestone H, #244, #245): kinds `umami`, `matomo` and `plausible` (`Ket.Integrations.Kinds.*`) poll on
+`poll_ms/1` through the existing sync cron; `Imports.Client` paces requests, waits short 429s and turns a long one into
+`{:more, stats, cursor, seconds}`, which snoozes the run. A live poll and a backfill write different keys of one cursor
+(`Integrations.merge_cursor/2`). Overlapping reads are removed before the write by `Imports.unseen/2` (one bounded
+lookup of stored uuids per batch, `Dedupe.stored/3`), because the uuid dedupe of the store only collapses inside its own
+window. When that read fails, or the node's analytics writes are a whole poll behind, the poll fails with its cursor
+unmoved. Requests are paced per credential and node, not per run. `integrations.create` refuses an analytics import
+without an environment (`Imports.placed/3`). Session ids are name-based but UUIDv7-shaped, so session pruning by time works.
+
+- **Umami**: windows are halved above `window_events` or when Umami caps the count; event data is one request per event,
+  at most `max_detail_requests` per window. When one fails, the events before it are written and the window is read again.
+- **Matomo**: action id = idVisit, time, type, content hash and an occurrence number (not the action index, which moves
+  when Matomo reorders). Visits Log off: cursor `mode: aggregates`, `degraded`, Reporting API totals every
+  `aggregate_interval_s`; every poll asks for the log first and returns to visits by itself.
+- **Plausible**: `imported_aggregates` metrics `visitors, visits, pageviews, bounces, duration_s, events` by hour and,
+  with the suffix `_day`, by day (visitors cannot be added up over hours); dims have one key (region and city also
+  `within`, the country). Budget: 540 requests per UTC hour and API key over every install, backfills stop at 80 %. A
+  live poll starts the day before the last day every breakdown was read on, at most `catch_up_days` back.
+- **Reading** (§9.5): `Ket.Insights.Aggregates` answers `insights.query` trends and `insights.web` for a source with
+  `aggregate_only`; everything else is `invalid_input` with `details.reason: "aggregate_only"`, which the dashboard shows
+  as the notice. New Op `insights.sources` lists the sources for the pickers. Disabled installs stay readable, deleted
+  ones until another install of the kind exists. Visitors of several days are the sum of the
+  days.
+- **Freshness** (§9.6): lag is the time since the last complete poll, not the age of the newest event (a quiet site is
+  not degraded); above 3 × the interval (from its creation before the first poll), or after a failed poll (cursor
+  `error`), the install is `degraded`. `import.lag` is in the alert catalog. Scheduled runs
+  are pruned after 2 days.
+- **Consent** (§9.3): `consent_basis` has a third value, `source_collected_marketing` (analytics and marketing bits), because
+  the analytics bit alone drops every campaign tag at ingest.
+- Left for later: cohorts by primary source, ingest stats and usage split by `source`, the DSR page's link to the source
+  tool, a `$other` bucket for aggregate breakdowns, and attribution, journeys and release adoption by source.
+
 R-42: ELT sources (23 Part D) reuse this section's runs, cursors, overlap windows and insert tokens for synced tables, and the pipelines catalog (23 §6.9) shows every import next to sources and destinations.
 
 ## 10. Ops tools
@@ -678,6 +739,8 @@ Uptime Kuma 2.x has no REST admin API (admin is socket.io only; a small REST API
 
 - **In**: a Kuma "Webhook" notification pointed at the integration's inbound URL (Kuma can add headers, so the endpoint uses Basic auth). Payload `{heartbeat: {monitorID, status (0 down, 1 up, 2 pending, 3 maintenance), time, msg, ping, duration, …}, monitor, msg}` → incidents keyed by monitor id (down fires, up resolves, maintenance silences) and handlers per §4.7. Optionally a public status page (`GET /api/status-page/heartbeat/<slug>`, no auth) is polled every minute for ping history into `imported_aggregates` (`uptime.ping`, `uptime.up` per monitor) for dashboards.
 - **Out** (`status_target`): Ket pushes its own health to a Kuma **Push** monitor: `GET <kuma>/api/push/<token>?status=up|down&msg=<text>&ping=<ms>` every 60 s (match the monitor's heartbeat interval) from the jobs role; `down` with the failing roles in `msg` when `Ket.Health` reports a role unready; `ping` = the readiness probe's app-DB + analytics round trip. If Ket is down entirely, the missing push is what Kuma alerts on.
+
+As built (#247, Milestone H; read against Uptime Kuma 2.5.13, `master` at 40e3957c): kind `uptime_kuma` (`Ket.Integrations.Kinds.UptimeKuma`), inbound scheme `basic`. Kuma sends no notification on the way into maintenance and never repeats a lost one, so with a status page set the poll also resolves an incident whose monitor is up there. The page keeps 100 heartbeats per monitor; pending and maintenance beats do not count in `uptime.up`. The push is an optional kind callback (`heartbeat/2`) run by the cron job `Ket.Integrations.Jobs.Heartbeat` every minute from the jobs role, at the install's `push_interval_s` (60 s or more); it asks every node for its readiness checks, not only its own. Kuma answers a refused push with HTTP 200 or 404 and `ok: false`, which counts as a failed health check. Guide: `docs/admin/integrations/uptime-kuma.md`.
 
 ### 10.2 Sentry and GlitchTip (pull crashes)
 
@@ -700,6 +763,8 @@ As built (#246): kinds `sentry` and `glitchtip` (`Ket.Crashes.Imports.{Sentry,Gl
 - **In** (`alertmanager_receiver`): a `webhook_config` receiver URL with `http_config` Bearer credentials (new Verify scheme `bearer`: constant-time compare of `Authorization: Bearer <secret>`). Payload `version: "4"`, `groupKey`, `status`, `alerts[{status, labels, annotations, startsAt, endsAt, generatorURL, fingerprint}]` ([config](https://github.com/prometheus/alertmanager/blob/main/docs/configuration.md#webhook_config)) → incidents keyed by `fingerprint`; handlers per §4.7.
 - **Out**: the `alertmanager` channel (§4.3), so Ket alerts join an existing Alertmanager routing tree (and Grafana's, which can use an external Alertmanager).
 
+As built (#247, Milestone H): kind `alertmanager_receiver` (`Ket.Integrations.Kinds.AlertmanagerReceiver`); `prometheus` delegates its `receive/3` to it and is an `alert_source` too. One incident per `alerts[]` element under `alertmanager:<install id>:<fingerprint>`: the notices of clustered replicas (one install) share it, two separate Alertmanagers with equal labels do not. A payload of another version is refused with an error naming version 4. Guide: `docs/admin/integrations/alertmanager.md`.
+
 ## 11. Storage summary (every new analytics table on ClickHouse, DuckDB and Doris)
 
 | Change | Backends | Section |
@@ -713,6 +778,8 @@ As built (#246): kinds `sentry` and `glitchtip` (`Ket.Crashes.Imports.{Sentry,Gl
 | app DB: `integrations`, `integration_env_overrides`, `integration_runs`, `alert_rules`, `alert_incidents`, `alert_settings` | Postgres and SQLite/libSQL | §2.2, §4.2 |
 
 Each row's migrations land with the row that needs them and are covered by the shared suite and goldens of track I (11 §8).
+
+As built (Milestone H, #233): `script_invocations.external_ref` is a string column (empty = none) on ClickHouse, DuckDB and Doris; the app DB gained the table of `ctx_url` links.
 
 ## 12. Configuration (registered in 01 §10.4)
 

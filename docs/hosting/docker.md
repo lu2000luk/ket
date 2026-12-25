@@ -155,3 +155,4 @@ Then run Ket with `-v ket-secrets:/run/ket-secrets:ro -e KET_SECRETS_DIR=/run/ke
 - [Plan backups](backups.md)
 - [Upgrade it](upgrades.md)
 - [Turn on script resource limits](script-limits.md)
+- [Monitor the machine it runs on](krm/self-monitor.md)

@@ -20,6 +20,8 @@ defmodule Ket.Krm.Self do
 
   @key "krm"
   @profile "ket-self"
+  # Ket's own processes (26 §10.2): the BEAM, the workerd it supervises and the symbolizer it starts when needed
+  @watches ["beam.smp", "workerd", "ket-symbolizer"]
   @defaults %{
     "public_downloads" => true,
     "self" => %{"enabled" => false, "env_id" => nil, "nodes" => %{}}
@@ -199,7 +201,14 @@ defmodule Ket.Krm.Self do
           %{
             name: @profile,
             description: "Ket's self-monitors (Install KRM on this node)",
-            config: %{"labels" => %{"ket_self" => "true"}}
+            config: %{
+              "labels" => %{"ket_self" => "true"},
+              "collectors" => %{
+                "process_watch" => %{
+                  "watches" => for(p <- @watches, do: %{"name" => p, "match" => %{"name" => p}})
+                }
+              }
+            }
           },
           nil
         )

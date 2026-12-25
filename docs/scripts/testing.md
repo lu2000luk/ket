@@ -1,7 +1,7 @@
 # Test a script
 
-Every test runs your code as a **dry run**: reads work, writes are recorded as "would do" and never applied. You
-can test in three places, which share the same runtime and rules:
+Every test runs your code as a **dry run**: reads work, writes are recorded as "would do" and never applied. (A test
+of an [external script](external-scripts.md#test-it) runs the real workflow.) You can test in three places, which share the same runtime and rules:
 
 | Where | Runs | Use it for |
 |---|---|---|
@@ -114,6 +114,35 @@ of the hook's event, `events.trigger` hooks), `recorded_invocations` (captured i
 grouped with samples, and up to 20 failures with their logs. The agent runs it before it proposes a deploy, and
 deploys only after at least one case passed and none errored.
 
+## Test cases in the repository
+
+Put `ket.tests.json` into a script's folder and Ket runs its cases whenever a commit on the project's [git forge](../guides/git-forge-primary.md#checks-on-the-forge) changes that script. The result is the `ket/test` check on the commit or pull request.
+
+```json
+{
+  "cases": [
+    {
+      "name": "welcomes new users",
+      "hook": "events.trigger:signup",
+      "ctx": { "event": { "name": "signup", "props": { "plan": "pro" } }, "user": { "id": "u1", "props": {} } },
+      "mocks": { "kv": { "visits": 1 } },
+      "expect": { "would_do": [{ "op": "kv.set", "key": "greeted" }] }
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `hook`, `ctx` | required; as `hook` and `fixture` of `scripts.test` |
+| `name` | shown when it fails |
+| `mocks`, `deadline_ms` | as for `scripts.test`; the bridge is always `mock` |
+| `expect.status` | default `ok` |
+| `expect.result` | what the result must hold; it may have more keys |
+| `expect.effects`, `expect.would_do` | each entry must match one of the case's |
+
+Up to 200 cases per script ([`KET_GIT_TEST_MAX_CASES`](../reference/env-vars.md#ket_git_test_max_cases)), and `test_timeout_s` of the git source (120 s) for all of a commit. External and Elixir scripts are skipped.
+
 ## Test locally with `@ket/script-test`
 
 `@ket/script-test` runs your scripts in a local workerd, the same runtime and script API build as the server,
@@ -184,7 +213,7 @@ Options: `script` (the entry path; default the file `ket scripts test` pairs wit
 |---|---|
 | `mockFetch({ "https://api.example.com/*": { status: 200, body: "…" } })` | answers matching fetches; `.calls` lists what matched. Unmocked fetches fail. |
 | `mockConnector(name, handlers)` | answers `utils.app.db(name)`: an operation (`get`, `sql.query`, …) → a value or a function of the payload |
-| `mockOp(op, answer)` | answers any other bridge op (`ai.smart_decide`, `users.get`, `jobs.enqueue`, …) |
+| `mockOp(op, answer)` | answers any other bridge op (`ai.smart_decide`, `users.get`, `jobs.enqueue`, …); `ket_peers.op:<peer>:<op>` answers one Op of a [connected Ket](../guides/ket-to-ket.md#use-it-from-a-script) |
 | `mockKv({ [user]: { key: value } })`, `kv.get(user, key)`, `kv.set(…)`, `kv.all(user)` | seed and read the local User Store |
 | `configure({ … })` | defaults for every invoke of the file: `script`, `root`, `secrets`, `config`, `models`, `clients`, `flags`, `passthrough` |
 | `reset()` | clears the User Store, computed values, users and every mock |

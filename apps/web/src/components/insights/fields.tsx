@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tip } from "@/components/ui/tooltip";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -31,24 +32,37 @@ export interface Option<T extends string> {
   icon?: ReactNode;
 }
 
-/** A labelled field: the visible label is above the control, or only for screen readers with `hideLabel`. */
+/**
+ * A labelled field: the visible label is above the control, or only for screen readers with `hideLabel`. `off` is why
+ * its control is disabled: a tooltip on the field (a disabled control has none), and text for screen readers.
+ */
 export function Labelled({
   label,
   hideLabel,
   className,
+  off,
   children,
 }: {
   label: string;
   hideLabel?: boolean;
   className?: string;
+  off?: string;
   children: ReactNode;
 }) {
-  return (
-    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
+  const field = (
+    <div
+      className={cn(
+        "flex min-w-0 flex-col gap-1",
+        off && "[&_input]:pointer-events-none",
+        className,
+      )}
+    >
       {!hideLabel && <span className="text-muted-foreground text-xs">{label}</span>}
       {children}
+      {off && <span className="sr-only">{off}</span>}
     </div>
   );
+  return off ? <Tip label={off}>{field}</Tip> : field;
 }
 
 export function ChoiceField<T extends string>({
@@ -58,6 +72,7 @@ export function ChoiceField<T extends string>({
   onChange,
   hideLabel,
   className,
+  off,
 }: {
   label: string;
   value: T | undefined;
@@ -65,10 +80,13 @@ export function ChoiceField<T extends string>({
   onChange: (v: T) => void;
   hideLabel?: boolean;
   className?: string;
+  /** disabled, with the reason */
+  off?: string;
 }) {
   return (
-    <Labelled label={label} hideLabel={hideLabel} className={className}>
+    <Labelled label={label} hideLabel={hideLabel} className={className} off={off}>
       <Select
+        disabled={!!off}
         items={options}
         value={value ?? null}
         onValueChange={(v) => v != null && onChange(v as T)}
@@ -151,6 +169,7 @@ export function TextField({
   hideLabel,
   className,
   type = "text",
+  off,
 }: {
   label: string;
   value: string;
@@ -158,15 +177,18 @@ export function TextField({
   placeholder?: string;
   hideLabel?: boolean;
   className?: string;
+  /** disabled, with the reason */
+  off?: string;
   type?: "text" | "date" | "datetime-local";
 }) {
   // while focused the input shows what was typed, not `value`: callers parse the text (lists, numbers), so
   // re-deriving it from the parsed value would erase a trailing "," or "."
   const [draft, setDraft] = useState<string | null>(null);
   return (
-    <Labelled label={label} hideLabel={hideLabel} className={className}>
+    <Labelled label={label} hideLabel={hideLabel} className={className} off={off}>
       <Input
         size="sm"
+        disabled={!!off}
         type={type}
         aria-label={label}
         value={draft ?? value}

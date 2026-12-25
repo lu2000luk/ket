@@ -449,7 +449,7 @@ defmodule Ket.Railway.AlertsScriptsTest do
     end
   end
 
-  test "the Railway catalog entries carry the PromQL API's Prometheus names" do
+  test "the platform catalog entries (Railway, Cloudflare) carry the PromQL API's Prometheus names" do
     platform =
       Path.expand("../../../priv/krm/platform_catalog.json", __DIR__)
       |> File.read!()
@@ -469,7 +469,11 @@ defmodule Ket.Railway.AlertsScriptsTest do
 
     catalog = KrmMetrics.catalog()
     assert Enum.any?(catalog["collectors"], &(&1["name"] == "railway"))
-    assert Enum.count(catalog["metrics"], &(&1["collector"] == "railway")) == length(rows)
+    assert Enum.any?(catalog["collectors"], &(&1["name"] == "cloudflare"))
+
+    assert Enum.count(catalog["metrics"], &(&1["collector"] in ~w(railway cloudflare))) ==
+             length(rows)
+
     assert PromKrm.help("railway.memory.utilization") =~ "limit"
   end
 end

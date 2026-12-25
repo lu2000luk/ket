@@ -429,7 +429,7 @@ const openAdd = (promql?: boolean) => async (page: Page) => {
   if (promql) {
     await dlg.getByRole("combobox", { name: "Shows" }).click();
     await page.getByRole("option", { name: "Metric" }).click();
-    await dlg.getByRole("button", { name: "PromQL" }).click();
+    await dlg.getByRole("button", { name: "Query", exact: true }).click();
     await dlg.getByRole("textbox", { name: "PromQL" }).fill(
       // biome-ignore lint/suspicious/noTemplateCurlyInString: the dashboard param syntax
       'sum by (service_name) (rate(http_server_request_duration_seconds_count{service_name="${service}"}[5m]))',

@@ -18,7 +18,7 @@ GET /api/v1/environments/{env_id}/findings-settings
 | Confirmation | never |
 | MCP tool | [`findings_settings_get`](../../mcp/insights.md#findings_settings_get) |
 
-Returns whether anomaly detection runs in the environment (default on for production, off elsewhere, OD-69)
+Returns whether anomaly detection runs in the environment (default on for production, off elsewhere)
 and the project's finding notification settings: notify (default false: findings stay in the inbox and the
 digest), min_severity (default warning) and the channels (alert actions, secrets by name).
 

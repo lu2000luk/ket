@@ -12,12 +12,44 @@ defmodule Ket.AI.ComplianceSource do
   alias Ket.Compliance.Subprocessors
   alias Ket.Repo
 
-  @vendors %{
-    openai: "OpenAI",
-    anthropic: "Anthropic",
-    google: "Google (Gemini)",
-    openrouter: "OpenRouter"
-  }
+  # by host, not by API format: `openai` is also the format of every OpenAI-compatible server
+  @vendors [
+    {"openai.com",
+     %{
+       name: "OpenAI",
+       country: "US",
+       mechanism: "sccs",
+       dpa_url: "https://openai.com/policies/data-processing-addendum/"
+     }},
+    {"anthropic.com",
+     %{
+       name: "Anthropic",
+       country: "US",
+       mechanism: "sccs",
+       dpa_url: "https://www.anthropic.com/legal/data-processing-addendum"
+     }},
+    {"googleapis.com",
+     %{
+       name: "Google (Gemini)",
+       country: "US",
+       mechanism: "sccs",
+       dpa_url: "https://cloud.google.com/terms/data-processing-addendum"
+     }},
+    {"openrouter.ai", %{name: "OpenRouter", country: "US", mechanism: "sccs"}},
+    {"mistral.ai", %{name: "Mistral AI", country: "FR"}},
+    {"deepseek.com", %{name: "DeepSeek", country: "CN"}},
+    {"x.ai", %{name: "xAI", country: "US", mechanism: "sccs"}},
+    {"groq.com", %{name: "Groq", country: "US", mechanism: "sccs"}},
+    {"cohere.com", %{name: "Cohere", country: "CA", mechanism: "adequacy"}},
+    {"azure.com", %{name: "Microsoft Azure", country: "US", mechanism: "sccs"}},
+    {"amazonaws.com",
+     %{
+       name: "Amazon Web Services",
+       country: "US",
+       mechanism: "sccs",
+       dpa_url: "https://aws.amazon.com/compliance/gdpr-center/"
+     }}
+  ]
 
   @impl true
   def subprocessors(org_id), do: providers(org_id) ++ search(org_id)
@@ -32,14 +64,19 @@ defmodule Ket.AI.ComplianceSource do
         do:
           Subprocessors.entry(
             "ai_provider",
-            Map.get(@vendors, p.api_type, p.name),
+            (vendor(p) || p).name,
             p.base_url,
-            "AI proxy upstream (#{p.slug})",
-            "prompts, completions and files sent through the AI proxy",
+            "AI features",
+            "prompts, answers and files of AI features",
             p.env_id || p.project_id || "org",
-            region: (p.settings || %{})["region"]
+            Keyword.merge(Subprocessors.vendor_opts(vendor(p)),
+              region: (p.settings || %{})["region"],
+              since: p.inserted_at
+            )
           )
   end
+
+  defp vendor(p), do: Subprocessors.by_host(@vendors, Subprocessors.host(p.base_url))
 
   defp search(org_id) do
     projects = Enum.map(Ket.Tenancy.list_projects(org_id), & &1.id)
@@ -53,11 +90,16 @@ defmodule Ket.AI.ComplianceSource do
         do:
           Subprocessors.entry(
             "ai_search",
-            "Web search (#{s.kind})",
+            engine(s.kind),
             s.base_url || SearchProvider.default_url(s.kind),
-            "web search for the AI `web` plugin",
+            "web search for AI features",
             "search queries derived from prompts",
-            s.project_id
+            s.project_id,
+            since: s.inserted_at
           )
   end
+
+  defp engine(:brave), do: "Brave Search"
+  defp engine(:searxng), do: "SearXNG"
+  defp engine(kind), do: kind |> to_string() |> String.capitalize()
 end

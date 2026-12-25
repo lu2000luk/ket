@@ -9,7 +9,8 @@ defmodule Ket.Webhooks.Maintenance do
       records completed attempts, so 7 of 8) it is
       `failed` with `error: "delivery attempt lost"`, else it gets a new Deliver job. A delivery whose job is
       still queued (a backlog) is left alone.
-    * **Pruning**: outbound deliveries and incoming delivery log rows older than 30 days are deleted in batches of
+    * **Pruning**: outbound deliveries and incoming delivery log rows older than
+      `KET_WEBHOOK_DELIVERY_RETENTION_DAYS` (default 30) are deleted in batches of
       #{10_000}, until a batch comes back short or the run has spent 5 minutes.
     * **Retired secrets**: a `previous_secret` past its `previous_expires_at` (the 24 h rotation window) is
       nulled on outbound and incoming endpoints.
@@ -22,7 +23,6 @@ defmodule Ket.Webhooks.Maintenance do
   alias Ket.Webhooks.{Deliver, Delivery, Endpoint, Incoming, IncomingDelivery}
 
   @stuck_s 14 * 3_600
-  @keep_s 30 * 86_400
   @batch 10_000
   @budget_ms 5 * 60_000
   @max_attempts length(Deliver.schedule()) + 1
@@ -63,7 +63,7 @@ defmodule Ket.Webhooks.Maintenance do
       |> Repo.update!()
     end
 
-    cutoff = DateTime.add(now, -@keep_s)
+    cutoff = DateTime.add(now, -Ket.Config.setting(:webhook_delivery_retention_days), :day)
     deadline = System.monotonic_time(:millisecond) + @budget_ms
 
     pruned =

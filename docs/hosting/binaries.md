@@ -1,8 +1,8 @@
 <!-- ket: aliases=guides/self-hosting/binaries.md -->
 # Single-file binaries (`ket-server`)
 
-`ket-server` is the whole Ket release in one executable (Burrito 1.6.0), for one machine without Docker (plan 11
-§11). Targets: `linux_x64`, `linux_arm64` (glibc), `macos_arm64`. It bundles the Erlang runtime, every NIF
+`ket-server` is the whole Ket release in one executable (Burrito 1.6.0), for one machine without Docker.
+Targets: `linux_x64`, `linux_arm64` (glibc), `macos_arm64`. It bundles the Erlang runtime, every NIF
 (including DuckDB), the dashboard, workerd, esbuild, tsc and `ket-symbolizer`. It does not bundle ClickHouse or
 Doris: with a binary, use DuckDB or point it at a database server.
 

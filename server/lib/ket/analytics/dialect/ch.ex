@@ -229,6 +229,9 @@ defmodule Ket.Analytics.Dialect.CH do
   def md5_hex(x), do: "lower(hex(MD5(#{x})))"
 
   @impl true
+  def sha256_hex(x), do: "lower(hex(SHA256(#{x})))"
+
+  @impl true
   def now64, do: "now64(3)"
 
   @impl true
@@ -271,6 +274,19 @@ defmodule Ket.Analytics.Dialect.CH do
   def json_array_field(col, key, field),
     do:
       "arrayMap(x -> JSONExtractString(x, #{lit(field)}), JSONExtractArrayRaw(#{col}, #{lit(key)}))"
+
+  # a null is no value to the JSON type, so the merged key is gone from it. Ket inserts JSON columns with
+  # `json_type_escape_dots_in_keys`: a dotted key is the path `a%2Eb` there (`a.b` would be a nested one)
+  @impl true
+  def json_drop(col, keys, true),
+    do: "if(isValidJSON(#{col}), JSONMergePatch(#{col}, #{null_patch(keys)}), #{col})"
+
+  def json_drop(col, keys, false) do
+    keys = Enum.map(keys, &String.replace(&1, ".", "%2E"))
+    "JSONMergePatch(toJSONString(#{col}), #{null_patch(keys)})"
+  end
+
+  defp null_patch(keys), do: keys |> Map.new(&{&1, nil}) |> Jason.encode!() |> lit()
 
   @impl true
   def json_row(cols),

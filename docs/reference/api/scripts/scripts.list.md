@@ -33,7 +33,7 @@ script_deployments.list.
 | `limit` | query | integer |  | page size (default 50) |
 | `origin` | query | "dashboard" \| "cli" \| "agent" \| "template" \| "git" |  | only scripts created this way |
 | `q` | query | string |  | search: case-insensitive substring of the slug, name or description |
-| `runtime` | query | "js" \| "elixir" |  | only this runtime |
+| `runtime` | query | "js" \| "elixir" \| "external" |  | only this runtime |
 
 ## Example
 

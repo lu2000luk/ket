@@ -17,9 +17,10 @@ Taken from how Linear builds its product; every change follows these rules.
    - Never ask for what the system can derive.
    - One responsible owner where the model has one.
 3. **Tiny interaction details, everywhere** (each lives in a shared component, so every use inherits it):
-   - Menus, popovers, selects, context menus and pickers grow out of their trigger: `transform-origin` follows side
-     and align (down-right opens from the top-left, up-left from the bottom-right), scale .96 + fade in 140 ms
-     ease-out, out in 100 ms (`popupMotion` in `lib/utils.ts`).
+   - Everything that opens grows out of what opened it: `transform-origin` follows side and align (down-right opens
+     from the top-left, up-left from the bottom-right), a context menu from the pointer. It springs in and leaves
+     quicker than it came ("Motion" under Tokens).
+   - Every surface has a context menu with its fastest actions, and a "…" with the same list ("Context menus").
    - Submenus keep a safe triangle: moving diagonally toward an item low in the submenu never closes it (Base UI's
      `safePolygon` on `MenuSubTrigger`).
    - Every icon-only button has a tooltip naming the action plus its shortcut. The first waits (500 ms in content,
@@ -31,9 +32,11 @@ Taken from how Linear builds its product; every change follows these rules.
      collapses on click; the tooltip shows the shortcut; sections the member owns get slightly stronger chevrons.
    - Keyboard: one action registry drives menus, the command palette and shortcuts, so an action shows its shortcut
      wherever it appears.
-4. **Animation only with a purpose:** to show where something went (a drag into a bucket, a sheet from its edge, a
-   menu from its trigger) or to confirm a state change. Everything else stays still; no motion on keyboard actions,
-   decoration or live data, and none with `prefers-reduced-motion`.
+4. **Everything answers the hand.** The UI is playful but compact and professional: every microinteraction (press,
+   toggle, open, close, a chip that appears, a number that changes, a copy) moves on one of three springs, so the app
+   feels like one physical thing. Motion never costs time or place: it can be interrupted at any frame, it starts on
+   the first frame after the input, nothing shifts the layout, and what is done a hundred times a day or by keyboard is
+   there at once. `prefers-reduced-motion` turns it off.
 5. **Themes from three inputs:** accent, background and contrast; every other token is derived with OKLCH math, so a
    personal theme can never look broken.
 6. **Agents' changes are visible:** an object an agent changed shows a short summary of what changed plus a "Show
@@ -116,18 +119,32 @@ this density).
   a labelled button the icon takes the label color; icon-only ghost/outline buttons are muted until hover; disabled
   dims the whole control (64 %); status icons use their status token. Alignment: `inline-flex items-center` +
   `shrink-0`; beside multi-line text the icon sits in an `h-lh` box.
-- **Motion:** `--ease-out: cubic-bezier(.23,1,.32,1)`. Control hover colour and press 120ms (row, nav and tab hover are
-  still, see below); menus, selects, popovers and pickers 140ms in / 100ms out (`--duration-menu` / `--duration-exit`,
-  scale from .96 + fade, origin at the trigger: `popupMotion`); drawers 180ms; dialog ≤ 250ms. Only
-  `transform`/`opacity`, never `transition: all`. No motion
-  on keyboard actions, the command palette, tables or live data. Press: `scale(.97)`. Respect reduced motion.
-  **Motion has a purpose** (owner, Linear pass): animate only to show where something went (a menu from its
-  trigger, a sheet from its edge, a dialog) or to confirm a state change (a switch thumb, a toast replay, a
-  segmented thumb, a save bar fading in, a stale result dimming). Everything else is still: navigation tabs and
-  their underline, row and nav hover, focus rings (`:focus-visible` is keyboard-driven, so no `transition-shadow`
-  on controls), icon reveals on hover. Fades replace slides where the fade carries the meaning; nothing loops except
-  a loading skeleton. `prefers-reduced-motion` cuts every animation and transition to 0.01ms in `styles.css`;
-  components also add `motion-reduce:` where they set their own duration.
+- **Motion:** three springs and one curve, never an ad-hoc `cubic-bezier` or duration. The springs are real damped
+  springs written as CSS `linear()` by `packages/ui/scripts/springs.mjs` (duration and bounce mean what they mean in
+  SwiftUI); change a number there and run it, never edit the block in `tokens.css`. A utility sets both the easing and
+  the duration, and goes with the properties that move: `transition-[scale,opacity] spring-bouncy`.
+
+  | Utility | Feels like | Use it for |
+  |---|---|---|
+  | `spring-snappy` (270ms) | arrives fast, a hint of overshoot | the default: thumbs (switch, tab, segment), dialogs, tooltips |
+  | `spring-bouncy` (460ms, 10 % over) | playful, small things only | popups growing out of a trigger, checks, chips, icons, chevrons, a press letting go |
+  | `spring-gentle` (450ms, never over) | a large surface settling | sheets, drawers, toasts, panels, disclosures, progress |
+  | `ease-out` + `--duration-exit` (100ms) | gone | every exit; `--duration-fast` (120ms) for color on hover of a control |
+
+  - **What moves:** `transform` (`scale`, `translate`, `rotate`) and `opacity`, never `transition: all`. Sizes only in
+    `Disclosure`/`Accordion` and the sidebar's sections (a small subtree). Anything that would push its neighbours is a
+    bug: reserve the space, or put the moving part on top.
+  - **Interruptible:** CSS transitions with `starting:` for the entrance, not keyframes; a transition turns around from
+    where it is. Keyframes are for a loading skeleton, and for a toast's nudge when it updates in place.
+  - **Press:** the `press` utility (scale .96, springs back); `Button` has it, icon buttons press deeper. Anything else
+    that is clicked and is not a row or a link takes it.
+  - **At once:** keyboard actions (a menu or a drawer opened by keys, j/k, `data-instant` popups; `lib/input-mode.ts` keeps
+    `data-input="key"` on the document for `in-data-[input=key]:`), the command palette, a tooltip
+    after the first one, row and nav hover, focus rings, navigation tabs' text, live data and tables. A shortcut's
+    result never waits for an animation.
+  - **Exits** are shorter than entrances and never bounce.
+  - Overshoot shows on what is small. A dialog or a sheet that bounces feels loose: `snappy` or `gentle` there.
+  - `prefers-reduced-motion` cuts every animation and transition to 0.01ms in `styles.css`, once for the whole app.
 
 ## Layout
 
@@ -173,7 +190,7 @@ this density).
   - *Width and edge:* the right edge (`SidebarEdge`, a focusable separator) shows a 2px hairline and a "Drag to
     resize, click to collapse `[`" tooltip that follows the pointer after 200 ms; dragging sets 200–360
     (`ket:panel:sidebar:w`, default 224), a click without moving toggles the rail, ArrowLeft/Right resize by 16 and
-    Enter toggles. The footer toggle's chevron turns 180° in 180ms between collapse and expand.
+    Enter toggles. The footer toggle's chevron turns 180° between collapse and expand (`spring-bouncy`).
   - *Own sections:* sections the member owns (Pinned, the account sidebar) pass `NavGroup own`: the chevron is
     foreground at a 2.25 stroke instead of muted.
   - *Rail:* `[` or the footer button collapses to a 56px icon rail (`ket:panel:sidebar`); items keep their names as
@@ -181,8 +198,9 @@ this density).
     opens a flyout menu of its items. Below `md` the full sidebar is a left drawer.
   - *Keyboard:* Tab reaches every row; ArrowUp/ArrowDown/Home/End move between visible rows (collapsed rows are
     skipped), Enter opens; `:focus-visible` rings are inset in the sidebar (rows are full-bleed).
-  - *Motion:* section collapse animates grid rows + opacity in 180ms `ease-out` (the one sanctioned layout transition:
-    a small subtree), chevron rotation 120ms; no motion on keyboard toggles or with reduced motion.
+  - *Motion:* section collapse animates grid rows + opacity on `spring-gentle` (a small subtree), its chevron on `spring-bouncy`;
+    none on keyboard toggles.
+  - *Context menu:* a nav link offers Open in new tab, Copy link and Pin (or Unpin).
   - *Data:* the env nav comes only from `lib/nav.ts` (sections, items, perms, `g` keys, `also` paths); area pages add
     their item there and the layout, rail, palette, shortcut sheet and breadcrumb follow. Org and account pages
     pass their own `NavGroup`/`NavLink` children.
@@ -192,8 +210,8 @@ this density).
   short inputs (numbers, selects) sized to their content.
 - **Page header:** title 20, an optional live-fact subtitle 13, meta 12 with `·` separators and at most one badge, 4
   apart. Actions sit right, vertically centered on the title's 28px line, 8 apart, 32 high; destructive and rare
-  actions go in the trailing `⋯` (`overflow` = `MenuItem`s; destructive last after a separator), never as loose red
-  text. The path shows once: `breadcrumb` crumbs go to the top bar (they replace the area label there), never again in
+  actions go in the trailing "…" (`overflow`, an `ActionList`), never as loose red text; a right click on the header
+  opens the same list, and "Copy link" is always its last item. The path shows once: `breadcrumb` crumbs go to the top bar (they replace the area label there), never again in
   the page. Tabs 16 below the header, toolbar 16 below the tabs, content 16 below the toolbar.
 - **Lists → detail:** row click opens a right-hand drawer for quick look; entities also have a full page
   (`DetailLayout`: main column + a sticky 320 facts sidebar that moves above the content below 1024; facts as
@@ -230,17 +248,41 @@ this density).
   this by default; no pill tabs.
 - **Segmented control (view modes, and short fixed choices such as a key's expiry):** 2–5 options; a gray-200 track with 2px padding, items 24 (28 total),
   padding-x 10, 12/500, radius 4; the active thumb is the page background with a gray-400 ring (gray-400 fill in dark)
-  and slides ≤ 200ms `cubic-bezier(0.22,1,0.36,1)`. `<TabsList variant="segmented">` gives the same look.
+  and slides on `spring-snappy` (`SlidingIndicator`). `<TabsList variant="segmented">` gives the same look.
 - **Badges:** 20 high, padding-x 6, 12/500, radius 4; default is neutral (gray-200 fill), tones are semantic fills
   (8 % light / 16 % dark). At most one status badge per row (lifecycle); priority and level are an icon or dot + text;
   tags are borderless muted chips; never the same badge on every row.
 - **Menus:** popup padding 4, radius 8, 180–320 wide; items 28, padding-x 8, gap 8, 16 icons muted (foreground when
   highlighted), shortcut hints right (`MenuShortcut` with `shortcutText(id)` from the registry); full-bleed
-  separators; destructive items last; submenus keep the safe triangle. **Tooltips:** 12px, padding 4/8, radius 6,
+  separators; destructive items last; submenus keep the safe triangle. A menu of actions is an `ActionList` (below);
+  `Menu` itself is for choices: filters, "Add …", a radio group. **Tooltips:** 12px, padding 4/8, radius 6,
   max 280; the label then the shortcut in muted text. 500ms before the first in content, 200ms inside `ChromeTips`
   (sidebar, top bar, DataGrid toolbar), then neighbours open instantly for 300ms (root `TooltipProvider`, `TIP_DELAY`). An icon-only
   `Button` (`size="icon*"`) shows its `aria-label` as the tooltip by itself (`shortcut="<action id>"` adds the keys and
   `aria-keyshortcuts`, `tooltip={false}` opts out, `title` is replaced); other icon-only controls wrap in `Tip`.
+- **Context menus** (`components/ui/action-menu.tsx`): right click, long press, Shift+F10 or the Menu key on a surface
+  opens its actions. The page writes one `ActionList`; `ContextMenu` draws it at the pointer and `ActionMenu` draws it
+  under a "…", so **everything in a context menu is also reachable without it**: never an action that only a right click
+  finds. A small plain table uses `ActionRow` instead of `TableRow`: `actions` are the row's buttons and its context menu.
+  Plain copying of a value that can be read or selected is the one exception (chart points, JSON, code lines).
+  - *Order:* the most used action first, nearest to the pointer (the time to hit a target grows with its distance), then
+    groups of related ones, copying, and destructive actions last behind a separator (`actionGroups` puts them there).
+    At most about 12 items and three groups; more goes in one level of submenu of at most about 8 items. The order
+    never changes with use: people hit items from memory.
+  - *Items:* a verb first ("Duplicate", "Copy link"), the same words as the button elsewhere, a 16 icon, the shortcut
+    when it has one. "…" at the end only when it needs more input. A toggle has `checked`; choices of one setting are a
+    submenu (Size, Mute).
+  - *Unavailable:* leave out what can never apply to this object or this member. Keep, disabled, what cannot run right
+    now, with the reason: `disabled: "Pause it first"` shows under the label.
+  - *Destructive:* `destructive: true` must say how it is guarded: `confirm: {title, description, typed?}` asks (typed
+    when it cannot be undone), `"dialog"` when `onSelect` opens the page's own dialog, `"undo"` when it is reversible and
+    its toast offers Undo. A costly action that is not destructive can take a `confirm` too.
+  - *The browser's menu* stays on text fields, selected text, Shift+right click and wherever there is no action.
+  - *Nested surfaces:* the innermost wins. A card or chart in a dashboard tile adds the tile's list after its own
+    (`CardActions`).
+  - *Where they are already:* `DataGrid` rows (`rowActions`), `ListRow` (`actions`; a row in a link offers the link's),
+    `PageHeader`, `PageTabs`, sidebar links, dashboard tiles, `KpiCard`, chart points (`PointMenu`), JSON and code. A
+    page passes its actions to those and never writes a `Menu` with an ellipsis.
 - **Selects with logos:** options for a known set of products or brands show their logo (DB connector kinds,
   export destinations, alert channels, AI providers, SQL dialects; value types get Lucide type icons):
   `SelectItem icon`, the selected option's check takes the icon's place (no extra column), `SelectIconValue` shows
@@ -272,22 +314,28 @@ this density).
 - **Tables:** sticky 32 header (12/500 muted on gray-200), cells padding-x 12 (16 on the first and last), rows 36 for
   one line and 48 for two (`DataGrid lines={2}` + `TwoLine`), never three; instant hover, inset focus ring, keyboard
   row focus (j/k, Enter opens), first column a readable name, numbers right-aligned with tabular figures and units in
-  the header; truncate with the full value on hover (`Truncate`, never numbers); relative times with the absolute
-  time on hover; column visibility; no clipped columns at 1024/1280 (truncate, hide low-value columns or scroll
+  the header; the row's actions in its menu (`rowActions`), drawn by the grid as the context menu and a trailing "…":
+  Open and Open in new tab first, then the page's, then Copy link and Copy ID. The "…" stays pinned while the columns
+  scroll under it; a row with nothing but Open and Copy shows it on hover, focus and touch only. At most one button stays
+  visible in a row, for the thing that row waits for (Retry on a failed run, Download on a finished one); truncate with
+  the full value on hover (`Truncate`, never numbers); relative times with the absolute time on hover; column visibility; no clipped columns at 1024/1280 (truncate, hide low-value columns or scroll
   inside the grid).
 - **Activity lists** (not data grids): `ListRow`, min 48, radius 8, instant hover fill, a one-line title that
-  truncates, badges 20.
+  truncates, badges 20; `actions` gives it a context menu and a "…" on hover.
 - **KPI card:** a bordered card on the surface tone, radius 12, padding 16, hover fill 3 % ink; label 12/500 muted
   with an optional 16 icon; value 24/500 tabular; a delta pill 20 high, 12px (green on faint green when good, red on
   faint red when bad, `higherIsBetter={false}` inverts); a full-width 32 sparkline (accent stroke 1.5, area 28 % → 0,
-  end dot r 2.5). Cards 12 apart, 4 per row from 1024, 2 from 640; the selected card gets a brand border.
+  end dot r 2.5). Cards 12 apart, 4 per row from 1024, 2 from 640; the selected card gets a brand border. A
+  value that changes rolls only the digits that differ (`NumberRoll`). Its menu: Show in chart, the page's `actions`,
+  Copy value.
 - **Charts:** horizontal gridlines only, 1px dashed at ~7 % ink; 11px axis labels; area and bar charts start at zero
   (a line may fit its data, without fill); at most 7 x labels on one row (hours within 2 days, days within a year,
   then months); 3–5 y ticks; series 2px, monotone spline; area fill 30 % → 0 gradient; stacked areas 80 %; bars at
   most 46 wide with a small top radius; ≤ 6 series from `--chart-1…10` (series 1 = accent; the same order in every
   theme); the legend top-left under the title (8px swatches, radius 2.5, 12px text, click toggles); the tooltip on
   the popover surface with a border, radius 8, 12px, snapping to x with every series; previous period dashed;
-  timezone in one footer line; "view as table"/CSV; no decorative animation. Loading is `ChartSkeleton` (dashed grid
+  timezone in one footer line; "view as table"/CSV; no decorative animation. A right click on a bucket, bar, step or
+  cell opens its menu: what a click does, then Copy value and Copy label. Loading is `ChartSkeleton` (dashed grid
   + pulsing path), never a spinner.
 - **Filters:** chips, URL-synced, visible active state, "Clear all"; the time-range picker sits top right.
 - **Forms and settings:** a responsive grid, never one narrow column. Section cards flow in `SettingsGrid`
@@ -304,8 +352,26 @@ this density).
   for first-run, no-results and error. A first-run empty list offers its create action once: the empty state's
   button (`EmptyState firstRun`), and the page's header create button, wrapped in `HideWhenEmpty`, steps aside while it shows (the page counts its first-run empty states through context). Every create button ("New …", "Add …") carries the Lucide `Plus`. Page level: a 20 icon in a 40 tile, a 14/600 title, max 360 wide. Inside a
   widget (`widget:` variant = in a `Panel`, card or table cell) the empty state keeps the widget's normal height: a
-  16 muted icon without a tile, a 13/500 title. Errors are per widget with Retry and copyable details. Destructive actions:
-  Undo toast if reversible, typed-name confirmation only if irreversible.
+  16 muted icon without a tile, a 13/500 title. Errors are per widget with Retry and copyable details.
+- **Errors say what happened, why and how to fix it.** Every error code has a cause and a fix (a command, a setting, a
+  page of the dashboard or a docs page): `Ket.Error.Fixes` on the server, `CLIENT_ERRORS` in `@ket/api`, and
+  `lib/errors.ts` for what only the dashboard knows. A screen never writes its own: it shows the error through
+  `QueryError`, `ErrorFix` or `toast.error`, which draw all three. A Ket that does not answer is one lasting toast
+  (`lib/reachability.ts`) that names the address, probes, and refetches what failed when Ket is back.
+  `node scripts/ci/error-fixes.mjs` fails on a code without a cause and a fix.
+- **Dangerous actions ask.** Anything that deletes, revokes, stops or publishes goes through `ConfirmDialog` (or a
+  menu entry's `confirm`), whose text names what is lost and whose button names the action ("Delete flag", never "Confirm"); what cannot be undone and is large asks for the typed name.
+  An undo toast instead of the question only where Undo restores everything. `src/test/destructive.test.ts` reads the
+  risky Ops from the registry (`RISKY` in `ops.gen.ts`) and fails on each call of one that does not ask.
+- **Layout shift: none.** What is there stays where it is. A skeleton is an `aria-busy` box that holds its place from the
+  first frame (only its bars wait 200 ms); from the second visit it is exactly as tall as the content was
+  (`lib/held-heights.ts`, installed on `<main>` and the agent panel, nothing to call), and gone when nothing came. On a
+  first visit the sections under one of unknown height wait for it, at most 1.2 s (`shows-in-order`, on `Page`,
+  `DetailLayout` and `SettingsGrid`; add it to any other stack of loading sections). A chart loads as `ChartPanelSkeleton`. A block that a
+  page may or may not have (an agent's change, a warning) needs a placeholder too: an empty `<div aria-busy="true" />`
+  while its question is open, or it sits after the content or floats. A list outside `<main>`, or a name that a filter or
+  a menu shows before its answer, is the one of the last visit until then (`useRemembered`). A control whose label
+  changes (Save, Saving) keeps its width.
 - **Avatars and entity icons:** an uploaded image wins; otherwise a generated DiceBear "glass" icon, rendered locally
   (`lib/identicon.ts`: `createAvatar(glass, { seed })` → data URI, style module lazy-loaded, LRU per seed and size;
   never the DiceBear HTTP API). Seeds are trimmed and lowercased: people by display name, else email, else id
@@ -345,7 +411,7 @@ this density).
   booleans in the derived `syntax-*` tokens (null and undefined muted), children rendered only when opened and in
   ranges of 100 (`[0 … 99]`) for long collections, strings cut at 500 characters with a "… n more" button. Keyboard:
   the tree pattern (arrows, Home/End, Right opens or enters, Left closes or goes to the parent, Enter toggles), `C`
-  copies the focused value, `P` its path (`a.b[0]["x-y"]`), both also in the right-click menu. `framed` (default) is
+  copies the focused value, `P` its path (`a.b[0]["x-y"]`), both also in its context menu. `framed` (default) is
   the bordered block with a copy button (bodies, payloads, settings JSON); `framed={false}` is the bare tree for a log
   line, table cell or diff side. Log lines go through `JsonText`, which turns the JSON inside the text into trees.
 - **Run consoles** (the scratchpad, owner 2026-11-30): one toolbar on the editor (file tabs left; mode switch, `⋯`
@@ -362,7 +428,7 @@ this density).
   one; the rare ones sit behind `+` chips.
 - **Disclosure** (`components/ui/disclosure.tsx`): the one show/hide block, never a native `<details>`. A button with
   a 14 chevron (12 on triggers under 28) that turns 90°, the focus-visible ring (2px, offset 2), and a panel that
-  opens by height (grid rows + opacity, 180ms ease-out; instant on keyboard toggles and with reduced motion). The
+  opens by height (grid rows + opacity on `spring-gentle`, the chevron on `spring-bouncy`; instant on keyboard toggles). The
   panel mounts on first open and stays mounted, inert, while closed.
 - **Agent panel:** right-hand panel; proposals shown as diffs or Op previews with Approve/Reject, a visible run
   timeline, undo for applied actions. The agent lives only in this panel: there is no agent page or nav item.
@@ -464,24 +530,28 @@ Tokens live in `src/styles.css` and come out as utilities: type `text-title` / `
 + `border-popover-border`; semantic `success` / `warning` / `destructive` / `info` (`-foreground` for text); radii
 `rounded-sm` 4, `rounded-lg` 6 (controls), `rounded-xl` 8 (panels, popovers), `rounded-3xl` 12 (KPI cards, dialogs,
 sheets, content panel); no shadow utilities; the `widget:` variant for compact blocks inside panels; `ease-out` is
-`--ease-out`, durations `--duration-fast` 120, `--duration-popover` 180, `--duration-dialog` 220, `--duration-menu` 140,
-`--duration-exit` 100;
+`--ease-out`, durations `--duration-fast` 120 and `--duration-exit` 100; motion `spring-snappy` / `spring-bouncy` /
+`spring-gentle` and `press`;
 control heights `--control-xs…lg`, `--row-h`, `--topbar-h`, `--sidebar-w`, `--sidebar-rail`. The coss role variables
 (`--background`, `--border`, `--muted-foreground`, `--primary` = brand…) map onto the ramp, so house components follow.
 The contrast targets are held by `derive()` and swept by `theme-derive.test.ts` ("Theming" → "Derivation").
 
 - `components/page.tsx`: `Page` (full width, never capped), `PageHeader` (title, live-fact description, meta,
-  actions, `overflow` menu items, tabs, breadcrumb → top bar), `OverflowMenu`, `PageTabs`, `Breadcrumb`, `Section`,
+  actions, `overflow` action list, tabs, breadcrumb → top bar), `PageTabs`, `Breadcrumb`, `Section`,
   `SectionHeader`, `Panel` (the one card surface), `FactsList`, `DetailLayout`, `BuilderLayout`, `ListRow`.
 - `components/data-grid.tsx`: `DataGrid` (sticky header, density toggle, numeric columns with units, `lines={2}`,
-  j/k/arrows + Enter, column visibility, shaped loading rows after 200 ms, empty row; choices in `ket:grid:<id>`),
+  j/k/arrows + Enter, column visibility, shaped loading rows after 200 ms, empty row; choices in `ket:grid:<id>`;
+  `rowActions(row)` gives the row's `ActionList`, `rowActionsLabel(row)` names its "…", `canOpen(row)` says which rows `onOpen` opens, `rowId(row)` is what Copy ID
+  copies when the row key is not a Ket id; a page action with the id `open`, `new-tab`, `copy-link` or `copy-id` takes
+  the built-in one's place),
   `Truncate`, `TwoLine`.
 - `components/status-badge.tsx`: `StatusBadge` (dot + label, tone from the status or `tone`).
+- `components/error-fix.tsx`: `ErrorFix`, `FixSteps` (message, cause, fix); `lib/errors.ts` `explainError`.
 - `components/states.tsx`: `useDelayed` / `Delayed`, `PageSkeleton`, `TableSkeleton`, `KpiStripSkeleton`,
-  `ChartSkeleton`, `ListSkeleton`, `EmptyState` (`first-run` | `no-results` | `error`), `QueryError` (Retry, Copy
+  `ChartSkeleton`, `ChartPanelSkeleton`, `ListSkeleton`, `EmptyState` (`first-run` | `no-results` | `error`), `QueryError` (Retry, Copy
   details; pass `className=""` inside a widget), `NoAccess`, `NotFound`.
 - `components/kpi.tsx`: `KpiStrip`, `KpiCard` (icon, value, delta pill vs previous period, fluid sparkline,
-  selectable), `Delta`; `charts/sparkline.tsx` `Sparkline` (`fill`, `fluid`).
+  selectable, `actions`), `Delta`; `charts/sparkline.tsx` `Sparkline` (`fill`, `fluid`).
 - `components/filter-bar.tsx`: `FilterBar` (URL chips, Add filter, Clear all; the search box goes first), `ToggleChip`
   (an on/off filter such as Replayable or All logs, `aria-pressed`), `LiveButton` (streaming, pulse dot), `useUrlFilter`, `useUrlSearch`,
   `TimeRangePicker` / `useRange` / `rangeBounds` (window, previous window, bucket interval).
@@ -497,9 +567,18 @@ The contrast targets are held by `derive()` and swept by `theme-derive.test.ts` 
   `lib/toast.ts` `toast.undo(title, onUndo)` for reversible actions.
 - `components/ui/json-inspector.tsx`: `JsonInspector`, `JsonText`, `JsonLeaf`, `jsonPath`,
   `parseJsonish`; `components/ui/disclosure.tsx`: `Disclosure`.
+- `components/ui/action-menu.tsx`: `ActionList` / `MenuAction`, `ContextMenu` (`actions`: a list, or a function of what
+  was clicked, so one wraps a whole table or nav; `render` keeps the element it is on), `ActionMenu` (the "…", nothing
+  when the list is empty), `ActionItems` + `useActionRunner` (the same items inside another popup), `copyAction`,
+  `linkActions`, `linkUnder`, `CardActions`; `charts/point-menu.tsx`: `PointMenu`, `pointIndex`.
+- `components/ui/confirm-dialog.tsx`: `ConfirmDialog` (`typed`; a returned promise keeps it open and busy);
+  `components/ui/copy-value.tsx`: `CopyValue`, `CopyButton` (the icon springs to a check);
+  `components/ui/code-block.tsx`: `CodeBlock` (a snippet with a copy button and a context menu);
+  `components/ui/number-roll.tsx`: `NumberRoll`; `components/ui/segmented-control.tsx`: `SlidingIndicator` (the thumb
+  under the active item of any row of choices).
 - `components/ui/tooltip.tsx`: `Tip` (label + shortcut), `ChromeTips`, `TIP_DELAY`; `components/ui/picker.tsx`:
   `Picker`, `pickerOrder`; `lib/actions.ts`: `ACTIONS`, `shortcutText`, `keysOf`, `ariaKeys`, `actionForKey`;
-  `lib/utils.ts`: `popupMotion`.
+  `lib/utils.ts`: `popupMotion` (any popup around its trigger), `popIn` (an icon or chip that appears).
 - Shell (`components/shell/app-shell.tsx`, `sidebar.tsx`): the sidebar per "Sidebar" above, top bar with the
   breadcrumb; `<TopBarActions>` portals page actions into the top bar; `NavGroup` (collapsible, `id`,
   `defaultOpen`, `active`) / `NavLink` (`current`, `count`, `pin`) for custom sidebars; `lib/sidebar.ts`
@@ -510,7 +589,7 @@ The contrast targets are held by `derive()` and swept by `theme-derive.test.ts` 
 `e2e/shots.spec.ts` renders every route of `e2e/shots.manifest.ts` (route, area, mocked Ops by name, optional
 `storage` such as a theme, optional `play` steps that open a menu, tooltip or picker before the shot) against the built SPA with the mocked API, light and dark, 1280, 1024 and 768 wide, into
 `e2e/shots/<area>/<name>-<theme>-<width>.png` (gitignored). After writing the PNG a shot **fails** when the page or
-`<main>` scrolls sideways or a box with `overflow: hidden|clip` clips its content (ellipsis and scroll panes are
+`<main>` scrolls sideways, when it shows the error of an Op without a fixture, or when a box with `overflow: hidden|clip` clips its content (ellipsis and scroll panes are
 fine). `PORT=<n>` runs the harness's server on another port, so worktrees can shoot in parallel. Add your routes and
 their fixtures to the manifest, then:
 
@@ -521,6 +600,16 @@ mise x -- pnpm --filter web shots --grep @flags      # one area (the tag is the 
 ```
 
 Open the PNGs with the Read tool and fix what looks wrong before finishing.
+
+`e2e/shift.spec.ts` loads every route of the same manifest at 390 and 1440 wide with each answer and font held back, and
+sums what the browser's Layout Instability API saw move: on a first visit at most 0.025 at 1440 (a few named routes more)
+and 0.09 at 390, on the second one 0.01. A few routes also run with every animation on. A
+failure lists each moved element with its rectangles before and after.
+
+```sh
+mise x -- pnpm --filter web shift                    # every route
+mise x -- pnpm --filter web shift --grep @flags      # one area
+```
 
 ## Process for every page you touch
 
@@ -545,19 +634,21 @@ Open the PNGs with the Read tool and fix what looks wrong before finishing.
 9. Tables per the table rules above.
 10. Empty, no-results and error states with an action; no empty flash while loading.
 11. Skeletons shaped like the result; stale data kept during refetch.
-12. Per-widget errors with Retry.
+12. Per-widget errors with Retry, each with its cause and its fix.
 13. Charts per the chart rules above.
 14. Filters as URL-synced chips with Clear all.
 15. Forms per the form rules above.
-16. Destructive actions per the rules above.
+16. Destructive actions ask, and the question names what is lost.
 17. Hover, `:focus-visible` ring (2px, offset 2; inset in tables, lists, menus, sidebar), active and disabled (with
     reason) on every interactive element.
 18. Controls on the height ladder, radii from the scale, hit areas ≥ 24 (44 touch).
-19. Full keyboard path: Tab order, arrows/j-k in lists, Esc closes the top layer, Cmd+K reaches the page's actions,
+19. A context menu on every object the page shows, its list also behind a "…"; most used action first.
+20. Full keyboard path: Tab order, arrows/j-k in lists, Esc closes the top layer, Cmd+K reaches the page's actions,
     shortcuts shown in tooltips.
-20. Motion rules above.
-21. Optimistic updates with rollback for toggles and renames.
-22. Holds at 1280/1024/768; no horizontal page scroll at 375.
-23. Worst-case data tried.
-24. Relative times in lists, absolute on hover; timezone on charts.
-25. Light and dark screenshots looked at before finishing.
+21. Motion rules above: every state change springs, nothing shifts (`pnpm --filter web shift --grep @<area>`), a second
+    click mid-way turns it around.
+22. Optimistic updates with rollback for toggles and renames.
+23. Holds at 1280/1024/768; no horizontal page scroll at 375.
+24. Worst-case data tried.
+25. Relative times in lists, absolute on hover; timezone on charts.
+26. Light and dark screenshots looked at before finishing.

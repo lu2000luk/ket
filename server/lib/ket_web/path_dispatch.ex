@@ -9,11 +9,11 @@ defmodule KetWeb.PathDispatch do
   error); after the response started, and for client errors (a body read that timed out, a bad request), the
   exception goes on to Bandit as before.
 
-  `/i/ /f/ /c/ /ofrep/ /otlp/` and the redirects `/r/<code>` and `/l/<slug>` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
+  `/i/ /f/ /c/ /ofrep/ /otlp/ /logpush/` and the redirects `/r/<code>` and `/l/<slug>` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404
   `Ket.Error` until `KetWeb.Endpoint` exists, except presigned object downloads `GET /api/v1/objects/<token>`
-  (`KetWeb.Objects`), presigned uploads `PUT /api/v1/uploads/<token>` (`KetWeb.Uploads`), uploaded entity icons
+  (`KetWeb.Objects`), the single-use ctx of an external script delivery `GET /api/v1/script-ctx/<token>` (`KetWeb.ScriptCtx`, 12 §5.3), presigned uploads `PUT /api/v1/uploads/<token>` (`KetWeb.Uploads`), uploaded entity icons
   `GET /api/v1/icons/<file>` (`KetWeb.Icons`), messaging provider callbacks `POST /api/v1/messaging/callbacks/<provider>/<chn_id>`
-  (`KetWeb.MessagingCallbacks`), signed message click links `GET /l/v1/c/<token>` (`KetWeb.MessageLinks`, edge), the preference center and unsubscribe pages `/p/v1/prefs/<token>`, `/p/v1/u/<token>` (`KetWeb.Preferences`, edge), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
+  (`KetWeb.MessagingCallbacks`), signed message click links `GET /l/v1/c/<token>` (`KetWeb.MessageLinks`, edge), the preference center and unsubscribe pages `/p/v1/prefs/<token>`, `/p/v1/u/<token>` (`KetWeb.Preferences`, edge), data request forms `/p/v1/dsr/…` (`KetWeb.DataRequests`, edge), signing pages `/p/v1/sign/…` and the check of a signed file `/p/v1/legal/verify` (`KetWeb.LegalPages`, edge), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
   (`KetWeb.Session`), the MCP server `/mcp` (`KetWeb.MCP`, 07 §4.3), the KRM agent API `/krm/v1/*` (`KetWeb.Krm`, 26 §9.3), its OAuth server `/oauth/{authorize,token,register,revoke}`, the Sign in with Railway callback `/oauth/railway/callback` (`KetWeb.RailwayOAuth`, 27 §16)
   and `/.well-known/*` (`KetWeb.OAuth`, 07 §4.10), the shadcn registry items `/r/<name>.json` (static files of the release, e.g. the consent
   banner, 06 §5.3.5), the bundled Doris UDAF jar `GET /_ket/doris/ket-udf.jar` (11 §7.6), the proxy debug answer `GET /_ket/whoami` (`KetWeb.Whoami`, 12 §3.4), the Tempo and Jaeger query APIs `/obs/v1/` (`KetWeb.Obs`, 21 §5.3), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
@@ -28,10 +28,12 @@ defmodule KetWeb.PathDispatch do
   alias Ket.Error
 
   alias KetWeb.{
+    DataRequests,
     Docs,
     Edge.Router,
     Git,
     Icons,
+    LegalPages,
     MaintenanceGate,
     MCP,
     MessageLinks,
@@ -44,13 +46,14 @@ defmodule KetWeb.PathDispatch do
     Problem,
     RailwayOAuth,
     RequestId,
+    ScriptCtx,
     Session,
     UiPreview,
     Uploads,
     Whoami
   }
 
-  @edge ~w(i f c u ofrep otlp)
+  @edge ~w(i f c u ofrep otlp logpush)
   # priv/static/r, built by packages/ui (`pnpm --filter @ket/ui registry`)
   @registry ~w(consent-banner.json)
   @roles ~w(edge api ai)a
@@ -166,6 +169,21 @@ defmodule KetWeb.PathDispatch do
   defp route(%{path_info: ["l", "v1", "c", token]} = conn, roles),
     do: serve(conn, roles, :edge, fn -> MessageLinks.call(conn, token) end)
 
+  # data request forms (14 §16): no session; link tokens and the form's own checks are the authority
+  defp route(%{path_info: ["p", "v1", "dsr" | rest]} = conn, roles),
+    do: serve(conn, roles, :edge, fn -> DataRequests.call(conn, rest) end)
+
+  # signing pages and the check of a signed file (22 §14): the signer's link token and codes are the authority
+  defp route(%{path_info: ["p", "v1", "sign" | rest]} = conn, roles),
+    do: serve(conn, roles, :edge, fn -> LegalPages.call(conn, ["sign" | rest]) end)
+
+  defp route(%{path_info: ["p", "v1", "legal", "verify"]} = conn, roles),
+    do: serve(conn, roles, :edge, fn -> LegalPages.call(conn, ["legal", "verify"]) end)
+
+  # published legal documents and the links of notice mails (22 §13): public, or a signed link token
+  defp route(%{path_info: ["p", "v1", "legal" | rest]} = conn, roles),
+    do: serve(conn, roles, :edge, fn -> KetWeb.Legal.call(conn, rest) end)
+
   # the preference center and unsubscribe pages (05 §11.8): no session, the signed user token is the authority
   defp route(%{path_info: ["p", "v1", kind, token]} = conn, roles) when kind in ["prefs", "u"],
     do: serve(conn, roles, :edge, fn -> Preferences.call(conn, kind, token) end)
@@ -178,6 +196,10 @@ defmodule KetWeb.PathDispatch do
 
   defp route(%{path_info: ["api", "v1", "uploads", token]} = conn, roles),
     do: serve(conn, roles, :api, fn -> Uploads.call(conn, token) end)
+
+  # the whole ctx of a cut external script delivery (12 §5.3): the single-use token is the authority
+  defp route(%{path_info: ["api", "v1", "script-ctx", token]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> ScriptCtx.call(conn, token) end)
 
   # uploaded entity icons (`KetWeb.Icons`): content-addressed, no session
   defp route(%{path_info: ["api", "v1", "icons", file]} = conn, roles),

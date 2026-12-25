@@ -5,16 +5,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
 import { EntityIcon, type EntityKind, iconOf } from "@/components/icons/entity-icon";
 import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
-import {
   Command,
   CommandCollection,
   CommandDialog,
@@ -28,12 +18,14 @@ import {
   CommandPanel,
   CommandShortcut,
 } from "@/components/ui/command";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { shortcutText } from "@/lib/actions";
 import { type OpName, opQuery, useApi, useOpMutation } from "@/lib/api";
 import { OPS } from "@/lib/api/ops.gen";
 import { t } from "@/lib/i18n";
 import { NAV_ITEMS } from "@/lib/nav";
 import { usePageActionList } from "@/lib/page-actions";
+import { bareRay, idKind, isRay, normalizeId } from "@/lib/requests";
 import { SCRATCH_PERMISSION } from "@/lib/scratchpad";
 import { can, envSwitch, type MeEnv } from "@/lib/session";
 import { setTheme } from "@/lib/theme";
@@ -312,7 +304,29 @@ export function CommandPalette({
       { id: "act:logout", label: t("user.logout"), run: () => go("/logout") },
     );
 
+    // a pasted request, trace or Cloudflare ray id opens its request; a Worker's log lines name the ray
+    const id = q.trim();
+    const ids: PaletteItem[] = [];
+    if (
+      base &&
+      can(project, "analytics:read") &&
+      (isRay(id) || /request|trace/.test(idKind(id) ?? ""))
+    ) {
+      ids.push({
+        id: "id:request",
+        label: t("palette.request_id", { id }),
+        run: () => go(`${base}/requests/${encodeURIComponent(normalizeId(id))}`),
+      });
+      if (isRay(id))
+        ids.push({
+          id: "id:logs",
+          label: t("palette.ray_logs", { id }),
+          run: () => go(`${base}/logs?q=${bareRay(id)}`),
+        });
+    }
+
     const out: PaletteGroup[] = [
+      { value: t("palette.request"), items: ids },
       { value: t("palette.page"), items: page },
       { value: t("palette.navigation"), items: nav },
       { value: t("palette.entities"), items: entities },
@@ -388,34 +402,21 @@ export function CommandPalette({
           </Command>
         </CommandDialogPopup>
       </CommandDialog>
-      <AlertDialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {confirm &&
-                t(confirm.flag.enabled ? "palette.flag_off" : "palette.flag_on", {
-                  key: confirm.flag.key,
-                  env: confirm.env.name,
-                })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>{t("palette.production_confirm")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                if (confirm) runToggle(confirm.flag, confirm.env);
-                setConfirm(null);
-              }}
-            >
-              {t("common.confirm")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={!!confirm}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        title={
+          confirm
+            ? t(confirm.flag.enabled ? "palette.flag_off" : "palette.flag_on", {
+                key: confirm.flag.key,
+                env: confirm.env.name,
+              })
+            : ""
+        }
+        description={t("palette.production_confirm")}
+        confirmLabel={t(confirm?.flag.enabled ? "palette.turn_off" : "palette.turn_on")}
+        onConfirm={() => confirm && runToggle(confirm.flag, confirm.env)}
+      />
     </>
   );
 }

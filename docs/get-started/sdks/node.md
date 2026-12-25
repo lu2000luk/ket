@@ -48,6 +48,10 @@ AI header inside `fn`, across `await`s. Pass the browser's session with the `x-k
 On Workers, give the flush to the runtime: `ctx.waitUntil(ket.flush())`, or wrap the handler with `wrapFetch` from
 `@ket/js/edge`, which also reports thrown errors.
 
+On Cloudflare the wrapper also sends the ray id of the incoming request with every call to Ket, so a
+[request trace](../../guides/request-analysis.md#edge-on-cloudflare) shows the Worker that made the call. This needs
+`nodejs_compat`, which keeps the request in scope across awaits.
+
 ## Crashes and user tokens
 
 `ket.captureException(err, { userId: "u_42" })` reports an error; uncaught exceptions and unhandled rejections are

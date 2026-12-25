@@ -29,13 +29,17 @@ capabilities({
 | `flags` | `"read"`, `"override"`, `"write"` | evaluate flags; set per-user overrides; change a flag's state (only flags that allow script control) |
 | `offers` | `true` | grant and revoke offers |
 | `journeys`, `messaging` | `true` | enroll users in journeys; transactional sends |
-| `pii` | `true` | receive PII-tagged properties unmasked |
+| `pii` | `true` | receive PII-tagged properties unmasked; `"pii": "full"` in an [external script](external-scripts.md#the-request) |
 | `experiments`, `policies` | `"read"`, `"write"` | experiment results and actions; behavior policies |
 | `insights` | `"read"` | run saved insights and dashboards |
 | `notify` | a list of integration names, or `"*"` | `utils.notify` through those notification channels |
 | `adSpend`, `annotations` | `"read"`, `"write"` | `utils.adSpend`, `utils.annotations` |
+| `legal` | `"read"`, `"write"` | `utils.legal`: list legal documents and their status; issue one from a template, and send it for signature when a member approved that template for it |
 | `metrics` | `"read"` | `utils.metrics` (resource monitor series) |
+| `obs` | `"read"` | [`utils.obs`](../guides/opentelemetry.md#from-a-script): traces, logs and metrics of Ket and its federated sources; includes `metrics` |
+| `ketPeers` | `{ name: "read" \| "write" }` | [`utils.ket.connect(name)`](../guides/ket-to-ket.md#use-it-from-a-script): another Ket instance; `"write"` adds Ops that change something there |
 | `railway` | `"read"`, `"admin"` | `utils.railway` |
+| `cloudflare` | `"read"`, `"admin"` | `utils.cloudflare`; `setWorkerExport` needs `"admin"` |
 
 Hosts and secrets are not capabilities: a script may call any host and read any secret of its project. The
 project's [egress settings](limits.md#network) can narrow the hosts.
@@ -48,7 +52,7 @@ A script that declares nothing can still log, read `ctx`, read config vars and s
 capabilities("all");
 ```
 
-`"all"` grants every capability at its widest level, except `railway`, which gets `read` (`admin` must be named), including capabilities later Ket versions add. The deploy diff
+`"all"` grants every capability at its widest level, except `railway` and `cloudflare`, which get `read` (`admin` must be named), including capabilities later Ket versions add. The deploy diff
 shows it as "all capabilities (current and future)", and the script list tags such scripts. Use it for admin
 utilities, not for scripts an agent writes.
 
@@ -77,7 +81,7 @@ The deploy dialog lists the additions ("+ connectors.main: write, + ai: decide")
 When a script calls an operation through the bridge it acts as the script, but the capability maps to the same
 permission a member or key would need: `events` to `events:write`, `connectors` to `connectors:read|write`,
 `ai: ["decide"]` to `ai:read`, `ai: ["complete"]` to `ai:write`, `jobs` to `jobs:write`, `offers` to
-`offers:write`, `journeys` and `messaging` to `messaging:send`, `pii` to `pii:read`. Writes a script makes on a
+`offers:write`, `ketPeers` to `integrations:read|write`, `obs` to `analytics:read`, `journeys` and `messaging` to `messaging:send`, `pii` to `pii:read`. Writes a script makes on a
 member's behalf (flag state, user properties) are audited as the script, on behalf of the member who deployed it.
 
 ## Next

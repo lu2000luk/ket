@@ -19,6 +19,8 @@
       "@ket/chart-render": ["../../packages/chart-render/src/index.ts"],
       "@ket/chart-render/*": ["../../packages/chart-render/src/*.ts"],
       "@ket/ui/look": ["../../packages/ui/src/look.ts"],
+      "@ket/ui/sign/ink": ["../../packages/ui/src/sign/ink.ts"],
+      "@ket/pdf": ["../../runtime/render/src/page.ts"],
       "@ket/ui/*": ["../../packages/ui/src/*/index.ts"]
     }
   },

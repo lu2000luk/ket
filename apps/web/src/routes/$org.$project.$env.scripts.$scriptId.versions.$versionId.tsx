@@ -78,7 +78,8 @@ function VersionPage() {
     list.data?.versions?.find((x) => (x.number ?? 0) === (v.data?.number ?? 0) - 1)?.id;
 
   if (v.isError) return <QueryError error={v.error} retry={() => v.refetch()} className="" />;
-  if (!v.data)
+  // the list decides whether there is a diff and what it is against
+  if (!v.data || list.isPending)
     return (
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]" aria-busy="true">
         <Skeleton className="h-72 w-full" />
@@ -143,7 +144,7 @@ function VersionPage() {
         </div>
       </div>
       <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex min-w-0 flex-col gap-8">
+        <div className="shows-in-order flex min-w-0 flex-col gap-8">
           {diagnostics.length > 0 && (
             <Section title={t("editor.diagnostics")}>
               <Panel>
@@ -351,15 +352,6 @@ function Diff({ from, to, fromLabel }: { from: string; to: string; fromLabel: st
   return (
     <Section
       title={t("versions.changes_since", { from: fromLabel })}
-      description={
-        diff
-          ? t("versions.changes_summary", {
-              files: formatNumber(files.length),
-              added: formatNumber(added),
-              removed: formatNumber(removed),
-            })
-          : undefined
-      }
       actions={
         <Tabs
           value={view}
@@ -389,6 +381,13 @@ function Diff({ from, to, fromLabel }: { from: string; to: string; fromLabel: st
               <AlertDescription className="font-mono">{capDiff(escalation)}</AlertDescription>
             </Alert>
           )}
+          <p className="text-meta text-muted-foreground">
+            {t("versions.changes_summary", {
+              files: formatNumber(files.length),
+              added: formatNumber(added),
+              removed: formatNumber(removed),
+            })}
+          </p>
           <ChangeChips diff={diff} />
           {/* sources gone (purged) or failing: one error, and each file falls back to its patch */}
           {view === "split" && sources.isError && (

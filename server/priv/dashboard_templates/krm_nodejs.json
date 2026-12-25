@@ -37,7 +37,7 @@
       "title": "Heap used",
       "config": {
         "signal": "krm",
-        "name": "v8js.memory.heap.used",
+        "name": "krm.runtime.memory.heap",
         "aggregation": "avg",
         "by": ["monitor", "target"],
         "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]

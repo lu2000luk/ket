@@ -33,7 +33,6 @@ export const docsAdminEn = {
   "docs.downloading": "Downloading",
   "docs.failed": "Failed",
   "docs.missing": "Missing",
-  "docs.row_actions": "Actions",
   "docs.actions_for": "Actions for {name}",
   "docs.activate": "Activate",
   "docs.activated": "Docs switched",

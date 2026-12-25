@@ -20,7 +20,9 @@ POST /api/v1/environments/{env_id}/deploy-requests/{id}/approve
 Applies a pending deploy request of this environment: its changes go live in one transaction and
 `refs/ket/deployed/<env>` moves. Needs a second member (not the requester) in a dashboard session, scripts:deploy
 on the env and scripts:grant when the request adds capabilities. A script deployed differently since the
-request was written fails it (status failed, the conflicting scripts in reason); push again to retry.
+request was written fails it (status failed, the conflicting scripts in reason); push again to retry. One of source
+forge_pr stays pending with approved_by set: Ket also approves the pull request on the forge, and merging it there
+or with forge_pull_requests.merge deploys. Not possible when the git source's deploy_approval is forge.
 
 ## Parameters
 
@@ -45,6 +47,9 @@ Response `200`:
 
 ```json
 {
+  "approved_at": null,
+  "approved_by": null,
+  "approved_via": null,
   "branch": "env/production",
   "cap_diff": {
     "welcome-mail": [
@@ -74,7 +79,7 @@ Response `200`:
   "source": "push",
   "status": "applied",
   "updated_at": "2026-11-20T10:00:00.000000Z",
-  "url": "https://ket.example.com/acme/app/environments/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q"
+  "url": "https://ket.example.com/acme/app/production/deploy-requests/dpr_01h455vb4pex5vsknk084sn02q"
 }
 ```
 

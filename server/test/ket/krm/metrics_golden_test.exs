@@ -86,11 +86,11 @@ defmodule Ket.Krm.MetricsGoldenTest do
     agent = root |> Path.join("packages/krm/catalog.json") |> File.read!() |> Jason.decode!()
     c = Metrics.catalog()
 
-    # the platform collectors (Railway, #565) are the server's own additions
+    # the platform collectors (Railway, #565; Cloudflare, #585) are the server's own additions
     own = %{
       c
-      | "collectors" => Enum.reject(c["collectors"], &(&1["name"] == "railway")),
-        "metrics" => Enum.reject(c["metrics"], &(&1["collector"] == "railway"))
+      | "collectors" => Enum.reject(c["collectors"], &(&1["name"] in ~w(railway cloudflare))),
+        "metrics" => Enum.reject(c["metrics"], &(&1["collector"] in ~w(railway cloudflare)))
     }
 
     assert own == agent

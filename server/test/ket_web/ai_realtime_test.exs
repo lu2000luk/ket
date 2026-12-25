@@ -461,7 +461,8 @@ defmodule KetWeb.AIRealtimeTest do
   end
 
   test "idle sessions close; the Gemini path needs a setup frame first", c do
-    config(realtime_idle_ms: 100)
+    # longer than the provider needs for its first frame on a busy machine
+    config(realtime_idle_ms: 1_500)
 
     {:ok, cl} =
       ws(c, "/ai/v1/realtime?model=oai/gpt-realtime", [{"authorization", "Bearer " <> c.sk}])

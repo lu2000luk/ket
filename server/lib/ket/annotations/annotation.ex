@@ -3,15 +3,15 @@ defmodule Ket.Annotations.Annotation do
   A chart annotation (`annotations`, `ann_`, 22 §19): a moment (`ends_at` nil) or a range on the charts of a
   project (`scope` `project`), a dashboard (`dsh_`) or an insight (`ins_`), for one env or all (`env_id` nil).
   `open` marks an automatic range still running (its end reads as now). `source_ref` names the entity an
-  automatic row describes, unique per project and kind. `grafana` is the sync state of the two-way Grafana sync
-  (#432): `%{integration_id => %{"grafana_id", "updated"}}`.
+  automatic row describes, unique per project and kind. `grafana` is the state of the two-way Grafana sync (22 §21,
+  `Ket.Integrations.Annotations`): `%{integration_id => %{"grafana_id", "seen", "dash", "url", "deleted"}}`.
   """
   use Ket.ID.Schema, prefix: "ann"
 
   @type t :: %__MODULE__{}
 
-  @kinds ~w(manual deploy release flag experiment incident broadcast script_deploy ai_routing grafana api)
-  @auto_kinds ~w(deploy release flag experiment incident broadcast script_deploy ai_routing)
+  @kinds ~w(manual deploy release flag experiment incident broadcast script_deploy ai_routing infra grafana api)
+  @auto_kinds ~w(deploy release flag experiment incident broadcast script_deploy ai_routing infra)
   @sources ~w(member api sdk script cli auto grafana)
   @scopes ~w(project dashboard insight)
   @colors for i <- 1..8, do: "chart-#{i}"
@@ -26,6 +26,7 @@ defmodule Ket.Annotations.Annotation do
     "broadcast" => "chart-6",
     "script_deploy" => "chart-7",
     "ai_routing" => "chart-8",
+    "infra" => "chart-7",
     "grafana" => "chart-6"
   }
   @max_text 1000
@@ -60,6 +61,16 @@ defmodule Ket.Annotations.Annotation do
   def scopes, do: @scopes
   def colors, do: @colors
   def max_text, do: @max_text
+  def max_tags, do: @max_tags
+
+  @doc "`s` as a tag (quotes, backslashes and control characters dropped, at most 64 characters), nil when nothing is left."
+  @spec tag(String.t()) :: String.t() | nil
+  def tag(s) do
+    case s |> String.replace(~r/[\x00-\x1f"\\]/, "") |> String.trim() |> String.slice(0, 64) do
+      "" -> nil
+      t -> t
+    end
+  end
 
   @doc "The color of `kind` when a row has none."
   def default_color(kind), do: Map.get(@default_colors, kind, "chart-1")

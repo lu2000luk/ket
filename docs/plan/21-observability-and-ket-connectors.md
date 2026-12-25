@@ -97,17 +97,17 @@ T = traces, L = logs, M = metrics. "Push" is the push guide of §4.1; every kind
 | `prometheus` (12 §7.2, extended; also Mimir, Thanos, VictoriaMetrics) | open source | M | M | M | M | M (remote write 1.0, or OTLP) |
 | `openobserve` (new) | open source | T L M | T L M | T L M | T L M | T L M (OTLP) |
 | `signoz` (new) | open source | T L M | T L M | T L M | T L M | T L M (OTLP) |
-| `uptrace` (new) | open source | T L M | T L **[verify]** | T L M **[verify]** | T L **[verify]** | T L M (OTLP) |
+| `uptrace` (new) | open source | T L M | T L M | T L M | T L M | T L M (OTLP) |
 | `hyperdx` (new; HyperDX / ClickStack) | open source | T L M | T L M | T L M | T L M | T L M (OTLP) |
 | `otel_clickhouse` (new; any ClickHouse written by the Collector's ClickHouse exporter) | open source | T L M | T L M | T L M | T L M | — (write through the Collector) |
 | `elastic_apm` (new; Elastic Observability, APM Server or managed OTLP) | open source | T L M | T L M | T L M | T L M | T L M (OTLP) |
-| `datadog` (new) | SaaS | T L M | T L M | T L M | T L M (within retention) | T L M |
-| `honeycomb` (new) | SaaS | T L M | aggregates as M **[verify plan tier]** | aggregates | — | T L M (OTLP) |
+| `datadog` (new) | SaaS | T L M | T L M | T L M | T L M (within retention) | T L M (OTLP, v2 logs, v2 series) |
+| `honeycomb` (new) | SaaS | T L M | aggregates as M (Enterprise plan) | aggregates as M | aggregates as M (7 days) | T L M (OTLP) |
 | `newrelic` (new) | SaaS | T L M | T L M | T L M | T L M | T L M (OTLP) |
 | `axiom` (new) | SaaS | T L M | T L M | T L M | T L M | T L M (OTLP) |
 | `grafana_cloud` (new; one install for the stack's Tempo, Loki and Mimir) | SaaS | T L M | T L M | T L M | T L M | T L M (OTLP gateway) |
-| `dynatrace` (new) | SaaS | T L M | T L M **[verify Grail scopes]** | T L M | T L M | T L M (OTLP) |
-| `betterstack` (new; Better Stack Telemetry) | SaaS | T L M **[verify traces]** | T L M **[verify]** | T L M **[verify]** | T L M **[verify]** | T L M (OTLP) |
+| `dynatrace` (new) | SaaS | T L M | T L M | T L M | T L M | T L M (OTLP) |
+| `betterstack` (new; Better Stack Telemetry) | SaaS | T L M | T L M | T L M | T L M | T L M (OTLP) |
 
 `integrations.kinds` returns the matrix per kind (`matrix/0`), and the kind page renders it. An install turns on a subset in `provides` (12 §2.2), per signal.
 
@@ -122,18 +122,37 @@ Auth secrets live in the vault (12 §2.1); egress goes through `Ket.Egress`; eac
 | `tempo` | as 12 §7.2 (`X-Scope-OrgID`) | `/api/v2/traces/{id}`, `/api/search` (TraceQL `q`, `start`, `end`, `limit`, `spss`), `/api/v2/search/tags`, `/api/v2/search/tag/{tag}/values`; TraceQL metrics `/api/metrics/query_range` **[verify]** | OTLP (distributor `:4318`) |
 | `loki` | as 12 §7.2 | `/loki/api/v1/query_range` (`direction`, `limit` ≤ 5000), `/loki/api/v1/labels`, `/label/{name}/values`; pull pages by `start` cursor and dedupes equal `(ts, line)` | `/otlp/v1/logs` (Loki ≥ 3.0) or `POST /loki/api/v1/push` |
 | `prometheus` | as 12 §7.2 | `/api/v1/query_range`, `/api/v1/series`, `/api/v1/labels`; pull of chosen metric selectors at a step (default 60 s) | remote write 1.0 (`snappy` protobuf `WriteRequest`); OTLP `/api/v1/otlp/v1/metrics` on Prometheus ≥ 3 with the OTLP receiver on **[verify flag name]** |
-| `openobserve` | Basic (user + token) per organization | `POST /api/{org}/_search?type=traces\|logs\|metrics` (SQL over a stream, `start_time`/`end_time` µs, `from`/`size`); PromQL `/api/{org}/prometheus/api/v1/query_range`; trace by id through `_search` on the traces stream **[verify paths]** | OTLP `/api/{org}/v1/traces`, `/v1/logs`, `/v1/metrics` |
-| `signoz` | `SIGNOZ-API-KEY` header **[verify]** | `POST /api/v5/query_range` (builder, ClickHouse SQL and PromQL queries) **[verify version]**; trace by id `GET /api/v2/traces/{traceId}` **[verify]** | OTLP (self-hosted collector, or SigNoz Cloud ingest with `signoz-ingestion-key`) |
-| `uptrace` | `uptrace-dsn` for ingest, token for the API **[verify]** | tracing and logs query API under `/api/v1/tracing/{project_id}/…` **[verify]**; metrics through its PromQL-compatible endpoint **[verify]** | OTLP with `uptrace-dsn` |
-| `hyperdx` / `otel_clickhouse` | ClickHouse user (read-only) | SQL over the Collector ClickHouse exporter schema (`otel_traces`, `otel_logs`, `otel_metrics_*` tables; database and table names configurable) through the ClickHouse connector driver (03 §12) | OTLP to the HyperDX / ClickStack collector with its ingestion key |
-| `elastic_apm` | `Authorization: ApiKey <id:key>` | `POST /<index>/_search` with point in time (`/_pit`) and `search_after` on `traces-apm*`, `logs-*`, `metrics-apm*` data streams (patterns configurable) | OTLP to APM Server or the managed OTLP endpoint |
-| `datadog` | `DD-API-KEY` + `DD-APPLICATION-KEY`, site (`datadoghq.com`, `datadoghq.eu`, `us3`, `us5`, `ap1`, `ddog-gov.com`) | spans `POST /api/v2/spans/events/search` (cursor paging, spans retained 15 days by default **[verify]**), logs `POST /api/v2/logs/events/search`, metrics `POST /api/v2/query/timeseries` (and `GET /api/v1/query`) | traces through the customer's Agent or Collector OTLP endpoint, or Datadog's OTLP intake **[verify GA per signal]**; logs `POST /api/v2/logs`; metrics `POST /api/v2/series` |
-| `honeycomb` | `X-Honeycomb-Team` (configuration or management key) | Query Data API: `POST /1/queries/{dataset}` then `POST /1/query_results/{dataset}` and poll `GET /1/query_results/{dataset}/{id}`: aggregates only, no raw span export **[verify plan tier]**; pull and federated metrics are those aggregates | OTLP to `api.honeycomb.io` (EU `api.eu1.honeycomb.io`) |
-| `newrelic` | user key `API-Key` (NerdGraph); license key for ingest | NerdGraph `POST https://api.newrelic.com/graphql` with NRQL: `FROM Span SELECT * WHERE trace.id = …`, `FROM Log …`, `FROM Metric …`; windows sized to stay under the NRQL row limit **[verify limit]** | OTLP `otlp.nr-data.net` (EU `otlp.eu01.nr-data.net`) with `api-key` |
-| `axiom` | `Authorization: Bearer` (API token), org id header for personal tokens | APL `POST /v1/datasets/_apl?format=tabular` with `startTime`/`endTime`; paging by `_time` cursor | OTLP `/v1/traces`, `/v1/logs`, `/v1/metrics` with `X-Axiom-Dataset` **[verify metrics]** |
-| `grafana_cloud` | Cloud access policy token; stack slug resolves the Tempo, Loki and Mimir URLs and instance ids | the `tempo`, `loki` and `prometheus` operations against the stack's endpoints | OTLP gateway (12 §6.3) |
-| `dynatrace` | platform token or OAuth client for Grail **[verify]**; `Api-Token` for classic APIs | DQL `POST /platform/storage/query/v1/query:execute` then `query:poll` (`fetch spans`, `fetch logs`, `timeseries`) **[verify]**; classic `GET /api/v2/metrics/query` | OTLP `https://{env}.live.dynatrace.com/api/v2/otlp/v1/*` with `Api-Token` |
-| `betterstack` | source token for ingest; ClickHouse HTTP credentials for queries **[verify]** | SQL over the source's log, span and metric tables through Better Stack's ClickHouse-compatible query endpoint **[verify]** | OTLP with `Authorization: Bearer <source token>` **[verify host]** |
+| `openobserve` | Basic (user + token) per organization | `POST /api/{org}/_search?type=traces\|logs\|metrics` (SQL over a stream, `start_time`/`end_time` µs, `from`/`size`); PromQL `/api/{org}/prometheus/api/v1/query_range`; trace by id through `_search` on the traces stream; names from `/api/{org}/streams`, `/streams/{stream}/schema` and `/{stream}/_values` | OTLP `/api/{org}/v1/traces`, `/v1/logs`, `/v1/metrics` |
+| `signoz` | `SigNoz-Api-Key` header (a service account key) | `POST /api/v5/query_range` (`requestType: raw` builder queries with `limit`/`offset`, PromQL as `time_series`); trace by id is a raw query on `trace_id`; names from `/api/v1/fields/keys`, `/api/v1/fields/values`, `/api/v2/metrics` | OTLP (self-hosted collector, or SigNoz Cloud ingest with `signoz-ingestion-key`) |
+| `uptrace` | `uptrace-dsn` for ingest, a user's API token as Bearer for reads (not with SSO) | `GET /api/v1/tracing/{project_id}/spans?time_gte=&time_lt=&trace_id=&limit=` (spans and logs, `hasMore`, no order, cursor or filter); trace search through the Tempo-compatible `/api/tempo/{project_id}`; metrics through the Prometheus-compatible `/api/prometheus/{project_id}` | OTLP with `uptrace-dsn` |
+| `hyperdx` / `otel_clickhouse` | ClickHouse user (read-only) | SQL over the Collector ClickHouse exporter schema (`otel_traces`, `otel_logs`, `otel_metrics_*` tables; database and table names configurable) over ClickHouse's HTTP interface | OTLP to the HyperDX / ClickStack collector with its ingestion key |
+| `elastic_apm` | `Authorization: ApiKey <base64 of id:key>`, or Basic | `POST /<index>/_search` with point in time (`/_pit`) and `search_after` on `traces-apm*`, `traces-*.otel-*`, `logs-*`, `metrics-apm*`, `metrics-*.otel-*` data streams (patterns configurable) | OTLP protobuf (no JSON) to APM Server or the managed OTLP endpoint |
+| `datadog` | `DD-API-KEY` + `DD-APPLICATION-KEY`, site (`datadoghq.com`, `us3`/`us5`/`ap1`/`ap2`/`uk1.datadoghq.com`, `datadoghq.eu`, `ddog-gov.com`, `us2.ddog-gov.com`) | spans `POST /api/v2/spans/events/search` (cursor paging, spans retained 15 days by default; the trace-by-id API is a preview and not used), logs `POST /api/v2/logs/events/search`, metrics `POST /api/v2/query/timeseries`; percentiles and names from `/analytics/aggregate` | traces to Datadog's OTLP intake `https://otlp.<site>/v1/traces` (generally available); logs `POST https://http-intake.logs.<site>/api/v2/logs`; metrics `POST /api/v2/series` (points at most 1 h old) |
+| `honeycomb` | `X-Honeycomb-Team` (configuration key; an ingest key for export) | Query Data API (Enterprise plan; the last 7 days, 10 results a minute, exact to the minute up to 6 h): `POST /1/queries/{dataset}` then `POST /1/query_results/{dataset}` and poll `GET /1/query_results/{dataset}/{id}`: aggregates only, no raw span export; pull, backfill and federated metrics are those aggregates | OTLP to `api.honeycomb.io` (EU `api.eu1.honeycomb.io`) |
+| `newrelic` | user key `API-Key` (NerdGraph); license key for ingest | NerdGraph `POST https://api.newrelic.com/graphql` (EU `api.eu.newrelic.com`, FedRAMP `gov-api.newrelic.com`) with NRQL: `FROM Span SELECT * WHERE trace.id = …`, `FROM Log …`, `FROM Metric …`; windows sized to stay under the NRQL row limit (5,000 rows, 366 buckets) | OTLP `otlp.nr-data.net` (EU `otlp.eu01.nr-data.net`, FedRAMP `gov-otlp.nr-data.net`) with `api-key` |
+| `axiom` | `Authorization: Bearer` (API token) | APL `POST /v1/query/_apl?format=tabular` on the dataset's edge deployment (`{region}.aws.edge.axiom.co`) with `startTime`/`endTime`, paging by `_time`; metrics with MPL `POST /v1/query/_mpl` **[verify: public preview at Axiom]** and names from `/v1/query/metrics/info` | OTLP `/v1/traces`, `/v1/logs` with `X-Axiom-Dataset`, `/v1/metrics` with `X-Axiom-Metrics-Dataset` |
+| `grafana_cloud` | Cloud access policy token; `GET https://grafana.com/api/instances/{stack}` gives the Tempo, Loki and Mimir URLs and instance ids | the `tempo`, `loki` and `prometheus` operations against the stack's endpoints | OTLP gateway from `/api/instances/{stack}/connections` (12 §6.3) |
+| `dynatrace` | platform token for Grail (`storage:buckets:read`, `storage:spans:read`, `storage:logs:read`, `storage:metrics:read`); `Api-Token` for classic APIs | DQL `POST https://{env}.apps.dynatrace.com/platform/storage/query/v1/query:execute` then `query:poll` (`fetch spans`, `fetch logs`, `timeseries`); classic `GET /api/v2/metrics/query` **[verify: whether its timestamps are the starts or ends of slots is not documented]** | OTLP protobuf `https://{env}.live.dynatrace.com/api/v2/otlp/v1/*` with `Api-Token` |
+| `betterstack` | source token for ingest; ClickHouse HTTP connection (user, password) for queries | SQL over `remote(<source>_logs\|_spans\|_metrics)` and `s3Cluster(primary, <source>_s3)` at `https://{region}-connect.betterstackdata.com` **[verify: the layout of an OpenTelemetry log in `raw` is not documented]** | OTLP to the source's ingesting host with `Authorization: Bearer <source token>` |
+
+As built (Milestone H, #398): the six open-source kinds `openobserve`, `signoz`, `uptrace`, `hyperdx`, `otel_clickhouse` and `elastic_apm` are `Ket.Integrations.Obs.{OpenObserve, SigNoz, Uptrace, HyperDX, OtelClickHouse, ElasticAPM}`; `hyperdx` and `otel_clickhouse` share `Ket.Integrations.Obs.ClickHouse`. Their **[verify]** notes above were resolved against the vendors' current docs and source, and their matrices carry none. A `trace_search` by duration checks whole traces (newest spans, then the longest ones; `partial` when the vendor had more), OpenObserve logs are paged by time because no column of theirs breaks ties, and `elastic_apm` exports without a key only with `export_anonymous`.
+- **Changed:** `uptrace` also pulls and backfills metrics (its Prometheus-compatible API). SigNoz has no `GET /api/v2/traces/{traceId}`; a raw v5 query on `trace_id` is used. The ClickHouse kinds do not use the 03 §12 connector driver: they send GET requests to the HTTP interface (read-only by itself, no settings, so a `readonly = 1` user works) through the same egress guard as the other kinds. Elastic takes no OTLP/JSON, so its export is protobuf.
+- **Paging.** `Common.collect/4` reads vendor pages (offset, `search_after`) until the window is read or `page_size` items are in hand, and halves the vendor page when a reply passes 4 MiB. Uptrace has no cursor, so its window is halved instead (`hasMore`).
+- **Metrics** are read by name only (`metric_selectors`; `metric_names` for the ClickHouse kinds). Histograms and summaries become `<name>_count` and `<name>_sum`.
+- [added] Settings `timeout_s` (every observability kind, 1..60 s, default 15) and `trace_lookback_days` (1..365, default 7: how far back a trace id is looked up where the vendor needs a range). `Retry-After` is now read for every kind.
+- **Limits.** Uptrace log search filters after reading at most 10 000 rows and says `partial`; Elastic text search matches whole words; attribute filters on the ClickHouse kinds need the exporter's default `Map` columns; OpenObserve and Uptrace return attribute names with underscores, as they store them.
+- Secrets for reading are never sent to the ingest side: SigNoz, Uptrace, HyperDX and Elastic exports carry only their ingest credential, and a missing `export_endpoint` or DSN is an error that says what to set.
+- Docs: `docs/admin/integrations/open-source-observability.md`. Tests: `Ket.Integrations.ObsOpenSourceTest` with `Ket.Test.FakeObsVendors`; the ClickHouse kinds run their SQL on the dev-deps ClickHouse.
+
+As built (Milestone H, #399): the seven SaaS kinds are `Ket.Integrations.Obs.{Datadog, Honeycomb, NewRelic, Axiom, GrafanaCloud, Dynatrace, BetterStack}` over `Ket.Integrations.Obs.{Common, Saas}`. The **[verify]** notes above were resolved against the vendors' public docs, without a live account. Three stay, each with its reason, and are in the kind's matrix (`verify`), as is how Axiom writes a `duration` in tabular results (every documented form is read).
+- **Changed:** `honeycomb` also backfills its aggregates (7 days). `axiom` uses the edge query API, because `/v1/datasets/_apl` ends on 2026-12-31. `newrelic` has a `fedramp` region.
+- **Metrics are buckets.** These APIs give one value per step, and a step changes until its data is in, while a stored point is never rewritten. A pull therefore reads a step once it is `settle_s` (default 60) past its end, and consecutive pulls stay gapless at any `step_s` (`Saas.buckets/4`).
+- **Paging.** Datadog by cursor. New Relic, Axiom, Dynatrace, Better Stack (and OpenObserve) by time with `Common.collect_by_time/8`; a New Relic window over 5,000 rows is reported full and the runner halves it. Honeycomb and Grail queries are started and then polled (`Saas.poll/2`) for at most `timeout_s`.
+- **Secrets.** Every kind has a reading secret and an ingest secret of its own (Datadog's API key is both), and an export carries only the latter.
+- **Limits.** Dynatrace takes platform tokens, not OAuth clients. Datadog text search matches whole words, and its metric queries take no regular expressions (nor do those of Dynatrace and Honeycomb). Grail queries stop at `scan_limit_gb`.
+- **Partial answers.** A reply the vendor cut (Grail's scan limit or fetch timeout in `metadata.grail.notifications`, Axiom's `status.isPartial`, Datadog's `meta.status: timeout` or `meta.warnings`) never moves a cursor: `pull` and `backfill` answer `{:partial, message}`, the runner halves the window, and fails with the setting to change at the smallest one. Federated answers are `partial`. Metric queries that returned the vendor's 1,000 series count as `truncated`.
+- **Datadog metrics** go out as v2 series: delta values as counts with their interval, the rest as gauges, histograms and summaries as `.count`, `.sum`, `.min`, `.max` (no distributions). **Grafana Cloud** stack lookups are cached per node for ten minutes and outlive an outage of grafana.com for a day; `encode/3` may answer `{:retry, ms}`.
+- Docs: `docs/admin/integrations/saas-observability.md`. Tests: `Ket.Integrations.ObsSaasTest` with `Ket.Test.FakeObsSaas`; `betterstack` runs its SQL on the dev-deps ClickHouse.
 
 Limits on top of the vendor's: ≤ 1 request in flight per install, the vendor's documented rate limits with 20 % headroom, `429` / `Retry-After` and `X-RateLimit-*` honoured, and per call ≤ 4 MiB reply, ≤ 10 000 items, the hook or query deadline (federated) or 60 s (pull).
 
@@ -213,7 +232,7 @@ As built (Milestone H, #397): the contract is `Ket.Integrations.Obs` (`matrix/0`
   - "Called from" on the request detail.
 - Not built here:
   - tile source pickers (#410);
-  - `utils.obs` (#413);
+  - `utils.obs` (#413, §10);
   - the dashboard Federation tab (#414);
   - the §14 DSR "data not held by Ket" list;
   - docs (#415).
@@ -250,6 +269,21 @@ A destination with no rules receives nothing; the dashboard's "Forward everythin
 **Forward only.** Env setting `otel.store`: `all` (default) or `forward_only`. With `forward_only`, received OTLP is forwarded and not written to the OTel tables (request traces and SDK linking still work for the data that is stored, such as Ket's own spans); the WAL still provides durability for the forwarders.
 
 **Preview.** Op `forward_rules.preview {rule | rules, destination, sample}` runs unsaved rules against a sample: the last N minutes of stored items (≤ 1000) or a pasted OTLP JSON payload. It returns per item the before and after, the step that dropped it, and an estimate of items/s and bytes/s at the last hour's rate. Stats per rule (`forward_rules.stats`): matched, sampled out, sent, dropped by reason, last error.
+
+As built (Milestone H, #402): context `Ket.Otel.Forward` (`Rule`, `Pipeline`, `Item`, `Worker`, `Stats`, `Preview`); tables `forward_rules` and `forward_rule_counts` (5-minute counts per rule, kept `KET_FORWARD_STATS_DAYS`, 7); Ops `forward_rules.list/get/create/update/delete/reorder/preview/stats`. The WAL side is reusable: `Ket.Ingest.WAL.consumer/3` starts a `Ket.Ingest.WAL.Group`, a budgeted consumer with one durable cursor per member and the `max_lag` skip (#443 uses it with its own member module). `max_lag` is `KET_FORWARD_MAX_LAG_S` / `KET_FORWARD_MAX_LAG_BYTES`. Decisions the plan left open or changed:
+
+- **First match wins.** An item takes the destination's first enabled rule that matches; a rule with `sample_pct: 0, keep_errors: false` in front is an exclusion.
+- **Retries last until `max_lag`**, not 3 attempts: with a durable cursor, dropping a batch after 3 attempts would lose data in the outages the WAL is there for. Other answers than 429/502/503/504 drop the batch (`rejected`). A `Retry-After` is honoured up to `max_lag` and holds the whole signal; without one the pause grows to 30 s. At most `KET_FORWARD_PENDING_BYTES` (16 MiB) per forwarder wait in memory.
+- **Sampling hash**: the first 32 bits of SHA-256 of the hex trace id, independent of the SDKs' own trace-id ratio samplers (the same function would keep all or nothing of an already sampled stream).
+- The receiver marks entries (`fwd`: hops, typed metric attributes, nanosecond times, and the raw content when a `raw` rule exists) only while the env has enabled rules; `forward_only` wraps them as `{:otel_forward, entry}`, a kind without a table. `raw` needs `pii:read`, and so does deleting, reordering or changing a rule in front of an enabled `raw` one so that more items reach it.
+- The preview masks the sample before the rules run for a caller without `pii:read` and for the agent (a rename or a filter would reveal values otherwise).
+- Pulled telemetry (`include_pulled`, default off) enters the WAL after its insert, in this node's log or an edge node's, and never goes back to the install it came from.
+- `forward_only` needs an enabled rule with a live destination and the last enabled rule cannot go while it is set; when every destination goes off later, the ingestion warning `otel_forward_no_destination` is recorded. Signals no rule takes are listed in `warnings` of `otel_settings.*` and their items count as dropped (`unmatched`).
+- Loops: `x-ket-forwarded` names the environments telemetry passed (at most 8); an env never forwards what it already forwarded (counted as `looped`; under `forward_only` dropped with the reason `loop`). The header speaks for the whole request, so a batch holds items of one hop list only.
+- Re-aggregation sees one batch, so cumulative series exported at different moments can combine into a lower total; exemplars, scope attributes and schema URLs are not kept by Ket and not forwarded.
+- Health goes to the env's own telemetry as `ket.forward.items|dropped|lag` and WARN log records of service `ket` (the "Collector forwarding health" template reads them).
+
+**Seams:** a Ket peer with `push` (#411, #412) becomes a destination by joining `Ket.Otel.Export.destinations/1`; the dashboard page is #414. Limits per env are the `otel` settings `max_forward_rules` and `max_forward_destinations`.
 
 ### 5.3 Query-backend APIs
 
@@ -559,6 +593,19 @@ The second way needs no copied secret:
   - Outputs are passed through as returned; the local typed client (§10) is generated from the cached remote schemas, so types match the remote's version, not the local one.
 - **Row format.** Exported rows (§9.2) are JSON objects per data kind with `schema_version`; unknown columns are dropped and missing ones defaulted on import; a remote whose `schema_version` for a kind is newer than the local's major refuses that kind in the handshake (`kinds_unsupported`), and the rest keep working.
 
+**As built (Milestone H, #411).** Context `Ket.Peering` (facade, `Shares`, `Requests`, `Peers`, `Scope`, `Seal`, `Rows`, `Filters`, `Client`, `Instance`, `Kind`), Ops in `Ket.Ops.Peering.*`, the gate `Ket.Ops.PeerGate`; migration `20270201120001_create_ket_shares`.
+
+- **Names.** The share Ops are `ket_shares.list/get/create/update/revoke/rotate_key/usage` at `/api/v1/orgs/:org_id/ket_shares`, because `shares.*` and `/shares` are the public dashboard links (08 §2.14). The settings Ops sit at `/api/v1/orgs/:org_id/admin/peering` like the other instance Ops. The permission resource is `shares`, org-only (owner and admin roles).
+- **Actor.** Kind `:peer` (`:share` is the public link): `id` is the `ksh_`, `on_behalf_of` the peer's instance id, `share` the scope, carried in the key cache row, so an edit re-broadcasts the row. The key has no scopes of its own: the gate gives the actor the permissions of the one call it allowed. Audit rows have `actor_kind` `peer`, reads included.
+- **What is never shared:** org-level and `*:admin` permissions, keys, secrets, compliance, DSR, backups, credentials (`sensitive`, `secret_output`), approvals, `ops.call`. AI-spending read Ops (`insights.ask`, `insights.summarize`, `sql.assist`) need their own pattern. Raw SQL Ops need `sql` and every kind that has rows.
+- **Row filters** are checked and stored, and an Op that reads a filtered kind (also a derived one: insights, cohorts, computed over events, users, sessions) is refused with `row_filter`: Ops cannot apply them. `peering.query`, `peering.obs_query` and `peering.export` (#412) apply them. The `obs` surface is on the key, but `Ket.Obs.Access` takes no `shr` key: a Tempo, Loki or Prometheus client cannot name its instance (`ket-peer-instance`) and those APIs apply no row filters; `peering.obs_query` serves the peer (§9).
+- **Pairing.** A pending request belongs to the instance; every org's `shares:admin` sees it, and it belongs to the org that decides. The code is derived from the request id, the public key, the requester's instance id and a nonce, and the local side recomputes it. The seal is bound to the request id and the instance id. The poll secret travels in the header `ket-poll-secret`. An approval masks PII and leaves `allow_destructive` off. An approval nobody claims in the TTL revokes its share. The integration is created in the environment that asked.
+- **Handshake.** The remote pins the first instance that says hello (`ket_shares.update {reset_peer}` pins again), and every other endpoint needs that hello first. The local side repeats it from the integration health check. `peering.hello` also returns the environments, the row schema versions and `ops_hash`, so unchanged Op schemas are not read again. The schema hash leaves out texts. Ket does not record in which version an Op appeared: the cache keeps the peer's version per schema.
+- **Derived Ops.** Each shareable read Op declares its data kinds in the gate or is listed as reading no rows (a test over the registry fails otherwise). Ops of other features that compute over a kind (experiments, policies, surveys, messaging, script logs, alert previews) need the kind and a pattern; an ad-hoc product metric needs every kind. An Op without a declaration is refused while the share has row filters.
+- **Changes to the text above.** The pairing code has 60 bits (`KET-XXXX-XXXX-XXXX`): with 40 a man in the middle, who picks the id and the nonce, finds a matching code in minutes. An admin confirms a changed identity with the id they saw (`ket_peers.handshake {confirm_instance_id}`). Refused calls of a share are audited too. `http` is taken only for hosts on the private network or with `KET_PEERING_ALLOW_HTTP`.
+- **Limits.** `requests_per_min` (≥ 60) is a token bucket per share over all its keys; `concurrent_queries` counts per node.
+- **Settings.** `KET_PEERING_REQUESTS` (`on`/`off`, also the instance setting `peering_requests`), `KET_INSTANCE_NAME`, and `KET_PEERING_WINDOW_S`, `_REQUEST_TTL_S`, `_REQUESTS_PER_HOUR`, `_MAX_PENDING`, `_POLL_S`, `_HANDSHAKE_S`, `_TIMEOUT_MS`, `_MAX_ANSWER_MB`, `_MAX_HELLO_KB`, `_ALLOW_HTTP`, `_POLLS_PER_MIN`, `_KEEP_DAYS`, `_MAX_GRACE_DAYS` (01 §10.4). The open window's end is the `instance_settings` row `peering_window_until`.
+
 ## 9. Abilities
 
 ### 9.1 Live federated query
@@ -594,47 +641,49 @@ A `ket` install with `push` sends local data to the remote, through the forward 
 - **Alerts**: incidents (12 §4.2) as firing and resolved messages to `peering.alerts_push`; the remote treats the peer as an `alert_source` (12 §4.7), incident key `peer:<name>:<incident id>`.
 - **Durability**: the WAL consumer of §5.2, so an edge instance that loses its uplink catches up within `max_lag`.
 
+**As built (Milestone H, #412).** `Ket.Peering.{Scopes, FilterSQL, Export, Sync, Erasures, Remote, Push, Federated}` and `Ket.Analytics.Scope` with one module per backend; Ops `peering.query/obs_query/export/dsr_log/dsr_forward/alerts_push/call` (share key, REST only) and `ket_peers.op/sql/query`; table `dsr_tombstones` (migration `20270201220001`).
+
+- **Scopes (§9.1).** Per share and environment the backend gets two login users, `ket_shr_<hex>` for raw SQL over the editor's views and `ket_shri_<hex>` for SQL Ket compiled over the tables (ClickHouse also the definer `ket_shrd_<hex>`), with row policies `env_id = … AND <filter>`; DuckDB gets two schemas of filtered views. `<hex>` hashes the share, the tables, the filters and the template, so a change makes new objects and a running query keeps the old ones; an hourly sweep drops what no share uses. A filtered kind gives only its row table: rollups cannot be filtered after the fact, and filtered merged tables (`users`, `sessions`, crashes, AI requests, feedback) are left out except in `peering.export` of users, which filters after the merge. Filters without a SQL form (cohorts, CIDR, semver, `exists`/`all`) are refused when the share is saved.
+- **Masking.** With `pii: masked` raw SQL is refused (its results cannot be masked) and an insight that names a tagged property (under any name of its promoted column, also paths over tagged page paths or screens) is refused; exports and telemetry are masked. In events the promoted columns of a tagged key are empty too, for `$current_url` and `$referrer` also what ingest read from them (host, path, UTM, click ids, referring domain). `peering.query` results are not cached.
+- **Federation.** A source per shared environment, named `<integration>` or `<integration>/<project>/<env>`; of several environments the ones with the local environment's slug answer `sources: "all"`. A peer answers from its own tables only, so queries do not travel on.
+- **Sync (§9.2).** Runs through the import runs of the integration (`Ket.Integrations.start_due_pulls/0`), so `interval_s` is at least 60. The local side sets the range (`from` = last position − overlap), the remote pages by `(ts, key)`. A uuid the environment has, from any source, is not written again: the per-user aggregates would count it twice. Users travel as merged rows and are written as one `$set` per user, properties and day; anonymous users are not exported. The first run reconciles, so a new mapping starts with the last 7 days; an hour that differs is pulled once per remote count, because a row the local rules refuse would come back every day. The hours a run pulled are compared by the next reconcile, not by its own: their rows may still be in the WAL and would be written twice. Rows with `import:ket` or `peer:*` are not exported (two instances that copy each other would not end). Row versions of events and users are `1.1` (`groups` by type name, `properties` of users).
+- **Erasures.** Tombstones are `sha256(salt:id)` with a salt per environment. A person with nothing else here gets a local `erase` request (`reference: peer:<int_>`); on DuckDB and Doris, where requests do not run, the tables that name the user are cleared. The rows the integration wrote go last: they alone tell who a hash names, so a failed run keeps its position and starts over. `dsr_forward` needs the type `manual` (#274) on the remote; without it the remote answers `unsupported_feature` and the run says so. It needs no write mode: a request changes no data.
+- **Calls (§9.3).** `peering.call` runs the Op through the registry with the share actor, so the audit log has one entry, that Op's. `ket_peers.op` also needs the Op's own permission locally, `integrations:write` for anything but a read, `pii:read` when the share is raw, and a model's confirmation when the remote Op writes.
+- **Push (§9.4).** A `ket` install is a destination of the forward rules (signals `events` and `alerts` besides the three of OTLP) for the kinds its share's `push` takes. Events go as JSON batches, not KPK. A peer's events carry `$peer` and `$peer_via` (the environments they were in), telemetry `x-ket-forwarded`; both end loops. The receiving side applies the push filter, `push_events_per_s` and the pinned instance id. A pushed incident notifies through the default routes of the environment and is not forwarded again.
+- **Not built.** `request_traces.share_id` (§11): the audit log has every call of a share. The dashboard's Sources picker entries and the insight source "peer" are #414; scripts are §10.
+
 ## 10. Scripts
 
 - **Peers.** `utils.ket.connect(name)` returns a client for the `ket` install `name` (resolved like integrations, 12 §2.2). It has the shape of the local script API for the namespaces the share allows (`events`, `users`, `insights`, `flags`, `computed`, `cohorts`, `crash`, `feedback`, `ai`), each method calling the matching remote Op through §9.3. A method the share does not allow throws `forbidden_capability` with `details.peer_scope`.
-- **Raw Ops.** `connector.op(name, input)` calls any Op the share allows, typed from the cached remote schemas.
-- **SQL.** `connector.sql(query, params?, opts?)` runs read-only KetQL (or the remote's raw dialect with `dialect`) through §9.1.
+- **Raw Ops.** `client.op(name, input)` calls any Op the share allows, typed from the cached remote schemas.
+- **SQL.** `client.sql(query, params?, opts?)` runs read-only KetQL (or the remote's raw dialect with `dialect`) through §9.1.
 - **Federated queries.** `utils.obs.query(…)`, `utils.obs.promql(…)`, `utils.obs.logql(…)` and `utils.obs.traceql(…)` run `obs.query` and the §5.3 Ops in the script's env.
 - **Capabilities.** `ketPeers: { [name]: "read" | "write" }` (write allows non-read Ops and pushes) and `obs: "read"`; `capabilities("all")` includes both (R-26).
 - **Where.** Allowed in every hook class, bounded by the hook deadline like `utils.app.db`. In sync request-path hooks the peer call counts against the hook's time budget, and a timeout throws `deadline_exceeded`.
 - **Generated types.** `ket types` adds `ketPeers` to `Register` (03 §7): per peer, its allowed Op names with input and output types from the cached schemas. Untyped projects get the open client, checked at runtime.
 
-Types (added to `packages/script-types/index.d.ts` and the 03 §7 block together by #413; shown here unchecked until then; hooks-dts stays green because none of these are hooks):
+Types: `Ket.KetPeerClient`, `Ket.PeerMap`, `Ket.ObsUtils` and the two capabilities in `packages/script-types/index.d.ts` and the 03 §7 block. A script:
 
-```ts nocheck planned script API (R-40): lands in packages/script-types/index.d.ts and the 03 §7 block with #413
-type PeerMap = RegOf<"ketPeers", Record<string, { ops: Record<string, { input: JsonObject; output: JsonValue }> }>>;
-interface KetPeerClient<P = unknown> {
-  readonly name: string;
-  /** Instance facts from the last handshake. */
-  info(): Promise<{ instanceId: string; ketVersion: string; apiVersion: string; dataKinds: string[]; mode: "read" | "read_write"; expiresAt: EpochMs | null }>;
-  op<O extends string>(name: O, input?: JsonObject, opts?: { timeoutMs?: number; wait?: boolean }): Promise<JsonValue>;
-  /** Read-only: KetQL by default; `dialect` picks the remote's raw dialect. */
-  sql<R extends JsonObject = JsonObject>(query: string, params?: ReadonlyArray<JsonValue>, opts?: QueryOptions & { env?: string; dialect?: "ketql" | "raw" }): Promise<SqlResult<R>>;
-  events: Pick<EventsApi, "track" | "count" | "list">;
-  users: Pick<UsersApi, "get" | "find">;
-  insights: Pick<InsightsApi, "run">;
-  flags: Pick<FlagsApi, "evaluate">;
-  computed: Pick<ComputedApi, "get">;
-}
-interface ObsUtils {
-  query(q: { shape: "trace_get" | "trace_search" | "log_search" | "metric_range" | "labels"; query: JsonObject; sources?: "all" | ReadonlyArray<string>; timeoutMs?: number }): Promise<{ result: JsonValue; sources: ReadonlyArray<{ name: string; status: "ok" | "error" | "timeout"; partial: boolean }> }>;
-  promql(query: string, opts?: { start?: EpochMs; end?: EpochMs; stepMs?: number }): Promise<JsonValue>;
-  logql(query: string, opts?: { start?: EpochMs; end?: EpochMs; limit?: number }): Promise<JsonValue>;
-  traceql(query: string, opts?: { start?: EpochMs; end?: EpochMs; limit?: number }): Promise<JsonValue>;
-}
-interface Utils {
-  ket: { connect<N extends Open<Extract<keyof PeerMap, string>>>(name: N): KetPeerClient<N extends keyof PeerMap ? PeerMap[N] : unknown> };
-  obs: ObsUtils;
-}
-interface Capabilities { ketPeers?: { [name: string]: "read" | "write" }; obs?: "read" }
+```ts
+capabilities({ ketPeers: { partner: "read" }, obs: "read" });
+schedules.cron("compare", "0 6 * * *").run = async () => {
+  const partner = utils.ket.connect("partner");
+  const { rows } = await partner.sql<{ n: number }>("SELECT count() AS n FROM events WHERE event = {e:String}", { e: "purchase" });
+  const { flags } = await partner.op("flags.list", { limit: 10 });
+  const slow = await utils.obs.query({ shape: "trace_search", query: { min_duration_ms: 2000 } });
+  console.log("partner", { purchases: rows[0]?.n ?? 0, flags, slow: slow.result, partial: slow.partial });
+};
 ```
 
-The `Pick` lists name the methods of the local namespaces that exist in `index.d.ts` when #413 lands; the build row adjusts them to the then-current local API and keeps the rule "same shape as local".
+**As built (Milestone H, #413).** `Ket.Peering.Script` (bridge ops `ket_peers.info/op/sql`), `utils.ket` and `utils.obs` in the shim, `Ket.Ops.ScriptTypes.TsSchema`; no table, no new Op, no new limit.
+
+- **Client.** "Same shape as local" covers the callable part of each local namespace: `events.trigger`, `users.get`, `insights.run`, `flags.get`, `flags.override`, `computed.get/set/delete`. The local `cohorts`, `crash` and `feedback` have hooks only and `ai` runs models here, so those Ops are called with `.op`. A peer's user is a snapshot without `kv` and the other handles. `connect(name, {env})` sets the environment of every call; without it the only shared one, else the one with the local environment's slug. `env_id` and `project_id` of an input are filled in here, `org_id` by the remote (`peering.call`), and `{appId}` becomes the id that user has in the remote environment (02 §8.1).
+- **SQL.** `params` are named (`{name:Type}`), as `sql.query` takes them, not positional. `dialect: "raw"` is the remote's `analytics_backend`. Rows come as objects, the `SqlResult` of `utils.app.db`.
+- **Permissions.** The `ketPeers` entry is the whole local authority of a script, as `connectors` is: an admin approved it at deploy, so the per-Op permissions `ket_peers.op` asks of members are not asked again. `read` runs Ops of risk `read` only. A scratch run acts as its member, with that member's permissions. `forbidden_capability` carries `peer_scope` (`peer`, `op`, `data_kinds`, `mode`, `sql`, `pii`, `expires_at` of the last handshake) both when the cached list lacks the Op and when the peer refuses.
+- **Limits.** A call and an SQL query count as connector queries of the invocation (03 §5.4). The wait is the least of the hook's remaining time, `timeoutMs` and `KET_PEERING_CALL_TIMEOUT_MS`. `utils.obs.query` cuts its per-source timeout to the remaining time, so a slow source makes the answer partial.
+- **No writes** in `scripts.test` (a would-do effect; `mocks.ops["ket_peers.op:<peer>:<op>"]` answers), in hooks with cached results and in read-only scratch runs.
+- **`obs`** covers the bridge ops of `metrics` too, because `obs.promql` was a bridge op of `metrics` first (26 §15.2). `utils.obs.sources()` lists the sources; `traceql` with `stepMs` is a metrics query. Without `pii`, personal data is masked as in `obs.query`.
+- **Types.** `ket types` prints the cached schemas of every visible `ket` install; inputs keep what they require, outputs are optional and nullable (an output schema promises nothing), more than 6 levels are `JsonValue`. Op names stay open: one the file does not have takes any input and answers `any`.
 
 # Part C — Common
 
@@ -646,7 +695,7 @@ The `Pick` lists name the methods of the local namespaces that exist in `index.d
 |---|---|
 | `otel_spans.source`, `otel_logs.source`, `otel_metrics.source` (`LowCardinality(String)`, default `otlp`), `integration_id` (UUID, zero default) | §4.2; `otel_traces.source` in the rollup; added to the sort key of none (filters use skip indexes: CH `set(100)` index on `source`, Doris bitmap, DuckDB none) |
 | `otel_metrics` rows with `service_name = 'ket.product'` | product metrics with `store` (§5.4) |
-| `request_traces.client_traced`, `client_sampled` (Bool), `share_id` (UUID, zero default) | §6.5; `share_id` set for requests made with a `ket_shr_` key (§8.1) |
+| `request_traces.client_traced`, `client_sampled` (Bool), `share_id` (UUID, zero default) | §6.5; `share_id` set for requests made with a `ket_shr_` key (§8.1; not built, see §9) |
 | `events.source` value `import:ket`; property `$peer` on pushed events | §9.2, §9.4 (no new column) |
 
 **App DB (Postgres, SQLite, Turso; adapter-neutral per 01 §5.3):**
@@ -688,7 +737,7 @@ All are in the Op registry (REST, MCP, the agent's tools, scripts where noted), 
 | `peering_requests.list/get/approve/reject` | `shares:admin` | `/api/v1/orgs/:org/peering/requests` | §8.3 |
 | `peering_settings.get/update` | `instance:admin` | `/api/v1/admin/peering` | `requests: off \| window \| on`, `open_window` |
 | `peering.request_create`, `peering.request_status` | public (rate-limited) / poll secret | `POST /api/v1/peering/requests`, `GET /api/v1/peering/requests/:id` | §8.3 |
-| `peering.hello`, `peering.ops`, `peering.call`, `peering.query`, `peering.obs_query`, `peering.export`, `peering.dsr_log`, `peering.alerts_push` | the share key | `/api/v1/peering/*` | §8.4, §9 |
+| `peering.hello`, `peering.ops`, `peering.call`, `peering.query`, `peering.obs_query`, `peering.export`, `peering.dsr_log`, `peering.dsr_forward`, `peering.alerts_push` | the share key | `/api/v1/peering/*` | §8.4, §9 |
 | `ket_peers.pair`, `ket_peers.pair_status`, `ket_peers.handshake`, `ket_peers.ops`, `ket_peers.op`, `ket_peers.sql`, `ket_peers.query` | `integrations:write` (pair, handshake), `integrations:read` + the Op's own local permission for reads (`analytics:read` for `sql`/`query`) | `/api/v1/environments/:env_id/ket_peers/*` | §8.3–§9.3 (scripts: `utils.ket.connect`) |
 
 Sync, backfill, runs and health of `ket` and vendor installs use the existing `integrations.*` Ops (12 §2.4).
@@ -753,6 +802,15 @@ Sync, backfill, runs and health of `ket` and vendor installs use the existing `i
   - Queries.
 - **Constraints.** No page descriptions (owner rule). Vitest with the mocked API; Playwright screenshot reviews light and dark at 1280 and 1024.
 
+**As built (Milestone H, #414).**
+- **Installs.** The page of an observability install has the tabs Overview, Pull, Federation, Backfill and Forwarding, and only those its matrix has; the add form shows the matrix and the push guide. Two settings every observability kind now takes came with it: `pull_filter` (KEX over a forward rule's variables, applied in `Ket.Otel.Import` before the anti-join; the run counts `filtered`, lists a signal it kept nothing of in `filtered_out`, keeps a trace whole when one of its spans in the page matches, and fails with the cursor in place when the filter no longer compiles; `obs.import_trace` ignores it) and `federated_signals` (which signals live queries ask it for).
+- **Forward rules.** One component on every Forwarding tab (Push on a Ket): drag or arrow-key reordering, an editor sheet, and the preview of the newest stored items beside the form with the dropped ones kept in the list and the step that dropped them.
+- **Observability settings (env).** Tabs Query APIs (#403), Receiver (`otel_settings`, "Only forward" asks first) and SDK tracing (`tracing_settings`). Product metrics keep their own page (#406).
+- **Shares** are at `/:org/settings/ket-shares` ("Ket shares": "Shares" already names dashboard links), requests at `…/ket-shares/requests`. New Op `ket_shares.preview` (`shares:admin`, `POST /api/v1/orgs/:org_id/ket_shares/preview`): the Ops a draft allows with the reason and fix for the others, the variables and errors of its row filters, and one filter tested on the newest rows.
+- **Pairing code.** Shown whole on the connecting side; the sharing side shows it without its last group, which the approver types from what the other admin reads out. Studies of code comparison find that people confirm without looking, and that having to enter the code removes that error. `peering_requests.approve` takes it as `code`, so API and MCP approvals can be checked too.
+- **Peers.** Tabs Overview, Ops, Copies, Push and Queries on the install page. New Op `ket_peers.pairings` (`integrations:read`, `GET /api/v1/environments/:env_id/ket_peers/pairings`) lists the pairings an environment started. A shared environment is an insight source, `peer:<int_id>/<env_id>` in `insights.query`, `insights.run` and `insights.sources` (not in `insights.web`), for the permission of the insight Op (`insights:read`), so public dashboard links show such tiles; a peer (`:peer` actor) neither lists nor queries them. An Op the peer calls a read counts as a write unless this version knows it as a read.
+- **Not built here:** the §14 list of data Ket does not hold for a data subject request, and a live preview of `pull_filter`.
+
 ## 17. Test plan (fake vendors and an in-test Ket only)
 
 - **Fake vendors.** `Ket.Test.FakeObs` (a Bandit server in the test suite) serves recorded responses and stateful fakes per kind for the endpoints of §3.4 (auth headers checked, paging cursors, rate-limit `429`s, `Retry-After`, partial pages). Fixtures are recorded from vendor docs examples and open-source servers run locally by the developer (Jaeger, Zipkin, Tempo, Loki, Prometheus, OpenObserve, SigNoz, Uptrace, HyperDX, Elasticsearch); SaaS fixtures are built from documented examples **[verify against a real account by the owner before release, optional]**.
@@ -807,7 +865,7 @@ Risks
 Open questions (owner), with the defaults this plan implements
 
 1. Push "capability" for vendors is a guide (Collector/Alloy fan-out) for every kind, not a vendor-side forward; vendors that cannot forward (Datadog Agent) are dual-shipped through a Collector.
-2. Honeycomb gets aggregates only for pull and federation; no backfill (its API has no raw export).
+2. Honeycomb gets aggregates only for pull, federation and backfill (its API has no raw export).
 3. New kinds `otel_clickhouse` (any Collector ClickHouse exporter schema; serves HyperDX/ClickStack) and `grafana_cloud` (one install for a stack's Tempo, Loki and Mimir) were added.
 4. The query APIs live under `/obs/v1/<api>`; the env comes from the key, `X-Scope-OrgID` or the Basic user name; a new key surface `obs` is added to existing `sk` and `sat` rows with `analytics:read`.
 5. Product events are exposed as a Loki stream and an Elasticsearch index (`ket-events`), masked like the REST API.

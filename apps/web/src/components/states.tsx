@@ -1,7 +1,8 @@
 // Loading, empty, no-access and error states every page reuses (08 §2.6, §2.8: 403 is inline, not a redirect).
 import { type ErrorComponentProps, Link, useRouter } from "@tanstack/react-router";
-import { CircleAlert, Copy, Inbox, Lock, SearchX } from "lucide-react";
+import { ChartNoAxesColumn, CircleAlert, Copy, Inbox, Lock, SearchX } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { FixSteps } from "@/components/error-fix";
 import { useFirstRunEmpty } from "@/components/page";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -15,8 +16,8 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
-import { t } from "@/lib/i18n";
-import { errorMessage } from "@/lib/toast";
+import { explainError, isChunkError } from "@/lib/errors";
+import { type MessageKey, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 /** True once `active` has lasted `ms` (DESIGN.md "States": nothing under ~200 ms, then a skeleton). */
@@ -33,9 +34,9 @@ export function useDelayed(active: boolean, ms = 200): boolean {
   return active && shown;
 }
 
-/** Renders `children` (a skeleton) only after the delay, so fast loads never flash. */
+/** Shows `children` (a skeleton) only after the delay, so fast loads never flash; it holds its place from the start. */
 export function Delayed({ children, ms = 200 }: { children: ReactNode; ms?: number }) {
-  return useDelayed(true, ms) ? children : null;
+  return <div className={cn("contents", !useDelayed(true, ms) && "invisible")}>{children}</div>;
 }
 
 function Busy({ children, className }: { children: ReactNode; className?: string }) {
@@ -99,20 +100,21 @@ export function TableSkeleton({ rows = 8, cols = 4 }: { rows?: number; cols?: nu
 /** A KPI strip loading: one tile per KPI, label, value and sparkline lines. */
 export function KpiStripSkeleton({ count = 4 }: { count?: number }) {
   return (
-    <Busy className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <Busy className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-3">
       {Array.from({ length: count }, (_, i) => (
+        // the lines of a `KpiCard`: label, value, delta, trend
         // biome-ignore lint/suspicious/noArrayIndexKey: placeholder tiles
-        <div key={i} className="flex flex-col gap-2 rounded-3xl border bg-card p-4">
-          <Skeleton className="h-3 w-20" />
-          <Skeleton className="h-7 w-24" />
-          <Skeleton className="h-8 w-full" />
+        <div key={i} className="flex flex-col gap-1 rounded-3xl border bg-card p-4">
+          <Skeleton className="my-0.5 h-3 w-20" />
+          <Skeleton className="h-8 w-24" />
+          <Skeleton className="my-1 h-3 w-16" />
+          <Skeleton className="mt-2 h-8 w-full" />
         </div>
       ))}
     </Busy>
   );
 }
 
-/** A chart loading: the plot area at the chart's height. */
 /** A chart loading: the dashed grid and a pulsing trend path, not a spinner (still with reduced motion). */
 export function ChartSkeleton({ height = 280 }: { height?: number }) {
   return (
@@ -136,6 +138,15 @@ export function ChartSkeleton({ height = 280 }: { height?: number }) {
           vectorEffect="non-scaling-stroke"
         />
       </svg>
+    </Busy>
+  );
+}
+
+/** A chart in its own panel loading, for a chart that shows only when its answer has points. */
+export function ChartPanelSkeleton({ height }: { height?: number }) {
+  return (
+    <Busy className="rounded-xl border bg-card p-4">
+      <ChartSkeleton height={height} />
     </Busy>
   );
 }
@@ -183,13 +194,17 @@ function State({
   );
 }
 
-export function NoAccess({ description }: { description?: string }) {
+/** No access: the permission that is missing and who can give it, from the 403 when there is one. */
+export function NoAccess({ description, error }: { description?: string; error?: ApiError }) {
+  const fix = error?.fix ? explainError(error) : null;
   return (
     <State
       icon={<Lock aria-hidden />}
       title={t("state.no_access")}
-      description={description ?? t("state.no_access_body")}
-    />
+      description={description ?? (fix ? undefined : t("state.no_access_body"))}
+    >
+      {fix && <FixSteps explained={fix} className="items-center text-center text-sm" />}
+    </State>
   );
 }
 
@@ -251,18 +266,64 @@ export function EmptyState({
   );
 }
 
-/** Inline error for a failed query: 403 → no access, else the message with a retry. */
+/**
+ * What an aggregate-only analytics source (Plausible, 12 §9.5) has no data for: never an empty chart, as if there
+ * were none. `what` names the part ("Filtering").
+ */
+export function AggregateOnly({
+  what,
+  title,
+  description,
+}: {
+  /** a plural: "Users" */
+  what?: string;
+  /** the whole title, instead of `what` */
+  title?: string;
+  description?: string;
+}) {
+  return (
+    <State
+      icon={<ChartNoAxesColumn aria-hidden />}
+      title={
+        title ?? (what ? t("source.aggregate_only_what", { what }) : t("source.aggregate_only"))
+      }
+      description={description}
+    />
+  );
+}
+
+/** What an `aggregate_only` refusal says, by the part it names; undefined for every other error. */
+function refusedTitle(error: unknown): string | undefined {
+  if (!(error instanceof ApiError) || error.details?.reason !== "aggregate_only") return undefined;
+  const what = String(error.details.what ?? "");
+  if (!what) return t("source.aggregate_only");
+  const kinds = t(`source.kinds.${what.replace("the insight kind ", "")}` as MessageKey);
+  return kinds !== undefined
+    ? t("source.aggregate_only_what", { what: kinds })
+    : t("source.aggregate_only_one", { what: what.charAt(0).toUpperCase() + what.slice(1) });
+}
+
+/** Inline error for a failed query: 403 → no access, else what happened, why and the fix, with a retry. */
 export function QueryError({
   error,
   retry,
+  crash = false,
   className = "m-6",
 }: {
   error: unknown;
   retry?: () => void;
+  /** a route boundary: an error of no known kind is a bug of the page */
+  crash?: boolean;
   /** the page-level margin; a widget passes "" so the error sits where the widget would */
   className?: string;
 }) {
-  if (error instanceof ApiError && error.status === 403) return <NoAccess />;
+  if (error instanceof ApiError && error.status === 403) return <NoAccess error={error} />;
+  const refused = refusedTitle(error);
+  if (refused !== undefined)
+    return <AggregateOnly title={refused} description={t("source.aggregate_only_body")} />;
+  const e = explainError(error, crash);
+  const known = e.cause !== null && !crash;
+  const chunk = isChunkError(error);
   const details =
     error instanceof ApiError
       ? JSON.stringify(
@@ -275,18 +336,26 @@ export function QueryError({
           null,
           2,
         )
-      : errorMessage(error);
+      : [e.message, error instanceof Error ? error.stack : null].filter(Boolean).join("\n");
   return (
     <Alert variant="error" className={cn("w-auto", className)}>
       <CircleAlert aria-hidden />
-      <AlertTitle>{t("error.title")}</AlertTitle>
+      <AlertTitle className="break-words first-letter:uppercase">
+        {known || chunk ? e.message : t("error.title")}
+      </AlertTitle>
       <AlertDescription>
-        <p className="break-words">{errorMessage(error)}</p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {retry && (
-            <Button size="sm" variant="outline" onClick={retry}>
-              {t("state.retry")}
+        {!known && !chunk && <p className="break-words">{e.message}</p>}
+        <FixSteps explained={e} offline={error instanceof ApiError && error.unreachable}>
+          {chunk || crash ? (
+            <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
+              {t("error.reload")}
             </Button>
+          ) : (
+            retry && (
+              <Button size="sm" variant="outline" onClick={retry}>
+                {t("state.retry")}
+              </Button>
+            )
           )}
           <Button
             size="sm"
@@ -296,7 +365,7 @@ export function QueryError({
             <Copy aria-hidden />
             {t("state.copy_details")}
           </Button>
-        </div>
+        </FixSteps>
       </AlertDescription>
     </Alert>
   );
@@ -308,6 +377,7 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
   return (
     <QueryError
       error={error}
+      crash={!(error instanceof ApiError)}
       retry={() => {
         reset();
         router.invalidate();

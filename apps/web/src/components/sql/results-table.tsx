@@ -45,7 +45,10 @@ export function ResultsTable({ result, label }: { result: SqlResult; label: stri
                 // biome-ignore lint/suspicious/noArrayIndexKey: names repeat in joins (two `id` columns)
                 key={i}
                 scope="col"
-                className="whitespace-nowrap border-b px-3 py-2 text-start font-medium"
+                className={cn(
+                  "whitespace-nowrap border-b px-3 py-2 font-medium",
+                  numeric[i] ? "text-end" : "text-start",
+                )}
               >
                 {c.name} <span className="font-normal text-muted-foreground text-xs">{c.type}</span>
               </th>

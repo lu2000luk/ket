@@ -205,7 +205,10 @@ describe("/users/$userId", () => {
     await user.click(await findByRole("tab", { name: "Identities" }));
     const merged = await findByRole("table", { name: "Merged identities" });
     expect(within(merged).getByText("anon-2")).toBeTruthy();
-    await user.click(within(merged).getByRole("button", { name: "Unmerge usr_anon" }));
+    await user.click(
+      within(merged).getByRole("button", { name: /^More actions .*(usr_anon|anon-2)/ }),
+    );
+    await user.click(await findByRole("menuitem", { name: "Unmerge" }));
     const confirm = await findByRole("alertdialog");
     await user.click(within(confirm).getByRole("button", { name: "Unmerge" }));
     await waitFor(() =>
@@ -228,7 +231,8 @@ describe("/users/$userId", () => {
     const { findByRole, user } = renderRoute(`${base}/users/usr_ada`, { api });
     await user.click(await findByRole("tab", { name: "User Store" }));
     const table = await findByRole("table", { name: "User Store" });
-    await user.click(within(table).getByRole("button", { name: "Edit key onboarded" }));
+    await user.click(within(table).getByRole("button", { name: /^More actions onboarded/ }));
+    await user.click(await findByRole("menuitem", { name: /^Edit/ }));
     const dialog = await findByRole("dialog");
     const value = within(dialog).getByRole("textbox", { name: "Value (JSON)" });
     await user.clear(value);
@@ -299,7 +303,8 @@ describe("/users/$userId", () => {
     await user.click(await findByRole("tab", { name: "Flags" }));
     const table = await findByRole("table", { name: "Flag overrides" });
     expect(within(table).getByText("new-ui")).toBeTruthy();
-    await user.click(within(table).getByRole("button", { name: "Clear the override of new-ui" }));
+    await user.click(within(table).getByRole("button", { name: /^More actions new-ui/ }));
+    await user.click(await findByRole("menuitem", { name: "Clear override" }));
     await waitFor(() =>
       expect(cleared).toEqual({ env_id: "env_production", key: "new-ui", user_id: "usr_ada" }),
     );
@@ -416,13 +421,10 @@ describe("/users/$userId", () => {
     await findByRole("table", { name: "Data subject requests" });
     expect(inputs(api, "dsr.list")[0]).toMatchObject({ user_id: "usr_ada", app_user_id: "u-ada" });
     await user.click(await findByRole("button", { name: "Erase user" }));
-    const dialog = await findByRole("dialog");
+    const dialog = await findByRole("alertdialog");
     const erase = within(dialog).getByRole("button", { name: "Erase user" });
     expect((erase as HTMLButtonElement).disabled).toBe(true);
-    await user.type(
-      within(dialog).getByRole("textbox", { name: "Type u-ada to confirm" }),
-      "u-ada",
-    );
+    await user.type(within(dialog).getByRole("textbox"), "u-ada");
     await user.click(erase);
     await waitFor(() =>
       expect(inputs(api, "dsr.create")[0]).toEqual({

@@ -17,7 +17,7 @@ type FlagKey = Open<Extract<keyof FlagMap, string>>;
 
 ### `FlagResult`
 
-Same shape as the SDK/OFREP result (05 §4.4).
+Same shape as the SDK/OFREP result.
 
 ```ts
 interface FlagResult<T = FlagValue> {
@@ -83,10 +83,10 @@ interface FlagHandle<K extends string> {
   /** Env-level change (needs flags:"write" and allow_script_control on the flag); audited as the script actor;
    *  production may require approval. Bridge op flags.set_state. */
   setState(patch: { enabled?: boolean; rollout?: { ruleId?: string; percent: number }; comment: string }): Promise<void>;
-  /** The incremental rollout plan of one rule (rule id, default "$default" = default_serve; 05 §5.1). Writes need
+  /** The incremental rollout plan of one rule (rule id, default "$default" = default_serve). Writes need
    *  flags:"write", are audited as the script actor and are not allowed from request-path hooks. */
   rollout(ruleId?: string): RolloutHandle;
-  /** Schedules a change of this flag's env state at `at` (ISO time; 05 §5.3; bridge op flags.schedule_change);
+  /** Schedules a change of this flag's env state at `at` (ISO time; bridge op flags.schedule_change);
    *  checked now and again when it applies. Needs flags:"write"; not from request-path hooks. */
   schedule(patch: FlagStatePatch, opts: { at: string; comment?: string; dryRun?: boolean }): Promise<ScheduledChange>;
   /** This flag's scheduled changes (bridge op flags.list_scheduled_changes). */
@@ -147,7 +147,7 @@ interface ScheduledChangeHandle {
 
 ### `GuardResult`
 
-One guard's evidence from the last check (05 §5.2).
+One guard's evidence from the last check.
 
 ```ts
 interface GuardResult {

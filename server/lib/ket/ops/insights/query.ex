@@ -4,6 +4,7 @@ defmodule Ket.Ops.Insights.Query do
   alias Ket.{Insights, Op, Tenancy}
   alias Ket.Integrations.Imports
   alias Ket.Ops.Annotations.Include
+  alias Ket.Ops.Peering.Calls
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -122,21 +123,26 @@ defmodule Ket.Ops.Insights.Query do
         config_version: target.env.config_version,
         env_id: target.env_id,
         timezone: Tenancy.get_project(target.project_id).timezone,
-        primary_source: Imports.primary_source(target),
         group_types: Ket.Groups.type_indexes(target.project_id),
         database: database(),
         request_id: actor.request_id,
         auto_sample: true
       )
+      |> Keyword.merge(Imports.query_opts(target, params[:source]))
 
     result =
-      if params[:async] do
-        case Insights.run_async(ast, run_opts, params[:wait_ms] || 5000) do
-          {:running, id} -> {:ok, %{status: "running", query_id: id}}
-          other -> other
-        end
-      else
-        Insights.run(ast, run_opts)
+      case params do
+        %{source: "peer:" <> _ = peer} ->
+          Calls.insight(actor, peer, ast, opts)
+
+        %{async: true} ->
+          case Insights.run_async(ast, run_opts, params[:wait_ms] || 5000) do
+            {:running, id} -> {:ok, %{status: "running", query_id: id}}
+            other -> other
+          end
+
+        _ ->
+          Insights.run(ast, run_opts)
       end
 
     # 22 §20: the project's annotations over the query's range

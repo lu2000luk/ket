@@ -369,6 +369,9 @@ defmodule Ket.Analytics.Dialect.Doris do
   @impl true
   def md5_hex(x), do: "md5(#{x})"
 
+  @impl true
+  def sha256_hex(x), do: "sha2(#{x}, 256)"
+
   # pool sessions run in UTC (`SET time_zone = '+00:00'`), so now(3) is UTC wall time like the stored DATETIMEs
   @impl true
   def now64, do: "now(3)"
@@ -417,6 +420,17 @@ defmodule Ket.Analytics.Dialect.Doris do
     path = lit("$.#{key}[*].#{field}")
 
     "ifnull(cast(json_extract(#{col}, #{path}) AS ARRAY<STRING>), cast([] AS ARRAY<STRING>))"
+  end
+
+  # `json_remove` (4.x) leaves a document without the path as it is; VARIANT goes through JSON
+  @impl true
+  def json_drop(col, keys, text?) do
+    paths = Enum.map_join(keys, ", ", &lit("$." <> Jason.encode!(&1)))
+
+    if text?,
+      do:
+        "if(json_valid(#{col}) = 1, cast(json_remove(cast(#{col} AS JSON), #{paths}) AS STRING), #{col})",
+      else: "cast(json_remove(cast(#{col} AS JSON), #{paths}) AS VARIANT)"
   end
 
   @impl true

@@ -237,6 +237,338 @@ Update alert settings. Permission `alerts:write`, risk write · REST: [`alert_se
 | `project_id` | string |  | Project id (`prj_...`): project scope; absent = org scope (instance rules) |
 | `quiet_hours` | object \| null |  | a recurring window: from/to HH:MM in tz (from > to spans midnight), days mon..sun; suppress drops notifications, defer sends one summary when it ends; except_severity (default [critical]) goes through |
 
+### `cap_verify`
+
+Check a Cap token. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cap.verify`](../api/integrations/cap.verify.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string | yes | name or id of a `cap` integration |
+| `token` | string | yes | the visitor's token (the widget's `cap-token` field) |
+
+### `cloudflare_remove`
+
+Remove from Cloudflare what Ket made there. Permission `integrations:admin`, risk destructive (destructive) · REST: [`cloudflare.remove`](../api/integrations/cloudflare.remove.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+
+### `cloudflare_status`
+
+State of a Cloudflare connection. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare.status`](../api/integrations/cloudflare.status.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+
+### `cloudflare_token_check`
+
+Check a Cloudflare API token. Permission `integrations:admin`, risk read (read-only, idempotent) · REST: [`cloudflare.token_check`](../api/integrations/cloudflare.token_check.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string |  | the account of an account-owned token that cannot list its account |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `cloudflare_destinations_adopt`
+
+Adopt a Cloudflare destination. Permission `integrations:write`, risk write · REST: [`cloudflare_destinations.adopt`](../api/integrations/cloudflare_destinations.adopt.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string |  | the Cloudflare account; needed when the connection uses more than one |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string | yes | the Cloudflare connection (id or name) that will manage it |
+| `items_per_min` | integer \| null |  | spans or logs per minute before Ket answers 429 to Cloudflare; absent: the instance default (`KET_CLOUDFLARE_ITEMS_PER_MIN`, 200000) |
+| `name` | string | yes | the destination's name at Cloudflare |
+| `sample_ratio` | number |  | the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything |
+| `service_map` | object |  | worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name |
+| `silence_after_s` | integer \| null |  | seconds without a delivery after which the destination counts as silent (0 = never, for Workers with little traffic); absent: the instance default (`KET_CLOUDFLARE_SILENCE_AFTER_S`, 1800) |
+
+### `cloudflare_destinations_delete`
+
+Delete a Cloudflare destination. Permission `integrations:delete`, risk destructive (destructive) · REST: [`cloudflare_destinations.delete`](../api/integrations/cloudflare_destinations.delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | destination id (`cfd_...`) |
+| `ket_only` | boolean |  | delete it in Ket only and leave Cloudflare as it is (default false), for one whose token no longer works |
+
+### `cloudflare_destinations_get`
+
+Get a Cloudflare destination. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_destinations.get`](../api/integrations/cloudflare_destinations.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | destination id (`cfd_...`) |
+
+### `cloudflare_destinations_guide`
+
+Get the Cloudflare setup guide. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_destinations.guide`](../api/integrations/cloudflare_destinations.guide.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `head_sampling_rate` | number |  | the share of requests Cloudflare exports (default 1) |
+| `id` | string |  | one destination (default: the newest of each signal) |
+| `invocation_logs` | boolean |  | Cloudflare adds one log record per request (default true) |
+| `persist` | boolean |  | Cloudflare stores the data too (default false: it is kept in Ket only) |
+
+### `cloudflare_destinations_list`
+
+List Cloudflare destinations. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_destinations.list`](../api/integrations/cloudflare_destinations.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string |  | a Cloudflare connection (id or name): only its destinations, and with them (first page) the `unmanaged` ones |
+| `limit` | integer |  | page size (default 50) |
+| `signal` | "traces" \| "logs" |  | only this signal |
+
+### `cloudflare_destinations_update`
+
+Update a Cloudflare destination. Permission `integrations:write`, risk write · REST: [`cloudflare_destinations.update`](../api/integrations/cloudflare_destinations.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | destination id (`cfd_...`) |
+| `items_per_min` | integer \| null |  | spans or logs per minute before Ket answers 429 to Cloudflare; null = the instance default (`KET_CLOUDFLARE_ITEMS_PER_MIN`, 200000) |
+| `sample_ratio` | number |  | the share of traces (and of logs outside a trace) Ket keeps, after Cloudflare's own sampling; errors are always kept. 1 keeps everything |
+| `service_map` | object |  | worker (script) name to the service name Ket shows; a worker left out keeps its own `service.name`, else its script name |
+| `silence_after_s` | integer \| null |  | seconds without a delivery after which the destination counts as silent (0 = never, for Workers with little traffic); null = the instance default (`KET_CLOUDFLARE_SILENCE_AFTER_S`, 1800) |
+
+### `cloudflare_logpush_adopt`
+
+Adopt a Cloudflare Logpush job. Permission `integrations:write`, risk write · REST: [`cloudflare_logpush.adopt`](../api/integrations/cloudflare_logpush.adopt.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `annotate` | "workers" \| "waf" \| "dns" \| "cache" \| "page_rules" \| "logpush"[] |  | audit logs: the changes that become chart annotations (default workers, waf, dns, cache); empty = none |
+| `cloudflare_job_id` | string | yes | the job's id at Cloudflare |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `edge_mode` | "errors" \| "all" |  | http_requests without a kept trace: errors stores server errors, blocked requests and worker failures; all stores every request (default errors) |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string | yes | the Cloudflare connection (id or name) that reaches the job; needs integrations:admin there |
+| `scope` | "account" \| "zone" | yes | whether the job reads an account or a zone |
+| `scope_id` | string | yes | the account id, or the zone's id or domain |
+
+### `cloudflare_logpush_delete`
+
+Delete a Cloudflare Logpush job. Permission `integrations:delete`, risk destructive (destructive) · REST: [`cloudflare_logpush.delete`](../api/integrations/cloudflare_logpush.delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | job id (`cfj_...`) |
+| `ket_only` | boolean |  | leave the job at Cloudflare, whose deliveries then fail with 401 (default false); for a connection that is gone |
+
+### `cloudflare_logpush_get`
+
+Get a Cloudflare Logpush job. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_logpush.get`](../api/integrations/cloudflare_logpush.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | job id (`cfj_...`) |
+
+### `cloudflare_logpush_guide`
+
+Get the Cloudflare Logpush setup guide. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_logpush.guide`](../api/integrations/cloudflare_logpush.guide.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `dataset` | string |  | the dataset to set up; needed without id |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string |  | a job of the environment (`cfj_...`) instead of a dataset |
+| `scope` | "account" \| "zone" |  | account or zone, for a dataset Cloudflare has for both |
+| `scope_id` | string |  | the account or zone id to fill in |
+
+### `cloudflare_logpush_list`
+
+List Cloudflare Logpush jobs. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_logpush.list`](../api/integrations/cloudflare_logpush.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `dataset` | string |  | only this dataset |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string |  | a Cloudflare connection (id or name): only its jobs, and with them (first page) the unmanaged ones |
+| `limit` | integer |  | page size (default 50) |
+
+### `cloudflare_logpush_update`
+
+Update a Cloudflare Logpush job. Permission `integrations:write`, risk write · REST: [`cloudflare_logpush.update`](../api/integrations/cloudflare_logpush.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `annotate` | "workers" \| "waf" \| "dns" \| "cache" \| "page_rules" \| "logpush"[] |  | audit logs: the changes that become chart annotations (default workers, waf, dns, cache); empty = none |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `edge_mode` | "errors" \| "all" |  | http_requests without a kept trace: errors stores server errors, blocked requests and worker failures; all stores every request (default errors) |
+| `enabled` | boolean |  | false: Cloudflare keeps the job but sends nothing (default true) |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `fields` | string[] |  | the fields Cloudflare sends (default: those Ket reads); cloudflare_logpush.guide lists them and the required ones |
+| `filter` | object \| null |  | Cloudflare's filter, e.g. `{"where": {"key": "EdgeResponseStatus", "operator": "geq", "value": 500}}`, at most 1,000 bytes as JSON; null = everything |
+| `id` | string | yes | job id (`cfj_...`) |
+| `name` | string |  | the job's name at Cloudflare |
+| `sample_rate` | number |  | the share of records Cloudflare sends (default 1) |
+| `silence_after_s` | integer \| null |  | seconds without a delivery after which the job counts as silent; 0 or null = never (default: many datasets are empty for days) |
+
+### `cloudflare_tail_attach`
+
+Attach a Tail Worker to Workers. Permission `integrations:write`, risk write · REST: [`cloudflare_tail.attach`](../api/integrations/cloudflare_tail.attach.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | the Tail Worker's destination id (`cfd_...`) |
+| `workers` | string[] | yes | the Workers, by name |
+
+### `cloudflare_tail_detach`
+
+Detach a Tail Worker from Workers. Permission `integrations:write`, risk write · REST: [`cloudflare_tail.detach`](../api/integrations/cloudflare_tail.detach.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | the Tail Worker's destination id (`cfd_...`) |
+| `workers` | string[] | yes | the Workers, by name |
+
+### `cloudflare_tail_guide`
+
+Get the Tail Worker setup guide. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_tail.guide`](../api/integrations/cloudflare_tail.guide.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string |  | a Tail Worker's destination id (default: the values for a new one) |
+
+### `cloudflare_usage_get`
+
+Get the Cloudflare usage of the month. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_usage.get`](../api/integrations/cloudflare_usage.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string |  | the Cloudflare account; needed when the connection uses more than one |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+
+### `cloudflare_workers_disable`
+
+Turn off the export of Cloudflare Workers to Ket. Permission `integrations:admin`, risk destructive (destructive) · REST: [`cloudflare_workers.disable`](../api/integrations/cloudflare_workers.disable.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string |  | the Cloudflare account; needed when the connection uses more than one |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `dry_run` | boolean |  | only show what would change (diff_toml, diff_jsonc), write nothing |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `scripts` | string[] | yes | the Workers to turn off, by name |
+
+### `cloudflare_workers_enable`
+
+Turn on the export of Cloudflare Workers to Ket. Permission `integrations:admin`, risk write · REST: [`cloudflare_workers.enable`](../api/integrations/cloudflare_workers.enable.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string |  | the Cloudflare account; needed when the connection uses more than one |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `destinations` | string[] |  | these destinations instead of all of the environment's |
+| `dry_run` | boolean |  | only show what would change (diff_toml, diff_jsonc), write nothing |
+| `env_id` | string |  | the environment whose destinations they get (default the connection's, or the only one that has some) |
+| `head_sampling_rate` | number |  | the share of requests Cloudflare records (default: as it is, 1 for a signal that was off) |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `invocation_logs` | boolean |  | Cloudflare adds one log record per request (default: as it is) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `persist` | boolean |  | Cloudflare stores the data too, which counts toward its observability allowance (default: as it is, false for a signal that was off) |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `propagation_policy` | "authenticated" \| "accept" |  | whether the Worker continues the trace of an incoming `traceparent`: authenticated = only from callers Cloudflare trusts, accept = from anyone (default: as it is). Not every account has this setting |
+| `scripts` | string[] | yes | the Workers to turn on, by name |
+
+### `cloudflare_workers_list`
+
+List Cloudflare Workers and their export. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_workers.list`](../api/integrations/cloudflare_workers.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `account_id` | string |  | the Cloudflare account; needed when the connection uses more than one |
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `limit` | integer |  | page size (default 50) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `q` | string |  | search: case-insensitive substring of the Worker name |
+| `state` | "exporting" \| "removed" \| "off" \| "gone" |  | only Workers in this state |
+
+### `cloudflare_zones_list`
+
+List the zones of a Cloudflare connection. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_zones.list`](../api/integrations/cloudflare_zones.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `limit` | integer |  | page size (default 50) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `q` | string |  | search: case-insensitive substring of the domain |
+
+### `cloudflare_zones_set_tracing`
+
+Change a Cloudflare zone's trace settings. Permission `integrations:admin`, risk write · REST: [`cloudflare_zones.set_tracing`](../api/integrations/cloudflare_zones.set_tracing.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `dry_run` | boolean |  | only show the settings it would have, write nothing |
+| `enabled` | boolean |  | Cloudflare traces requests of the zone |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `forward_context` | boolean |  | Forward to origin: requests to the origin carry Cloudflare's `traceparent`, so Ket's traces continue it |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `persist` | boolean |  | Cloudflare stores the traces too (counts toward its observability allowance) |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `propagation_policy` | "accept" \| "reject" |  | whether a caller's own `traceparent` is taken over at the edge: accept = from anyone, reject = never |
+| `sampling_ratio` | number |  | the share of requests traced |
+| `zone` | string | yes | the zone's id or domain, in one of the connection's accounts |
+
+### `cloudflare_zones_tracing`
+
+Get a Cloudflare zone's trace settings. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`cloudflare_zones.tracing`](../api/integrations/cloudflare_zones.tracing.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the Cloudflare connection (`int_...` or name) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `zone` | string | yes | the zone's id or domain, in one of the connection's accounts |
+
 ### `forges_branches`
 
 List the branches of a forge repository. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`forges.branches`](../api/integrations/forges.branches.md).
@@ -264,6 +596,110 @@ List the repositories a forge install reaches. Permission `integrations:read`, r
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
 | `q` | string |  | search: case-insensitive substring of the full name |
+
+### `forward_rules_create`
+
+Forward telemetry to a destination. Permission `integrations:write`, risk write · REST: [`forward_rules.create`](../api/integrations/forward_rules.create.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `attributes` | object[] |  | applied in order; metric points that become one series are combined |
+| `batch` | object |  | when a batch goes out: at the first bound it reaches |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `destination` | string | yes | `int_` id or name of an integration that receives telemetry |
+| `enabled` | boolean |  | default true |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `filter` | string \| null |  | KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user |
+| `include_pulled` | boolean |  | also what other integrations pulled in (default false) |
+| `keep_errors` | boolean |  | keep error spans and logs from ERROR on whatever sample_pct says (default true) |
+| `name` | string | yes | what it is for |
+| `pii` | object |  | env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys |
+| `position` | integer |  | 0 first (default last) |
+| `sample_pct` | number |  | share of traces kept whole, with their logs (default 100; metrics need 100) |
+| `signals` | "traces" \| "logs" \| "metrics" \| "events" \| "alerts"[] |  | default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them |
+
+### `forward_rules_delete`
+
+Delete a telemetry forward rule. Permission `integrations:write`, risk destructive (destructive) · REST: [`forward_rules.delete`](../api/integrations/forward_rules.delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | Forward rule id (`fwr_...`) |
+
+### `forward_rules_get`
+
+Read a telemetry forward rule. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`forward_rules.get`](../api/integrations/forward_rules.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | Forward rule id (`fwr_...`) |
+
+### `forward_rules_list`
+
+List telemetry forward rules. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`forward_rules.list`](../api/integrations/forward_rules.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `destination` | string |  | only the rules of this `int_` id |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `limit` | integer |  | page size (default 50) |
+
+### `forward_rules_preview`
+
+Preview what forward rules would send. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`forward_rules.preview`](../api/integrations/forward_rules.preview.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `destination` | string | yes | `int_` id or name of an integration that receives telemetry |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `rule` | object |  | one draft, alone (runs even with enabled: false) |
+| `rules` | object[] |  | drafts in order; without rule and rules the destination's stored rules run |
+| `sample` | object |  | default: the newest 200 stored items of the last 15 minutes |
+
+### `forward_rules_reorder`
+
+Reorder a destination's forward rules. Permission `integrations:write`, risk write (idempotent) · REST: [`forward_rules.reorder`](../api/integrations/forward_rules.reorder.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `destination` | string | yes | `int_` id or name of an integration that receives telemetry |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `ids` | string[] | yes | every rule id of the destination, first evaluated first |
+
+### `forward_rules_stats`
+
+Read a forward rule's counters. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`forward_rules.stats`](../api/integrations/forward_rules.stats.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | Forward rule id (`fwr_...`) |
+| `window` | "1h" \| "24h" \| "30d" \| "7d" |  | default 24h |
+
+### `forward_rules_update`
+
+Change a telemetry forward rule. Permission `integrations:write`, risk write (idempotent) · REST: [`forward_rules.update`](../api/integrations/forward_rules.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `attributes` | object[] |  | applied in order; metric points that become one series are combined |
+| `batch` | object |  | when a batch goes out: at the first bound it reaches |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `enabled` | boolean |  | default true |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `filter` | string \| null |  | KEX, true sends the item (empty: all): attrs.*, body, duration_ms, kind, metric.kind, metric.unit, name, resource.*, sampled, service, severity, severity_text, signal, source, status, trace_id, user |
+| `id` | string | yes | Forward rule id (`fwr_...`) |
+| `include_pulled` | boolean |  | also what other integrations pulled in (default false) |
+| `keep_errors` | boolean |  | keep error spans and logs from ERROR on whatever sample_pct says (default true) |
+| `name` | string |  | what it is for |
+| `pii` | object |  | env_policy (default): as stored; raw: as received (needs pii:read); env_policy_plus: also mask, hash or drop keys |
+| `sample_pct` | number |  | share of traces kept whole, with their logs (default 100; metrics need 100) |
+| `signals` | "traces" \| "logs" \| "metrics" \| "events" \| "alerts"[] |  | default: traces, logs and metrics, as far as the destination receives them; events and alerts (incidents) go to a Ket peer whose share takes them |
 
 ### `grafana_dashboards_delete`
 
@@ -386,7 +822,7 @@ Backfill an integration's history. Permission `integrations:write`, risk write �
 | `id` | string | yes | integration id (`int_...`) or name |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
-| `signals` | "traces" \| "logs" \| "metrics"[] |  | observability kinds: the signals to backfill (default: every signal the kind backfills) |
+| `signals` | "events" \| "users" \| "traces" \| "logs" \| "metrics"[] |  | observability kinds and Ket peers: the signals to backfill (default: every signal the kind backfills) |
 | `to` | string (date-time) |  | end (default: now) |
 
 ### `integrations_cancel_run`
@@ -642,7 +1078,7 @@ Get the push guide of an observability kind. Permission `integrations:read`, ris
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `integration` | string |  | an observability install (id or name): its URLs fill the vendor side |
-| `kind` | string |  | an observability kind (jaeger, zipkin, tempo, loki, prometheus), without an install |
+| `kind` | string |  | an observability kind (integrations.kinds with a `matrix`: jaeger, zipkin, tempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx, otel_clickhouse, elastic_apm, datadog, honeycomb, newrelic, axiom, grafana_cloud, dynatrace, betterstack), without an install |
 | `mint_key` | boolean |  | mint an ingest-only secret key (surfaces: sdk) for the guide instead of a placeholder; needs keys:write |
 | `signals` | "traces" \| "logs" \| "metrics"[] |  | default: every signal the kind receives |
 

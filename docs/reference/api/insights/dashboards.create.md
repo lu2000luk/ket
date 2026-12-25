@@ -22,6 +22,7 @@ Creates a dashboard of the project: a name, optional tiles (insight, stat and vi
 insight; text tiles hold markdown; `w` is the width in twelfths, `h` the height in rows) and dashboard-level
 variables (date range, interval, filters, SQL params) that apply to every tile, and an optional icon.
 `private: true` keeps it to the caller; `sidebar: {"pinned": true}` pins it for everyone (insights:admin).
+`from_dashboard_id` duplicates a dashboard under the new name.
 
 ## Parameters
 
@@ -29,12 +30,13 @@ variables (date range, interval, filters, SQL params) that apply to every tile, 
 |---|---|---|---|---|
 | `project_id` | path | string | yes | Project id (`prj_...`) |
 | `description` | body | string |  |  |
+| `from_dashboard_id` | body | string |  | `dsh_` id of a dashboard to copy: its description, tiles, variables, icon, live settings and what its Grafana import kept, where this call does not set them |
 | `icon` | body | object \| null |  | sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case), color? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB; SVGs are sanitized), or value = an image icon already uploaded.  |
 | `name` | body | string | yes |  |
 | `private` | body | boolean |  | true: only the caller (a member) lists and opens it; false: the whole project |
 | `sidebar` | body | object \| null |  | pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins |
 | `tiles` | body | object[] |  |  |
-| `variables` | body | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)  |
+| `variables` | body | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label" \| "prom_label" \| "loki_label" \| "options", "metric"?, "label"?, "query"?, "options"?: [...], "multi"?, "title"?}, where its values come from)  |
 
 ## Example
 

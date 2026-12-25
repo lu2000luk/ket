@@ -5,7 +5,7 @@
 // (cohorts.members); the sidebar holds the facts and the CSV export with chosen properties (cohorts.export, every
 // page).
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Copy, Download, Ellipsis, RefreshCw, Trash2, Upload } from "lucide-react";
+import { Copy, Download, RefreshCw, Trash2, Upload } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
@@ -13,6 +13,7 @@ import { TimeSeries } from "@/components/charts/time-series";
 import { CsvImportDialog } from "@/components/data/csv-import";
 import { Choice, Confirm, LoadMore } from "@/components/data/parts";
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
+import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { DetailLayout, Facts, Page, PageHeader, Section, SidePanel } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
@@ -31,13 +32,12 @@ import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Textarea } from "@/components/ui/textarea";
 import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { type Cohort, downloadText, joinCsvPages, type Rule, useOpPages } from "@/lib/data";
 import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/cohorts/$cohortId")({
   component: CohortPage,
@@ -116,43 +116,34 @@ function CohortPage() {
                 {t("cohort.refresh")}
               </Button>
             )}
-            {write && (
-              <Menu>
-                <MenuTrigger
-                  render={
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      aria-label={t("cohort.more")}
-                      title={t("cohort.more")}
-                    />
-                  }
-                >
-                  <Ellipsis aria-hidden />
-                </MenuTrigger>
-                <MenuPopup align="end">
-                  <MenuItem
-                    disabled={duplicate.isPending}
-                    onClick={() => duplicate.mutate({ project_id: project.id, id: c.id })}
-                  >
-                    <Copy aria-hidden />
-                    {t("cohort.duplicate")}
-                  </MenuItem>
-                  {c.kind === "static" && (
-                    <MenuItem onClick={() => setImporting(true)}>
-                      <Upload aria-hidden />
-                      {t("cohorts.import_csv")}
-                    </MenuItem>
-                  )}
-                  <MenuSeparator />
-                  <MenuItem variant="destructive" onClick={() => setDeleting(true)}>
-                    <Trash2 aria-hidden />
-                    {t("cohorts.delete")}
-                  </MenuItem>
-                </MenuPopup>
-              </Menu>
-            )}
           </>
+        }
+        overflow={
+          write
+            ? [
+                {
+                  id: "duplicate",
+                  label: t("cohort.duplicate"),
+                  icon: <Copy aria-hidden />,
+                  disabled: duplicate.isPending,
+                  onSelect: () => duplicate.mutate({ project_id: project.id, id: c.id }),
+                },
+                c.kind === "static" && {
+                  id: "import",
+                  label: t("cohorts.import_csv"),
+                  icon: <Upload aria-hidden />,
+                  onSelect: () => setImporting(true),
+                },
+                {
+                  id: "delete",
+                  label: t("cohorts.delete"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDeleting(true),
+                },
+              ]
+            : []
         }
       />
       <AgentChangeLine type="cohorts" id={c.id} />
@@ -230,14 +221,14 @@ function Editor({ ctx, cohort, write }: { ctx: Ctx; cohort: Cohort; write: boole
   };
   const [rules, setRules] = useState<Rule[]>(def.rules ?? []);
   const [match, setMatch] = useState<string>(def.match ?? "all");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const others = useOpQuery<{ cohorts: Cohort[] }>("cohorts.list", {
     project_id: ctx.project.id,
     limit: 200,
   });
   const save = useOpMutation("cohorts.update", {
     onSuccess: () => toast.success(t("cohort.saved")),
-    onError: (e) => setError(errorMessage(e)),
+    onError: (e) => setError(e),
   });
 
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -310,11 +301,7 @@ function Editor({ ctx, cohort, write }: { ctx: Ctx; cohort: Cohort; write: boole
             </div>
           )}
         </fieldset>
-        {error && (
-          <p role="alert" className="text-body text-destructive-foreground">
-            {error}
-          </p>
-        )}
+        <ErrorFix error={error} className="text-body" />
         {write && (
           <div className="flex justify-end border-t pt-4">
             <Button type="submit" size="sm" loading={save.isPending}>

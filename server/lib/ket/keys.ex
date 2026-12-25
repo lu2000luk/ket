@@ -25,7 +25,8 @@ defmodule Ket.Keys do
   `pk`/`sk`/`vk`; `:member_id` for `pat`/`mcp`/`mcr`/`agt`, which also need `:expires_at` within their lifetime
   (`pat` 1 y, `mcp` 1 h, `mcr` 30 d, `agt` 2 h; `sat`, `sk`, `pk` may expire, R-19). Optional `:scopes`, `:grants`
   (`pat`/`sat`/`sk`; required for `sat`), `:ip_allow`, `:surfaces`, `:description`, `:client_id`, `:created_by`,
-  `:family_id`, `:rotated_from`. The environment, member and client must belong to `:org_id`. `mcr` rows are stored
+  `:family_id`, `:rotated_from`, `:binding` (`sk` with surfaces `["sdk"]`: the key works only through
+  `authenticate_bound/2`, 28 §6.1). The environment, member and client must belong to `:org_id`. `mcr` rows are stored
   but never authenticate (01 4.3). The creator ceiling (01 §4.5) is the `keys.create` Op's check, not this one's.
   """
   @spec issue(map()) :: {:ok, String.t(), Key.t()} | {:error, Ecto.Changeset.t() | :not_live}
@@ -146,7 +147,8 @@ defmodule Ket.Keys do
   R-19 key restrictions of `pat`/`sat`/`sk` (01 §4.3): `surface` (`"rest"`, `"mcp"`, `"git"`, `"sdk"` = the edge
   endpoints, `"obs"` = the `/obs/v1/` query APIs) must be in the key's `surfaces` (nil skips that check: internal callers), and `ip` (the client address
   as `KetWeb.Plugs.ClientIP` resolves it behind `KET_TRUSTED_PROXIES`, 12 §3.2) must be inside its `ip_allow` when
-  that is not empty; an unknown ip (nil) fails a non-empty allowlist. The actor gets `key_id` and `via` (the surface).
+  that is not empty; an unknown ip (nil) fails a non-empty allowlist. A bound key (28 §6.1) is refused here on every
+  surface, nil included. The actor gets `key_id` and `via` (the surface).
   """
   @spec authenticate(term(), String.t() | nil, String.t() | nil) :: {:ok, Ket.Actor.t()} | :error
   def authenticate(token, surface \\ nil, ip \\ nil)
@@ -276,6 +278,7 @@ defmodule Ket.Keys do
   end
 
   defp allowed?(:any, _surface, _ip), do: true
+  defp allowed?({{:bound, _}, _cidrs}, _surface, _ip), do: false
 
   defp allowed?({surfaces, cidrs}, surface, ip),
     do: (is_nil(surface) or surface in surfaces) and Grants.ip_allowed?(cidrs, ip)
@@ -298,17 +301,50 @@ defmodule Ket.Keys do
   end
 
   @doc """
+  Authenticates a bound `sk` key (28 §6.1) on the ingest path of the resource it names; the caller compares
+  `binding` with the path. Every other key is `:error`, as a bound key is for `authenticate/3`.
+  """
+  @spec authenticate_bound(term(), String.t() | nil) ::
+          {:ok,
+           %{
+             kind: :sk,
+             env_id: String.t(),
+             org_id: String.t(),
+             key_id: String.t(),
+             binding: %{String.t() => String.t()}
+           }}
+          | :error
+  def authenticate_bound(token, ip) when is_binary(token) do
+    with true <- valid_format?(token),
+         {:ok, %{env_ids: [env_id]} = actor, key_id, expires_at, {{:bound, binding}, cidrs}} <-
+           Cache.fetch(hash(token)),
+         false <- expired?(expires_at),
+         true <- Grants.ip_allowed?(cidrs, ip) do
+      Cache.touch(key_id, ip)
+      Ket.Trace.actor(%{actor | key_id: key_id, via: :sdk})
+      Cache.count(key_id, "sdk", "sdk", ip, true)
+
+      {:ok, %{kind: :sk, env_id: env_id, org_id: actor.org_id, key_id: key_id, binding: binding}}
+    else
+      _ -> :error
+    end
+  end
+
+  def authenticate_bound(_token, _ip), do: :error
+
+  @doc """
   The key rows of `org_id` (metadata, never a token), newest first, `limit`/`after` paged (01 §9.4). Opts: `kind`,
   `env_id`, `member_id` (the member a pat/mcp/agt acts for), `revoked` (include revoked keys, default false),
-  `kinds` (default every kind but `mcr` and `krm`).
+  `kinds` (default every kind but `mcr`, `krm` and `shr`).
   """
   @spec list(String.t(), keyword()) :: {:ok, {[Key.t()], String.t() | nil}} | {:error, term()}
   def list(org_id, opts \\ []) do
     kinds =
       if opts[:kind],
         do: [opts[:kind]],
-        # KRM monitor tokens and enrollment keys are managed with their monitors (`Ket.Krm`, 26 §9.2)
-        else: opts[:kinds] || Key.kinds() -- [:mcr, :krm]
+        # KRM monitor tokens and enrollment keys are managed with their monitors (`Ket.Krm`, 26 §9.2), share keys
+        # with their shares (`Ket.Peering`, 21 §8.2)
+        else: opts[:kinds] || Key.kinds() -- [:mcr, :krm, :shr]
 
     q = from(k in Key, where: k.org_id == ^org_id and k.kind in ^kinds)
     q = if opts[:env_id], do: from(k in q, where: k.env_id == ^opts[:env_id]), else: q
@@ -376,7 +412,16 @@ defmodule Ket.Keys do
       old
       |> Map.take(
         [:kind, :org_id, :env_id, :client_id, :member_id, :name, :description, :scopes] ++
-          [:grants, :ip_allow, :surfaces, :expires_at, :monitor_id, :krm_enroll]
+          [
+            :grants,
+            :ip_allow,
+            :surfaces,
+            :expires_at,
+            :monitor_id,
+            :krm_enroll,
+            :share_id,
+            :binding
+          ]
       )
       |> Map.merge(%{
         family_id: old.family_id || old.id,
@@ -582,6 +627,57 @@ defmodule Ket.Keys do
     Enum.each(hashes, &broadcast({:revoke, &1}))
   end
 
+  @doc "The live keys of a Ket share or of several (21 §8.2), newest first."
+  @spec share_keys(String.t() | [String.t()]) :: [Key.t()]
+  def share_keys(share_ids) do
+    now = DateTime.utc_now()
+
+    Repo.all(
+      from(k in Key,
+        where: k.share_id in ^List.wrap(share_ids) and is_nil(k.revoked_at),
+        where: is_nil(k.expires_at) or k.expires_at > ^now,
+        order_by: [desc: k.inserted_at, desc: k.id]
+      )
+    )
+  end
+
+  @doc "The ids of every key the share `share_id` ever had, for its usage."
+  @spec share_key_ids(String.t()) :: [String.t()]
+  def share_key_ids(share_id),
+    do: Repo.all(from(k in Key, where: k.share_id == ^share_id, select: k.id))
+
+  @doc """
+  Puts the changed scope of a share on every node (its keys' rows, after the outermost commit). `surfaces` also
+  replaces the keys' surfaces.
+  """
+  @spec share_changed(String.t(), [String.t()] | nil) :: :ok
+  def share_changed(share_id, surfaces \\ nil) do
+    # `updated_at` moves the fingerprint: a node that missed the broadcast reloads (01 §5.5)
+    set = [updated_at: DateTime.utc_now()] ++ if(surfaces, do: [surfaces: surfaces], else: [])
+
+    Repo.update_all(from(k in Key, where: k.share_id == ^share_id and is_nil(k.revoked_at)),
+      set: set
+    )
+
+    for k <- share_keys(share_id), row <- load(k.id), do: broadcast({:put, row})
+    :ok
+  end
+
+  @doc "Revokes every live key of the share `share_id` on every node."
+  @spec revoke_share(String.t()) :: :ok
+  def revoke_share(share_id) do
+    {_, hashes} =
+      Repo.update_all(
+        from(k in Key,
+          where: k.share_id == ^share_id and is_nil(k.revoked_at),
+          select: k.token_hash
+        ),
+        set: [revoked_at: DateTime.utc_now()]
+      )
+
+    Enum.each(hashes, &broadcast({:revoke, &1}))
+  end
+
   @doc false
   # a new plaintext token of `kind` in the key format (the OAuth refresh token `mcr` is stored by `Ket.OAuth`)
   def new_token(kind), do: generate(kind)
@@ -598,10 +694,14 @@ defmodule Ket.Keys do
     keys = live_keys(key_id)
     envs = if Enum.any?(keys, &env_grants?(elem(&1, 0))), do: env_projects(), else: %{}
 
-    for {key, project_id} <- keys,
+    for {key, project_id, share} <- keys,
         key.kind != :mcr,
-        do: Cache.row(key, project_id && Ket.ID.encode("prj", project_id), envs)
+        do:
+          Cache.row(key, project_id && Ket.ID.encode("prj", project_id), envs, share(key, share))
   end
+
+  defp share(%{kind: :shr, share_id: id}, share), do: Map.put(share, :id, id)
+  defp share(_key, _share), do: nil
 
   defp env_grants?(%{grants: [_ | _] = gs}),
     do: Enum.any?(gs, &(is_map(&1) and is_list(&1["envs"])))
@@ -627,10 +727,32 @@ defmodule Ket.Keys do
         on: e.id == k.env_id,
         left_join: p in "projects",
         on: p.id == e.project_id,
+        # the scope of a `shr` key (21 §8.1); a revoked share has no live key
+        left_join: s in "ket_shares",
+        on: s.id == k.share_id,
         where:
-          is_nil(k.revoked_at) and is_nil(o.deleted_at) and
+          is_nil(k.revoked_at) and is_nil(o.deleted_at) and is_nil(s.revoked_at) and
             (is_nil(k.env_id) or (is_nil(e.deleted_at) and is_nil(p.deleted_at))),
-        select: {k, p.id}
+        select:
+          {k, p.id,
+           %{
+             name: s.name,
+             projects: type(s.projects, Ket.Types.JSON),
+             envs: type(s.envs, Ket.Types.JSON),
+             data_kinds: type(s.data_kinds, Ket.Types.JSON),
+             row_filters: type(s.row_filters, Ket.Types.JSON),
+             mode: s.mode,
+             ops: type(s.ops, Ket.Types.JSON),
+             allow_destructive: type(s.allow_destructive, :boolean),
+             push: type(s.push, Ket.Types.JSON),
+             pii: s.pii,
+             sql: type(s.sql, :boolean),
+             limits: type(s.limits, Ket.Types.JSON),
+             ip_allow: type(s.ip_allow, Ket.Types.JSON),
+             expires_at: type(s.expires_at, :utc_datetime_usec),
+             peer_instance_id: s.peer_instance_id,
+             peer: type(s.peer, Ket.Types.JSON)
+           }}
 
     # the snapshot leaves out expired keys; `issue/1` loads its own key by id
     query =

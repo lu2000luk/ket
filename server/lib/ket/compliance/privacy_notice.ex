@@ -4,7 +4,8 @@ defmodule Ket.Compliance.PrivacyNotice do
   self-hoster pastes into its own notice, listing what one environment collects (every labelled data kind; an off
   retention reads "kept until deleted"; staff-only kinds are `excluded/0`), how long each is kept, the consent
   mode, the rights the DSR pipeline serves with their deadlines and the recipients of end-user data that serve
-  the environment (AI providers and search, export destinations, webhooks: org-level, its project's, its own).
+  the environment (AI providers and search, integrations, message
+  channels, CRMs, export destinations, webhooks: org-level, its project's, its own).
   A template, not legal advice: the snippet says so.
   shortcut: every kind is listed whether or not the app uses the feature (the snippet says to remove unused
   lines); read feature usage per env when a reliable signal exists.
@@ -29,12 +30,14 @@ defmodule Ket.Compliance.PrivacyNotice do
     "user_kv" => "per-user settings stored by the app",
     "computed" => "per-user computed values",
     "dsr_records" => "your privacy requests",
+    "dsr_submissions" => "privacy request forms that led to no request",
+    "dsr_submissions_spam" => "privacy request forms held back as spam",
     "agent_transcripts" => "conversations with AI assistants in the product"
   }
   # kinds that hold no end-user data: staff audit trail, build artifacts
   @excluded ~w(audit_entries debug_artifacts)
   # recipients of end-user data; infrastructure, KMS and audit sinks are not
-  @recipient_categories ~w(ai_provider ai_search export_destination webhook)
+  @recipient_categories ~w(ai_provider ai_search crm email export_destination integration messaging webhook)
   @modes %{
     auto:
       "by region: opt-in where the law requires consent (EEA, UK, Switzerland, Brazil), opt-out elsewhere",
@@ -58,7 +61,7 @@ defmodule Ket.Compliance.PrivacyNotice do
 
     subprocessors =
       for e <- Subprocessors.list(org_id),
-          e.category in @recipient_categories,
+          e.category in @recipient_categories and e.personal,
           e.scope |> String.split(", ") |> Enum.any?(&(&1 in scopes)),
           do: "- #{text(e.name)}#{if e.host, do: " (#{text(e.host)})"}: #{text(e.purpose)}"
 
@@ -87,6 +90,14 @@ defmodule Ket.Compliance.PrivacyNotice do
 
   @doc "The retention kinds the notice leaves out on purpose (no end-user data)."
   def excluded, do: @excluded
+
+  @doc "The plain words for a data kind, nil for one without end-user data (also `Ket.Legal.Facts`)."
+  @spec label(String.t()) :: String.t() | nil
+  def label(kind), do: @labels[kind]
+
+  @doc "The plain words for a consent mode."
+  @spec mode_text(atom()) :: String.t() | nil
+  def mode_text(mode), do: @modes[mode]
 
   @doc "The data kinds the notice labels."
   def labelled, do: Map.keys(@labels)

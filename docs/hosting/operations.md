@@ -15,7 +15,7 @@ Ingress.
 | `GET /_health/live` | `200 {"status":"live"}`. `503 {"status":"failed","roles":[...]}` once a role gave up for good (below): restart the node. |
 | `GET /_health/ready` | `200`/`503` with `checks` (`ok` or `down` per check) and `details` for down checks that have a reason. |
 | `GET /metrics` | Prometheus text (Peep). Metric names start with `ket_`. |
-| `GET /_admin/config` | The boot config with secrets and URL credentials redacted (01 §10.4). Loopback only, like the restart command. |
+| `GET /_admin/config` | The boot config with secrets and URL credentials redacted. Loopback only, like the restart command. |
 | `POST /_admin/roles/<role>/restart` | Restarts that role's subtree now. Accepted from loopback only: `docker compose exec ket bash -c 'exec 3<>/dev/tcp/127.0.0.1/9090; printf "POST /_admin/roles/edge/restart HTTP/1.0\r\n\r\n" >&3; cat <&3'`. |
 
 Readiness checks depend on the node's roles (`KET_ROLES`):
@@ -91,7 +91,8 @@ per-env export) is separate: see [OpenTelemetry](../guides/opentelemetry.md).
 
 These boot settings can also be stored in the instance (app DB) from the dashboard or `instance_settings.update`:
 `KET_WORKERD_PROCS`, `KET_WORKERD_MEMORY_MAX`, `KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK`,
-`KET_EXPORTS_ALLOW_PRIVATE_NETWORK`, `KET_SYMBOLIZER_THREADS`, `KET_WAL_MAX_BYTES`, `KET_SCRIPTS_WAL_HOOK_MAX_BYTES`,
+`KET_EXPORTS_ALLOW_PRIVATE_NETWORK`, `KET_SYMBOLIZER_THREADS`, `KET_WAL_MAX_BYTES`, `KET_FORWARD_MAX_LAG_S`,
+`KET_FORWARD_MAX_LAG_BYTES`, `KET_FORWARD_PENDING_BYTES`, `KET_FORWARD_STATS_DAYS`, `KET_SCRIPTS_WAL_HOOK_MAX_BYTES`,
 `KET_SCRIPTS_WAL_HOOK_MAX_LAG_S`, `KET_SCRIPTS_SANDBOX_PROCS`, `KET_SCRIPTS_MAX_INFLIGHT`, `KET_SCRIPTS_ALLOW_HTTP`,
 `KET_PUBLIC_URL`, `KET_PLUGINS_ENABLED`, `KET_MCP_PUBLIC_DOCS`, `KET_MCP_PROFILE`, `KET_TRUSTED_PROXIES`,
 `KET_CLIENT_IP_HEADERS`, `KET_GEO_HEADERS`, `KET_GEO_SOURCE`, `KET_GEO_CUSTOM_HEADERS`,
@@ -203,7 +204,7 @@ Batch exports to `http` destinations are POSTed by ClickHouse itself (`url()`), 
 
 ## Encryption keys for secrets (`KET_ENCRYPTION_KEYS`, `KET_KMS_URI`)
 
-Script secrets are stored encrypted with a per-record data key, wrapped by a key-encryption key (01 §13).
+Script secrets are stored encrypted with a per-record data key, wrapped by a key-encryption key.
 
 - **Keyring** (default): `KET_ENCRYPTION_KEYS=k1:<base64 of 32 bytes>[,k0:…]`. The first entry wraps new data
   keys; every listed kid can still unwrap. Generate one with `echo "k2:$(openssl rand -base64 32)"`.

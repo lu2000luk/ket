@@ -5,7 +5,7 @@
 
 ### `JourneyNodeDef`
 
-A custom journey node type (05 §11.1.1, R-28): shown in the builder palette; settings form from `input`, one branch per output port.
+A custom journey node type: shown in the builder palette; settings form from `input`, one branch per output port.
 
 ```ts
 interface JourneyNodeDef {
@@ -13,7 +13,7 @@ interface JourneyNodeDef {
   description?: string;
   /** Icon name from the dashboard icon set. */
   icon?: string;
-  /** JSON Schema of the settings; each field is a literal or a Liquid binding over the template variable namespace (05 §11.5.2). */
+  /** JSON Schema of the settings; each field is a literal or a Liquid binding over the template variable namespace. */
   input?: JsonObject;
   /** Named output ports (1..20, default ["next"]); "error" receives failures when declared. */
   outputs?: ReadonlyArray<string>;
@@ -62,7 +62,7 @@ interface JourneysApi {
 
 ### `MessageChannel`
 
-v1 channels (R-28); push and SMS join when they ship.
+v1 channels; push and SMS join when they ship.
 
 ```ts
 type MessageChannel = Open<"email" | "in_app" | "webhook" | "slack" | "discord">;
@@ -83,7 +83,7 @@ interface MessageBeforeSendContext extends BaseContext {
 
 ### `MessagingProviderDef`
 
-An email provider implemented by a script (05 §11.4.1, R-28).
+An email provider implemented by a script.
 
 ```ts
 interface MessagingProviderDef {
@@ -163,9 +163,9 @@ interface MessagingProviderHooks {
 ```ts
 interface MessagingApi {
   get beforeSend(): HookPoint<MessageBeforeSendContext>; set beforeSend(h: HookSlot<MessageBeforeSendContext>);
-  /** Registers a script email provider `script:<slug>` (05 §11.4.1); assign `.send` (required) and `.callback`. */
+  /** Registers a script email provider `script:<slug>`; assign `.send` (required) and `.callback`. */
   provider(slug: string, def: MessagingProviderDef): MessagingProviderHooks;
-  /** Transactional send of one template to one user (bridge op messages.send, 05 §11.3.1). Needs the `messaging` capability.
+  /** Transactional send of one template to one user (bridge op messages.send). Needs the `messaging` capability.
    *  The template must be transactional or operational. idempotencyKey defaults to the invocation's key plus the call sequence. */
   send(req: { template: string; user: UserRef; channel?: MessageChannel; vars?: JsonObject; event?: { name: string; props?: JsonObject }; locale?: string; idempotencyKey?: string }):
     Promise<{ deliveryId: string; status: "queued" | "suppressed" | "deferred"; reason?: string; replayed: boolean }>;

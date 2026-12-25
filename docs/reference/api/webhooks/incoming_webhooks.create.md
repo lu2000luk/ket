@@ -21,7 +21,8 @@ POST /api/v1/environments/{env_id}/incoming-webhooks
 
 Creates an endpoint third parties POST to (`url`, no Ket key): each request is verified in Ket over the raw
 body by `scheme` (standard_webhooks, stripe, github, gitlab, gitea, slack, shopify, twilio, jwt, basic, hmac,
-bearer, grafana, cap, typeform, tally, surveymonkey, url_secret (`?key=` in the URL) or none), stored, answered 202, and runs the environment's `webhooks.incoming(name).receive` script handlers
+bearer, grafana, cap, typeform, tally, surveymonkey, url_secret (`?key=` in the URL),
+docusign, dropbox_sign, documenso, opensign or none), stored, answered 202, and runs the environment's `webhooks.incoming(name).receive` script handlers
 as a durable job. Stripe, Slack, Shopify and Twilio need the provider's signing secret; the others generate one
 when absent. `allowed_cidrs` limits the callers' addresses, `handlers` the scripts that run. The secret is
 returned only here, and never to an agent or MCP caller (they may create endpoints that generate one).

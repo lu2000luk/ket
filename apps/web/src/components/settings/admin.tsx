@@ -2,7 +2,7 @@
 // analytics backend (11 §13: instance.analytics_info and the write freeze).
 import type { Schemas } from "@ket/api";
 import { useQueryClient } from "@tanstack/react-query";
-import { Ellipsis, Search, Upload } from "lucide-react";
+import { Pencil, Search, TextCursorInput, Trash2, Upload } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { KpiCard, KpiStrip } from "@/components/kpi";
@@ -23,7 +23,7 @@ import {
 import { Disclosure } from "@/components/ui/disclosure";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -254,19 +254,25 @@ export function Health({ orgId }: { orgId: string }) {
                 controls={false}
               />
             </Section>
-            <Section title={t("admin.probes")} description={t("admin.probes_body")}>
-              <CodeBlock
-                label={t("admin.probes")}
-                text={["/_health/live", "/_health/ready", "/metrics", "/_admin/config"]
-                  .map((p) => `http://<node>:${h.node?.admin_port ?? 9090}${p}`)
-                  .join("\n")}
-              />
-              <p className="mt-3 text-meta text-muted-foreground">{t("admin.metrics_help")}</p>
-            </Section>
           </>
         );
       }}
     </Loaded>
+  );
+}
+
+export function Probes({ orgId }: { orgId: string }) {
+  const port = useHealth(orgId).data?.node?.admin_port ?? 9090;
+  return (
+    <Section title={t("admin.probes")} description={t("admin.probes_body")}>
+      <CodeBlock
+        label={t("admin.probes")}
+        text={["/_health/live", "/_health/ready", "/metrics", "/_admin/config"]
+          .map((p) => `http://<node>:${port}${p}`)
+          .join("\n")}
+      />
+      <p className="mt-3 text-meta text-muted-foreground">{t("admin.metrics_help")}</p>
+    </Section>
   );
 }
 
@@ -363,6 +369,7 @@ export function settingField(s: Setting): FieldSpec {
     label: s.unit ? `${name} (${s.unit})` : name,
     kind: KINDS[s.type as keyof typeof KINDS] ?? "text",
     min: s.min ?? undefined,
+    max: s.max ?? undefined,
     step: 1,
     nullable: true,
     options: s.options?.map((o) => ({ value: o, label: o })),
@@ -464,7 +471,7 @@ export function InstanceConfig({ orgId }: { orgId: string }) {
                   <div className="relative">
                     <Search
                       aria-hidden
-                      className="-translate-y-1/2 pointer-events-none absolute start-2 top-1/2 size-3.5 text-muted-foreground"
+                      className="-translate-y-1/2 pointer-events-none absolute start-2 top-1/2 z-10 size-3.5 text-muted-foreground"
                     />
                     <Input
                       size="sm"
@@ -631,34 +638,6 @@ export function PluginFiles({ orgId }: { orgId: string }) {
       cell: (f) => formatNumber(f.size ?? 0),
     },
     { id: "modified", header: t("settings.updated"), cell: (f) => when(f.modified_at) },
-    {
-      id: "actions",
-      header: "",
-      className: "w-10",
-      cell: (f) => (
-        <Menu>
-          <MenuTrigger
-            render={
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={t("settings.more_actions")}
-                title={t("settings.more_actions")}
-              />
-            }
-          >
-            <Ellipsis aria-hidden />
-          </MenuTrigger>
-          <MenuPopup align="end">
-            <MenuItem onClick={() => setEditing(f.path ?? null)}>{t("settings.edit")}</MenuItem>
-            <MenuItem onClick={() => setRenaming(f.path ?? null)}>{t("admin.rename")}</MenuItem>
-            <MenuItem variant="destructive" onClick={() => setDeleting(f.path ?? null)}>
-              {t("settings.delete")}
-            </MenuItem>
-          </MenuPopup>
-        </Menu>
-      ),
-    },
   ];
   return (
     <>
@@ -668,6 +647,28 @@ export function PluginFiles({ orgId }: { orgId: string }) {
         rows={q.data?.files ?? []}
         loading={q.isPending}
         rowKey={(f) => f.path ?? ""}
+        rowActions={(f) => [
+          {
+            id: "open",
+            label: t("settings.edit"),
+            icon: <Pencil aria-hidden />,
+            onSelect: () => setEditing(f.path ?? null),
+          },
+          {
+            id: "rename",
+            label: t("admin.rename"),
+            icon: <TextCursorInput aria-hidden />,
+            onSelect: () => setRenaming(f.path ?? null),
+          },
+          {
+            id: "delete",
+            label: t("settings.delete"),
+            icon: <Trash2 aria-hidden />,
+            destructive: true,
+            confirm: "dialog",
+            onSelect: () => setDeleting(f.path ?? null),
+          },
+        ]}
         onOpen={(f) => setEditing(f.path ?? null)}
         controls={false}
         toolbar={
@@ -987,10 +988,16 @@ export function AnalyticsBackend({ orgId }: { orgId: string }) {
   const freeze = q.data?.freeze;
   return (
     <Section
+      // its tables take the full row: so does its skeleton
+      wide
       title={t("admin.analytics")}
       description={t("admin.analytics_body")}
       actions={
-        freeze?.available ? <FreezeControl orgId={orgId} frozen={!!freeze.frozen} /> : undefined
+        q.isPending ? (
+          <Skeleton className="h-7 w-44" />
+        ) : freeze?.available ? (
+          <FreezeControl orgId={orgId} frozen={!!freeze.frozen} />
+        ) : undefined
       }
     >
       <Loaded q={q}>

@@ -1,0 +1,19 @@
+{
+  "type": "cap.account_attack",
+  "site_key": "d9256640cb53",
+  "event": {
+    "id": "0f9c1b7a55",
+    "ts": 1797933600000,
+    "site_key": "d9256640cb53",
+    "type": "account",
+    "outcome": "pass",
+    "reason": "",
+    "flags": [
+      "attack:stuffing"
+    ],
+    "ip": "198.51.100.7",
+    "country": "DE",
+    "asn_org": "Example Net",
+    "account": "user@example.com"
+  }
+}

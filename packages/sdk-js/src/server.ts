@@ -5,7 +5,7 @@ import type { KpkEvent, Props } from "@ket/wire";
 import { purposeBits, recorded } from "./consent.ts";
 import { buildFrame, jsonBody, stamp, withUuids, type Zip } from "./frame.ts";
 import { type Counters, sanitize } from "./limits.ts";
-import { type AnyRequest, type RequestMetaOptions, requestMeta } from "./request.ts";
+import { type AnyRequest, header, type RequestMetaOptions, requestMeta } from "./request.ts";
 import { annotationsClient, type KetAnnotations } from "./server-annotations.ts";
 import {
   type CaptureExceptionOptions,
@@ -132,6 +132,11 @@ export interface RequestScope {
   consent?: Partial<Record<Purpose, boolean>>;
   /** The runtime's `waitUntil` (Workers `ctx.waitUntil`, Next `after`): background sends use it. */
   waitUntil?: (p: Promise<unknown>) => void;
+  /**
+   * The Cloudflare ray id of the incoming request, sent to Ket as `ket-edge-ray` so the request traces of the
+   * calls made here link back to the Worker. `@ket/js/edge` reads it from `cf-ray`.
+   */
+  edgeRay?: string;
 }
 
 /** How a middleware reads who a request is about. */
@@ -239,6 +244,9 @@ export interface Platform {
   lazy?: boolean;
 }
 
+/** A Cloudflare ray id, with or without the data center: nothing else goes into a header. */
+const RAY = /^[0-9a-f]{16}(-[A-Z]{3,4})?$/;
+
 const tsOf = (t: Date | number | undefined) =>
   t == null ? Date.now() : typeof t === "number" ? t : t.getTime();
 
@@ -276,6 +284,10 @@ export function createServerClient(
   const timeoutMs = o.timeoutMs ?? 10_000;
   const context = { $lib: platform.lib, $lib_version: LIB_VERSION };
   const scopes = platform.scope ?? syncScope();
+  const rayHeader = (): Record<string, string> => {
+    const ray = scopes.getStore()?.edgeRay;
+    return ray && RAY.test(ray) ? { "ket-edge-ray": ray } : {};
+  };
   const persist = platform.persist;
   let dbg = !!o.debug;
   const log = (...a: unknown[]) => {
@@ -547,6 +559,8 @@ export function createServerClient(
         headers: {
           authorization: `Bearer ${key}`,
           "content-type": json ? "application/json" : KPK,
+          // the invocation that flushes: a batch may also hold events of other requests
+          ...rayHeader(),
         },
         body: body as BodyInit,
         // A black-holed request must not block the queue; an abort is a network error.
@@ -695,6 +709,7 @@ export function createServerClient(
     log,
     onRead: noteRead,
     waitUntil: () => scopes.getStore()?.waitUntil,
+    headers: rayHeader,
     lazy: platform.lazy,
   });
 
@@ -710,6 +725,7 @@ export function createServerClient(
     release: o.release,
     dist: o.dist,
     client: o.client,
+    headers: rayHeader,
     log,
   });
 
@@ -732,7 +748,8 @@ export function createServerClient(
   ): T => {
     const { trustProxy, ...rest } = scope;
     const m = requestMeta(req, { trustProxy });
-    return withContext({ ...m, ...rest }, fn);
+    const ray = platform.lib === "ket-edge" ? header(req, "cf-ray") : undefined;
+    return withContext({ ...m, ...(ray ? { edgeRay: ray } : {}), ...rest }, fn);
   };
 
   const captureException = (err: unknown, c: CaptureExceptionOptions = {}) => {
@@ -841,6 +858,7 @@ export function createServerClient(
           // the browser sends the `ses_` form; a canonical uuid is converted to it
           ...(ses ? { "ket-session-id": /^[0-9a-f-]{36}$/i.test(ses) ? sesForm(ses) : ses } : {}),
           ...(h.conversationId ? { "ket-conversation-id": h.conversationId } : {}),
+          ...rayHeader(),
         };
       },
     },

@@ -1,13 +1,12 @@
 // UI Kit bindings of this env (19 §11): which item serves each slot, its variant mapping and the version the env's
 // deployed commit holds; unbind from the row.
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { X } from "lucide-react";
+import { Unlink } from "lucide-react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago } from "@/components/detail";
 import { Page, PageHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { SlotName, slotLabel } from "@/components/ui-kit/bind-dialog";
 import { uiKitTabs } from "@/components/ui-kit/parts";
 import { useOpMutation, useOpQuery } from "@/lib/api";
@@ -78,31 +77,6 @@ function Bindings() {
         ),
     },
     { id: "updated", header: t("uikit.updated"), cell: (b) => <Ago iso={b.updated_at} /> },
-    ...(deployer
-      ? [
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("uikit.unbind_slot", { slot: "" })}</span>,
-            label: t("uikit.unbind_slot", { slot: "" }),
-            sticky: true,
-            hideable: false,
-            cell: (b: UiBinding) => (
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                aria-label={t("uikit.unbind_slot", { slot: slotLabel(b.slot ?? "") })}
-                loading={unbind.isPending && unbind.variables?.slot === b.slot}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  unbind.mutate({ env_id: env.id, slot: b.slot ?? "" });
-                }}
-              >
-                <X aria-hidden />
-              </Button>
-            ),
-          } satisfies Column<UiBinding>,
-        ]
-      : []),
   ];
   return (
     <Page>
@@ -116,6 +90,18 @@ function Bindings() {
           columns={columns}
           rows={q.data?.bindings}
           rowKey={(b) => b.slot ?? ""}
+          rowActions={
+            deployer
+              ? (b) => [
+                  {
+                    id: "unbind",
+                    label: t("uikit.unbind_slot", { slot: slotLabel(b.slot ?? "") }),
+                    icon: <Unlink aria-hidden />,
+                    onSelect: () => unbind.mutate({ env_id: env.id, slot: b.slot ?? "" }),
+                  },
+                ]
+              : undefined
+          }
           loading={q.isPending}
           onOpen={(b) =>
             b.item_id &&

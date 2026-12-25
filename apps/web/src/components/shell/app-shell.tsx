@@ -13,6 +13,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -26,6 +27,7 @@ import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { ChromeTips } from "@/components/ui/tooltip";
 import { shortcutText } from "@/lib/actions";
+import { holdHeights } from "@/lib/held-heights";
 import { t } from "@/lib/i18n";
 import { findNav, NAV_ITEMS } from "@/lib/nav";
 import { contextFromPath } from "@/lib/scratchpad";
@@ -127,6 +129,9 @@ export function AppShell({
   useEffect(() => {
     if (rest && own) pinUpdate(rest, { icon: pageIcon });
   }, [rest, own, pageIcon, pinUpdate]);
+  const main = useRef<HTMLElement>(null);
+  // skeletons take the height their content had last time, so an answer moves nothing
+  useLayoutEffect(() => (main.current ? holdHeights(main.current) : undefined), []);
   // "Save as script" (or any link) navigates away: overlays close with the page they belonged to
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs per navigation
   useEffect(() => {
@@ -287,6 +292,7 @@ export function AppShell({
             </header>
           </ChromeTips>
           <main
+            ref={main}
             id="main"
             tabIndex={-1}
             // relative: the containing block of absolute boxes in pages (sr-only text), so they scroll with <main>

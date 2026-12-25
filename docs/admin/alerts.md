@@ -26,6 +26,9 @@ A threshold rule reads one metric, aggregates it over `window_s` (60 s .. 1 day)
 | `jobs.backlog`, `jobs.oldest_age` | the job queues | org |
 | `appdb.size` | the app database | org |
 | `integration.failing` | integration health checks | any |
+| `import.cap.failed_ratio` | share of failed [Cap](integrations/cap.md) challenges | env |
+| `import.value` | any imported metric, named by the filter `metric` (`cap.challenges`, `uptime.up`, `uptime.ping`, ...) | env |
+| `cloudflare.delivery` | Cloudflare destinations that stopped delivering | env, project, org |
 | `krm.metric`, `krm.check` | KRM series (`krm_samples`, rollups past raw retention) | env, project, org |
 | `krm.offline`, `krm.buffer`, `krm.config` | KRM monitor state | env, project, org |
 
@@ -33,7 +36,12 @@ Analytics metrics work the same on ClickHouse, DuckDB and Doris. Filters take a 
 (`script: "checkout-*"`); `group_by` opens one incident per group (`script`, `provider`, `queue`, `node`, ...).
 A project rule watches every environment of the project and opens one incident per environment.
 
+`import.*` rules read the numbers integrations import by the hour or day: a window reaches back to the start of the
+hour (or day) it begins in. They group and filter by `integration`, `site_key`, `country` and `monitor`.
+
 ### Resource monitor (KRM) metrics
+
+For machines measured by [KRM](../hosting/krm/README.md):
 
 - `krm.metric` watches any metric a monitor sends: filter `metric` (required, one name) and aggregate `avg`,
   `min`, `max`, `p95`, `last`, `sum`, `increase` or `rate` (counters, per second) over the window. Example: disk
@@ -54,9 +62,16 @@ still reports), but while the monitor is offline its groups keep their state and
 `krm.check` and `krm.buffer` only read monitors that still report, for the same reason.
 
 The rule editor lists the metric names your monitors sent and, for the chosen metric, its label keys and values
-(`alert_rules.metrics` with `krm: true` or `krm_metric`). Six KRM rules ship disabled and without routes: monitor
+(`alert_rules.metrics` with `krm: true` or `krm_metric`). Seven KRM rules ship disabled and without routes: monitor
 offline for 2 minutes, node disk above 90 %, memory above 95 %, CPU steal above 20 %, TLS certificate expiring in
-under 14 days and buffer dropping.
+under 14 days, buffer dropping and watched process down (the
+[process watches](../hosting/krm/collectors.md#watch-a-process) with `alert_if_absent`).
+
+### Import metrics
+
+| Metric | Scope | Value | Filters and `group_by` |
+|---|---|---|---|
+| `import.lag` | any | seconds since the last complete poll of each enabled Umami, Matomo or Plausible import; compare it with a few times the poll interval (`> 600` for a 60 s import) | `kind`, `name` |
 
 ### Railway metrics
 
@@ -84,10 +99,48 @@ Five Railway rules ship disabled and without routes: Railway replica not cluster
 failed, Railway volume almost full (above 85 %), Railway memory near the limit (above 90 % for 10 minutes) and
 Railway API budget throttled (15 minutes).
 
+### Cloudflare delivery
+
+`cloudflare.delivery` counts the [Cloudflare destinations and Logpush jobs](../guides/cloudflare.md#delivery-health) that are silent,
+that Cloudflare reports an error or a change for, or that a deploy took out of a Worker. Filter or group by `name`,
+`signal` (`traces`, `logs`, or a job's dataset), `kind` (`destination`, `logpush_job`) and `state` (`silent`, `failing`, `export_removed`; `waiting` and
+`ok` count only when you filter for them). Example, one incident per destination:
+
+```json
+{ "metric": "cloudflare.delivery", "op": ">", "threshold": 0, "group_by": ["name"] }
+```
+
+The rule "Cloudflare delivery silent or failing" ships disabled and without routes. How long is silent is a setting of
+each destination (`silence_after_s`), not of the rule.
+
+### Cloudflare metrics
+
+Tracked [Cloudflare Workers](../guides/cloudflare.md#worker-metrics) are KRM monitors, so `krm.metric` watches any of
+their series, for example CPU time p99 above 40 ms: `{metric: "krm.metric", filters: {metric:
+"cloudflare.worker.cpu_time", quantile: "0.99"}, aggregation: "max", op: ">", threshold: 40000, group_by:
+["cloudflare.script"]}`. Four more metrics:
+
+| Metric | Value | Filters and `group_by` |
+|---|---|---|
+| `cloudflare.error_ratio` | failed requests over all requests (0 to 1) of tracked Workers | `script`, `monitor` |
+| `cloudflare.exceptions` | uncaught exceptions per minute, from the traces, logs, Logpush batches or Tail Worker events Ket received | `script` |
+| `cloudflare.security` | firewall events per minute, from a `firewall_events` Logpush job | `action`, `source`, `zone` |
+| `cloudflare.cron` | [Cron Triggers](../guides/cloudflare.md#cron-triggers-and-queues) of tracked Workers whose last run did not come, whatever the window | `script`, `cron` |
+
+`cloudflare.exceptions` and `cloudflare.security` take the aggregation `count` for the total of the window, need no
+tracked Worker, and read a group without rows as 0. A Worker that reports the same exception on several ways counts it
+once. `cloudflare.error_ratio` is a few minutes behind: use a `window_s` of 600 or more. Logpush
+batches also arrive minutes after their events: for `cloudflare.security`, and for the exceptions of Workers that only
+send Logpush, use a `window_s` of 900 or more.
+
+Three Cloudflare rules ship disabled and without routes: Cloudflare Worker errors (above 2 % for 10 minutes),
+Cloudflare Worker exceptions (more than 10 per minute over 15 minutes) and Cloudflare cron run missed.
+
 ### Event rules, defaults and preview
 
 Event rules (`kind: "event"`) fire on each event of their type: `export.failed`, `connector.failing`,
-`git_remote.failing`, `integration.failing`, `dsr.failed`, `script.quarantined`, `script.canary_rolled_back`,
+`git_remote.failing`, `git_source.failing`, `git_source.write_failed`, `integration.failing`, `dsr.failed`,
+`dsr.overdue` (7 days before a deadline and at it), `dsr.form_flood`, `script.quarantined`, `script.canary_rolled_back`,
 `flag.rollout_halted`, `flag.scheduled_change_failed`, `experiment.guardrail_breached`, `policy.halted`,
 `ai.budget.threshold`. The ones with a recovery event (`export.succeeded`, `connector.recovered`, ...) resolve on it.
 
@@ -122,6 +175,13 @@ repeats; resolve notices still go out. `alert_rules.mute` silences a rule for so
 
 A channel answering HTTP 429 is retried after its `Retry-After`; the incident's notifications list shows every
 delivery with its status and last error. **Send test** on an incident sends one test message through its routes.
+
+## Incidents of other tools
+
+Integrations that receive alerts ([Grafana](integrations/grafana.md), [Alertmanager](integrations/alertmanager.md),
+[Uptime Kuma](integrations/uptime-kuma.md), [Cap](integrations/cap.md)) open and resolve incidents in the same list.
+They need no rule. They notify your Ket channels only when the integration's `forward` setting is on, through the
+default routes. A test alert opens no incident.
 
 ## From scripts
 

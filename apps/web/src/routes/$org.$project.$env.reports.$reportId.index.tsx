@@ -4,7 +4,7 @@
 
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Ellipsis, Pause, Pencil, Play, Trash2, Zap } from "lucide-react";
+import { Pause, Pencil, Play, Trash2, Zap } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { WithIcon } from "@/components/icons/entity-icon";
@@ -17,7 +17,6 @@ import { KIND_ICON, ReportEditor } from "@/components/reports/report-editor";
 import { EmptyState, NoAccess, NotFound, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { ApiError, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import type { Dashboard } from "@/lib/dashboards";
 import { formatDateTime, formatNumber, t } from "@/lib/i18n";
@@ -225,33 +224,29 @@ function ReportPage() {
                   <Zap aria-hidden />
                   {t("reports.run_now")}
                 </Button>
-                <Menu>
-                  <MenuTrigger
-                    render={
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={t("reports.actions_for", { name: r.name })}
-                      />
-                    }
-                  >
-                    <Ellipsis aria-hidden />
-                  </MenuTrigger>
-                  <MenuPopup align="end">
-                    <MenuItem onClick={toggle}>
-                      {r.enabled ? <Pause aria-hidden /> : <Play aria-hidden />}
-                      {r.enabled ? t("reports.pause") : t("reports.resume")}
-                    </MenuItem>
-                    <MenuSeparator />
-                    <MenuItem variant="destructive" onClick={() => setDeleting(true)}>
-                      <Trash2 aria-hidden />
-                      {t("reports.delete")}
-                    </MenuItem>
-                  </MenuPopup>
-                </Menu>
               </>
             )}
           </>
+        }
+        overflow={
+          canWrite
+            ? [
+                {
+                  id: "toggle",
+                  label: r.enabled ? t("reports.pause") : t("reports.resume"),
+                  icon: r.enabled ? <Pause aria-hidden /> : <Play aria-hidden />,
+                  onSelect: () => toggle(),
+                },
+                {
+                  id: "delete",
+                  label: t("reports.delete"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDeleting(true),
+                },
+              ]
+            : []
         }
       />
       <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">

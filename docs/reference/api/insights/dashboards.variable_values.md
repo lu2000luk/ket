@@ -20,16 +20,19 @@ GET /api/v1/environments/{env_id}/dashboards/variable-values
 
 The values a dashboard param with a source can take: krm_monitor lists the environment's KRM monitors (value
 the krm_ id, label the name, with their state), krm_label the values of one label of a KRM metric from the
-series catalog (at most 1000, sorted). Node boards use them for their $monitor and $target variables.
+series catalog, prom_label and loki_label the values of a label of the metrics (PromQL names) or logs of the
+last 24 hours that `query` selects (at most 1000, sorted). Node boards use them for their $monitor and $target
+variables, imported Grafana dashboards for label_values().
 
 ## Parameters
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
-| `kind` | query | "krm_monitor" \| "krm_label" | yes |  |
-| `label` | query | string |  | krm_label: the label |
+| `kind` | query | "krm_monitor" \| "krm_label" \| "prom_label" \| "loki_label" | yes |  |
+| `label` | query | string |  | krm_label, prom_label, loki_label: the label |
 | `metric` | query | string |  | krm_label: the metric |
+| `query` | query | string |  | prom_label, loki_label: the series or stream selector whose values are listed (default: all) |
 
 ## Example
 

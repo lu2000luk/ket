@@ -37,7 +37,7 @@ declare global {
     type UserKvShape = RegOf<"userKv", Record<string, JsonValue>>;
     type UserProps = RegOf<"userProps", Record<string, JsonValue>>;
     type FlagMap = RegOf<"flags", Record<string, FlagValue>>;
-    /** Boolean, multivariate (string), number and JSON (remote config) flags; see 05 §4.3. */
+    /** Boolean, multivariate (string), number and JSON (remote config) flags. */
     type FlagValue = JsonValue;
     type ComputedMap = RegOf<"computed", Record<string, JsonValue>>;
     type CohortKey = Open<RegOf<"cohorts", string>>;
@@ -112,8 +112,12 @@ declare global {
       notify?: ReadonlyArray<string> | "*";               // integrations utils.notify may send through (12 §2.5)
       adSpend?: "read" | "write";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)
       annotations?: "read" | "write";                     // utils.annotations: read = list, write = create/update/delete (22 §20)
+      legal?: "read" | "write";                           // utils.legal: read = documents, status; write = issue, send (22 §18)
       metrics?: "read";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)
       railway?: "read" | "admin";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (27 §18.1; `all` gives read)
+      ketPeers?: { [name: string]: "read" | "write" };    // utils.ket.connect(name): write also runs Ops that are not reads (21 §10)
+      obs?: "read";                                       // utils.obs: obs.query, PromQL, LogQL, TraceQL (21 §10); includes metrics: "read"
+      cloudflare?: "read" | "admin";                      // utils.cloudflare: read = destinations, workers, edge log, Logpush jobs; admin = setWorkerExport (28 §18.1; `all` gives read)
       // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
     }
 
@@ -152,7 +156,7 @@ declare global {
       toJSON(): JsonObject;
       /** Direct chat inference through the Ket AI proxy (R-29, 04 §16.1): a full OpenAI Chat Completions body in, the full
        *  chat.completion object out. Routing, budgets, guardrails and logging (origin "script") apply; no streaming
-       *  (`stream: true` is invalid_input). Needs `ai: ["complete"]`. Unsupported params are dropped per 04 §5.3 and listed in `ket.droppedParams`. */
+       *  (`stream: true` is invalid_input). Needs `ai: ["complete"]`. Unsupported params are dropped and listed in `ket.droppedParams`. */
       textModelInference(model: ModelRef | ModelAlias | string, request: ChatCompletionRequest, opts?: { timeoutMs?: number }): Promise<ChatCompletion>;
       /** Embeddings through the Ket AI proxy (R-29): OpenAI embeddings body in, the OpenAI list object out (float vectors). Needs `ai: ["complete"]`. */
       embeddingModelInference(model: ModelRef | ModelAlias | string, request: EmbeddingRequest, opts?: { timeoutMs?: number }): Promise<EmbeddingResult>;
@@ -228,7 +232,7 @@ declare global {
       /** The targets (provider endpoints) this model or alias routes to, with provider data (R-35; planned, #318). */
       readonly targets: RankedList<TargetRef>;
     }
-    // ── Benchmarks and provider data (R-35, 16 §13; planned with #318: absent until built) ──
+    // ── Benchmarks and provider data (R-35, 16 §13; planned: absent until built) ──
     /** Dotted path below an item, e.g. "benchmarks.artificialAnalysis.generic.intelligence", "provider.best.ttftMs", "measured.latencyMs". */
     type MetricPath = string;
     interface BenchmarkSource {
@@ -453,7 +457,7 @@ declare global {
         readonly exceptions: ReadonlyArray<CrashException>;
         readonly tags: Readonly<Record<string, string>>; readonly fingerprint: ReadonlyArray<string>;
         readonly breadcrumbs: ReadonlyArray<{ readonly ts: EpochMs; readonly category: string; readonly message: string }>;
-        /** Human-readable rendering (format in 06 §2.9), PII-scrubbed, ≤ 256 KiB. */
+        /** Human-readable rendering (the `.txt` export's format), PII-scrubbed, ≤ 256 KiB. */
         readonly fullContent: string;
         readonly symbolicated: "none" | "ok" | "partial" | "missing" | "failed";
         readonly attachments: ReadonlyArray<{ readonly id: string; readonly name: string; readonly size: number; readonly contentType: string; read(): Promise<ArrayBuffer> }>;
@@ -543,10 +547,50 @@ declare global {
       get scaleApplied(): HookPoint<RailwayScaleContext>; set scaleApplied(h: HookSlot<RailwayScaleContext>);
     }
 
+    // ───────── Cloudflare (28 §18): utils.cloudflare and the cloudflare.* hook families ─────────
+    /** ctx of cloudflare.workerException: one uncaught exception of a worker, once, whichever path delivered it first. */
+    interface CloudflareExceptionContext extends BaseContext {
+      readonly worker: string | null; readonly version: string | null;     // the script name and version id
+      readonly rayId: string | null;       // 16 hex digits, without the data center
+      readonly exception: { readonly name: string; readonly message: string; readonly stack: string | null };
+      readonly requestId: string | null;   // the linked Ket request (`req_…`), when its trace was kept
+      readonly traceId: string | null; readonly spanId: string | null;
+      /** otlp: a Worker trace or log; logpush: a Workers Trace Events row; tail: the Tail Worker. */
+      readonly source: "otlp" | "logpush" | "tail"; readonly at: EpochMs;
+    }
+    /** ctx of cloudflare.deployChanged: a tracked worker has a new active deployment. */
+    interface CloudflareDeployContext extends BaseContext {
+      readonly worker: string; readonly accountId: string;
+      /** The Cloudflare install (`int_…`) that saw it. */
+      readonly integrationId: string;
+      readonly deployment: {
+        readonly id: string; readonly versionId: string | null; readonly previousVersionId: string | null;
+        readonly versions: ReadonlyArray<{ readonly id: string; readonly percentage: number }>;   // more than one: a gradual rollout
+        readonly message: string | null; readonly author: string | null; readonly trigger: string | null; readonly at: EpochMs;
+      };
+    }
+    /** ctx of cloudflare.deliveryChanged: data from Cloudflare stopped, came back, or Cloudflare reports an error. */
+    interface CloudflareDeliveryContext extends BaseContext {
+      readonly kind: "destination" | "logpush_job"; readonly id: string; readonly name: string;
+      readonly signal: "traces" | "logs" | null;   // of a destination
+      readonly dataset: string | null;             // of a Logpush job
+      /** export_removed: a deploy without the wrangler setting took the destination off its worker. */
+      readonly change: "silent" | "failing" | "export_removed" | "recovered";
+      readonly previous: string; readonly reason: string | null; readonly at: EpochMs;
+    }
+    interface CloudflareHooksApi {
+      /** Hook cloudflare.workerException: open an issue, page someone, or skip a known error. */
+      get workerException(): HookPoint<CloudflareExceptionContext>; set workerException(h: HookSlot<CloudflareExceptionContext>);
+      /** Hook cloudflare.deployChanged: also fires for a rollback and for each step of a gradual rollout. */
+      get deployChanged(): HookPoint<CloudflareDeployContext>; set deployChanged(h: HookSlot<CloudflareDeployContext>);
+      /** Hook cloudflare.deliveryChanged: the place to tell someone that traces, logs or a Logpush job stopped arriving. */
+      get deliveryChanged(): HookPoint<CloudflareDeliveryContext>; set deliveryChanged(h: HookSlot<CloudflareDeliveryContext>);
+    }
+
     // ───────── AI ─────────
     interface AiContentPart { readonly type: "text" | "image" | "file" | "tool_use" | "tool_result"; readonly text?: string; readonly [k: string]: JsonValue | undefined }
     interface AiMessage { readonly role: "system" | "user" | "assistant" | "tool"; readonly content: string | ReadonlyArray<AiContentPart>; readonly name?: string }
-    /** Superset across providers. Each target clamps per 04 §5.3 "parameter support matrix" (e.g. Anthropic: none/minimal → low). */
+    /** Superset across providers. Each target clamps to the levels its model supports (e.g. Anthropic: none/minimal → low). */
     type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
     interface Usage { readonly tokens: number; readonly inputTokens: number; readonly outputTokens: number;
                       readonly cacheReadTokens: number; readonly cacheWriteTokens: number; readonly costMicros: number; readonly requests: number }
@@ -769,9 +813,9 @@ declare global {
       };
       get satisfactionEstimated(): HookPoint<SatisfactionContext>; set satisfactionEstimated(h: HookSlot<SatisfactionContext>);
       get budgetExceeded(): HookPoint<BudgetContext>; set budgetExceeded(h: HookSlot<BudgetContext>);
-      eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext, EvalScore | undefined>) }; // 04 §15.3
+      eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext, EvalScore | undefined>) }; // ai.eval.score: scores for evaluators of kind script
       /** Return the batch transformed: map, filter (fewer entries) or split (more); undefined keeps it. Errors stop the preprocess. */
-      dataset: { get preprocess(): HookPoint<DatasetPreprocessContext>; set preprocess(h: HookSlot<DatasetPreprocessContext, DatasetEntry[] | undefined>) }; // 04 §15.3
+      dataset: { get preprocess(): HookPoint<DatasetPreprocessContext>; set preprocess(h: HookSlot<DatasetPreprocessContext, DatasetEntry[] | undefined>) }; // ai.dataset.preprocess: rewrites or drops entries of an eval dataset
       /** The env's models with benchmark data, outside AI request hooks; needs ai: ["decide"] (R-35, 16 §13.6; planned, #318). */
       models(): ModelRegistry;
       /** AI prompts of the project (04 §15.1); needs ai: ["prompts"]. Works whatever the AI request templating setting. */
@@ -781,7 +825,7 @@ declare global {
          *  Throws KetError("not_found") for an unknown prompt or label. */
         get(slug: string, opts?: { label?: string; version?: number; variables?: JsonObject }): Promise<AiPromptResult>;
       };
-      /** Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped per 04 §5.3. */
+      /** Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped. */
       complete(req: { model: ModelRef | ModelAlias; messages: ReadonlyArray<AiMessage>; maxTokens?: number; temperature?: number; reasoningEffort?: ReasoningEffort; timeoutMs?: number }): Promise<{ text: string; usage: Usage }>;
     }
 
@@ -1609,12 +1653,40 @@ declare global {
       adSpend: AdSpendUtils;
       /** Chart annotations of the script's project (22 §20); needs capabilities({ annotations: "read" | "write" }). */
       annotations: AnnotationsUtils;
+      /** Legal documents of the script's project (22 §18); needs capabilities({ legal: "read" | "write" }). */
+      legal: LegalUtils;
       /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: "read" }). */
       metrics: MetricsApi;
       /** Ket on Railway (27 §18.1); needs capabilities({ railway: "read" }), scale.apply needs railway: "admin". */
       railway: RailwayApi;
+      /** Another Ket instance by the name of its integration (21 §10); needs capabilities({ ketPeers: { "<name>": "read" | "write" } }).
+       *  `env`: the environment its calls name when they give none. */
+      ket: { connect<N extends Open<Extract<keyof PeerMap, string>>>(name: N, opts?: { env?: string }): KetPeerClient<N extends keyof PeerMap ? PeerMap[N] : unknown> };
+      /** Traces, logs and metrics of the env and its federated sources (21 §10); needs capabilities({ obs: "read" }). */
+      obs: ObsUtils;
+      /** Cloudflare (28 §18.1); needs capabilities({ cloudflare: "read" }), setWorkerExport needs cloudflare: "admin". */
+      cloudflare: CloudflareApi;
       /** Surveys linked to form platforms (14 §10.4); no capability. */
       surveys: SurveysUtils;
+      /** Cap, the proof-of-work CAPTCHA (12 §8); no capability. */
+      cap: CapUtils;
+    }
+
+    interface CapUtils {
+      /** Checks a visitor's Cap token with the Cap server of a `cap` integration (cap.verify). Single use: a second check
+       *  of the same token fails. success is true only when Cap accepted it; unavailable: the Cap server did not answer,
+       *  so the token was not judged. Allowed in every hook class, within the hook's deadline. */
+      verify(integration: string, token: string): Promise<CapResult>;
+    }
+    interface CapResult {
+      success: boolean;
+      /** Why not: "Token expired", "Token not found" (used before or made up) … */
+      error: string | null;
+      unavailable: boolean;
+      /** The action the widget was solved for, when it names one. */
+      action: string | null;
+      riskFlags: ReadonlyArray<string>;
+      behavior: JsonObject | null;
     }
 
     interface SurveysUtils {
@@ -1647,6 +1719,32 @@ declare global {
       };
     }
 
+    // ───────── Cloudflare (28 §18.1); metrics are read through utils.metrics with the cloudflare.* names ─────────
+    interface CloudflareDestination {
+      id: string; name: string; signals: ReadonlyArray<"traces" | "logs">; envId: string;
+      cloudflareName: string | null; mode: "paste" | "api" | "tail"; lastDeliveryAt: EpochMs | null; itemsLastHour: number;
+    }
+    interface CloudflareWorker {
+      name: string; accountId: string; traces: boolean; logs: boolean;     // exports of this worker to a destination of this env
+      destinations: ReadonlyArray<string>; headSamplingRate: number | null; tracked: boolean; lastDeployAt: EpochMs | null;
+    }
+    interface CloudflareEdgeLog {
+      rayId: string; ts: EpochMs; method: string; host: string; path: string; status: number; originStatus: number | null;
+      colo: string; cacheStatus: string | null; securityAction: string | null; workerScript: string | null; totalMs: number | null;
+    }
+    interface CloudflareLogpushJob { id: string; dataset: string; enabled: boolean; lastComplete: EpochMs | null; lastError: string | null }
+    interface CloudflareApi {
+      destinations(): Promise<ReadonlyArray<CloudflareDestination>>;
+      /** The workers of the env's Cloudflare connections, read from Cloudflare now. */
+      workers(): Promise<ReadonlyArray<CloudflareWorker>>;
+      /** The HTTP row of a ray id (with or without -SJC) or a `req_…` id; null when no Logpush row arrived. */
+      edgeLog(rayOrRequestId: string): Promise<CloudflareEdgeLog | null>;
+      logpushJobs(): Promise<ReadonlyArray<CloudflareLogpushJob>>;
+      /** Turns the export of a worker to this env's destinations on or off at Cloudflare. The next `wrangler deploy` undoes it
+       *  unless `wranglerDiff` goes into the worker's wrangler.toml. */
+      setWorkerExport(worker: string, q: { traces?: boolean; logs?: boolean }): Promise<{ ok: boolean; wranglerDiff: string }>;
+    }
+
     // ───────── metrics (26 §15.2) ─────────
     interface MetricPoint { ts: EpochMs; value: number; min?: number; max?: number; p95?: number }
     interface MetricSeries { metric: string; monitor: string; labels: Readonly<Record<string, string>>; points: ReadonlyArray<MetricPoint> }
@@ -1667,6 +1765,84 @@ declare global {
       /** obs.promql (21 §5.3.4) in the script's env: an instant query at `at`, a range query with since/until/stepMs. */
       promql(query: string, opts?: { at?: EpochMs; since?: EpochMs; until?: EpochMs; stepMs?: number }): Promise<JsonValue>;
       monitors: { list(q?: { state?: Monitor["state"]; label?: string }): Promise<ReadonlyArray<Monitor>>; get(name: string): Promise<Monitor | null> };
+    }
+
+    // ───────── Ket peers (21 §10) ─────────
+    /** The connected Ket instances and the Ops each one shares, generated by `ket types` from the last handshake. */
+    type PeerMap = RegOf<"ketPeers", Record<string, unknown>>;
+    type PeerOps<P> = P extends { ops: infer M } ? M : Record<never, never>;
+    type PeerOpInput<P, O> = O extends keyof PeerOps<P> ? (PeerOps<P>[O] extends { input: infer I } ? I : JsonObject) : JsonObject;
+    /** An Op the generated types do not have answers `any`; the share checks it at run time. */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    type PeerOpOutput<P, O> = O extends keyof PeerOps<P> ? (PeerOps<P>[O] extends { output: infer R } ? R : any) : any;
+    interface PeerCallOptions {
+      /** At most this long; never longer than the hook has left. A timeout throws deadline_exceeded. */
+      timeoutMs?: number;
+      /** The environment of the other instance: id, slug or "project/env". Default: the only shared one, else the one with this env's slug. */
+      env?: string;
+    }
+    interface PeerInfo {
+      readonly instanceId: string; readonly name: string | null; readonly ketVersion: string; readonly apiVersion: string;
+      readonly dataKinds: ReadonlyArray<string>; readonly mode: "read" | "read_write"; readonly sql: boolean; readonly expiresAt: EpochMs | null;
+      readonly environments: ReadonlyArray<{ readonly id: string; readonly slug: string; readonly name: string; readonly kind: string; readonly project: string }>;
+    }
+    /** A user of the other instance: a snapshot, without the handles of a local User. */
+    interface PeerUser {
+      readonly id: string; readonly appId: string | null; readonly createdAt: EpochMs | null; readonly lastSeenAt: EpochMs | null;
+      readonly props: Readonly<Record<string, JsonValue>>;
+    }
+    /**
+     * Another Ket instance (a `ket` integration). Each method runs one Op there, as far as its share allows: else it throws
+     * forbidden_capability with details.peer_scope. Users are named by appId, or by the usr_ id they have on that instance.
+     */
+    interface KetPeerClient<P = unknown> {
+      readonly name: string;
+      /** The other instance and what it shares, as of the last handshake (no call). */
+      info(): Promise<PeerInfo>;
+      /** Any Op of the share, by the types `ket types` generated. The env_id, project_id and org_id of an input are filled in. wait: a long run's end. */
+      op<O extends Open<Extract<keyof PeerOps<P>, string>>>(name: O,
+        ...args: {} extends PeerOpInput<P, O>
+          ? [input?: PeerOpInput<P, O>, opts?: PeerCallOptions & { wait?: boolean }]
+          : [input: PeerOpInput<P, O>, opts?: PeerCallOptions & { wait?: boolean }]): Promise<PeerOpOutput<P, O>>;
+      /** One read-only SELECT over the shared data. `params` are the values of its {name:Type} parameters; dialect "raw" is the SQL of the other
+       *  instance's analytics backend. Needs a share with sql on and pii raw. */
+      sql<R extends JsonObject = JsonObject>(query: string, params?: JsonObject, opts?: PeerCallOptions & { dialect?: "ketql" | "raw" }): Promise<SqlResult<R>>;
+      /** events.capture there; without a user the event is anonymous. A ctx passes its user. Needs ketPeers "write". */
+      readonly events: { trigger(name: string, from?: BaseContext | { user?: UserRef | null; props?: JsonObject; ts?: EpochMs }): Promise<{ id: string }> };
+      readonly users: { get(ref: UserRef): Promise<PeerUser | null> };
+      readonly insights: Pick<InsightsApi, "run">;
+      readonly flags: {
+        /** The flag's value there, for a user by appId. */
+        get(key: string, user?: UserRef): Promise<FlagValue | undefined>;
+        /** Needs ketPeers "write". */
+        override(user: UserRef, key: string, variant: string | null, opts?: { ttlMs?: number }): Promise<void>;
+      };
+      /** set and delete need ketPeers "write". */
+      readonly computed: {
+        get(key: string, opts?: { user?: UserRef }): Promise<JsonValue | undefined>;
+        set(key: string, value: JsonValue, opts?: { user?: UserRef; ttlMs?: number; public?: boolean }): Promise<void>;
+        delete(key: string, opts?: { user?: UserRef }): Promise<void>;
+      };
+    }
+
+    // ───────── Observability queries (21 §4.4, §5.3) ─────────
+    interface ObsSourceStatus {
+      readonly name: string; readonly type: "local" | "peer" | "integration"; readonly kind: string;
+      readonly status: "ok" | "error" | "timeout"; readonly error: string | null; readonly partial: boolean; readonly took_ms: number; readonly items: number;
+    }
+    interface ObsUtils {
+      /** One query over Ket's own telemetry, Ket peers and every federated source at once (obs.query). A source that fails or is slower than
+       *  timeoutMs (default 10 s, at most what the hook has left) is listed in `sources` and the others still answer. */
+      query(q: { shape: "trace_get" | "trace_search" | "log_search" | "metric_range" | "labels"; query: JsonObject; sources?: "all" | ReadonlyArray<string>; timeoutMs?: number }):
+        Promise<{ readonly shape: string; readonly result: JsonObject; readonly sources: ReadonlyArray<ObsSourceStatus>; readonly partial: boolean; readonly cached: boolean }>;
+      /** The sources of this env by name, with their signals and health (obs.sources). */
+      sources(): Promise<ReadonlyArray<{ readonly name: string; readonly type: "local" | "peer" | "integration"; readonly kind: string; readonly signals: ReadonlyArray<"traces" | "logs" | "metrics">; readonly status: string; readonly error: string | null }>>;
+      /** PromQL over the env's metrics: an instant query at `end` (default now), a range query with `start`. */
+      promql(query: string, opts?: { start?: EpochMs; end?: EpochMs; stepMs?: number }): Promise<JsonObject>;
+      /** LogQL over the env's logs; default the last hour, 100 lines. */
+      logql(query: string, opts?: { start?: EpochMs; end?: EpochMs; limit?: number; stepMs?: number }): Promise<JsonObject>;
+      /** TraceQL over the env's traces: a search, or with `stepMs` a metrics query. */
+      traceql(query: string, opts?: { start?: EpochMs; end?: EpochMs; limit?: number; stepMs?: number }): Promise<JsonObject>;
     }
 
     // ───────── ad spend (22 §9.4) ─────────
@@ -1752,6 +1928,52 @@ declare global {
       delete(id: string): Promise<void>;
     }
 
+    // ───────── legal (22 §18) ─────────
+    interface LegalDocument {
+      id: string; number: string; type: string; title: string; status: string;
+      partyId: string | null; partyName: string | null; version: number;
+      effectiveAt: string | null; expiresAt: string | null; tags: ReadonlyArray<string>;
+    }
+    interface LegalParty {
+      legalName: string; address?: string; country?: string; registrationNumber?: string; vatNumber?: string; website?: string;
+      groupType?: string; groupKey?: string;                  // the customer account in Ket it stands for
+      contacts?: ReadonlyArray<{ name?: string; email?: string; phone?: string; role?: string }>;
+      signatory?: { name?: string; title?: string; email?: string };
+    }
+    interface LegalSigner {
+      role?: "party" | "owner" | "witness" | "cc";            // default party; cc only gets the signed copy
+      name?: string; email?: string; title?: string;
+      memberId?: string; auto?: boolean;                      // a signing authority instead of name and email; auto: their stored signature
+      verification?: "link_and_code" | "link"; accessCode?: string;
+    }
+    interface LegalEnvelope {
+      id: string; status: "sent" | "in_progress" | "completed" | "declined" | "expired" | "voided" | "failed";
+      sentAt: string | null; expiresAt: string | null; signedAt: string | null;
+      sha256: string | null;                                  // of the signed PDF
+    }
+    interface LegalUtils {
+      /** Documents of the project, newest first (one page, at most 200). party is an lgp_ id. Needs legal: "read". */
+      documents(q?: { type?: string; party?: string; status?: string; tag?: string; limit?: number }): Promise<ReadonlyArray<LegalDocument>>;
+      /** Issues and renders a document from a template key or id, e.g. "ket-dpa"; party is an lgp_ id or a new counterparty.
+       *  Dates are YYYY-MM-DD. Nothing is sent. Needs legal: "write". */
+      issue(template: string, o?: {
+        party?: string | LegalParty; vars?: JsonObject; title?: string; locale?: string;
+        effectiveAt?: string; expiresAt?: string; renewalDays?: number; tags?: ReadonlyArray<string>;
+      }): Promise<LegalDocument & { sha256: string }>;
+      /** One document by id or number, with the SHA-256 of its current PDF (null before the first render) and its newest
+       *  signing request. Needs legal: "read". */
+      status(document: string): Promise<LegalDocument & { sha256: string | null; envelope: LegalEnvelope | null }>;
+      /** Sends a ready document for signature by email. Only documents of a template a member approved for it
+       *  (legal_templates.update script_send: true). Needs legal: "write". */
+      send(document: string, o: {
+        signers: ReadonlyArray<LegalSigner>; order?: "sequential" | "parallel"; message?: string; locale?: string;
+        expiryDays?: number; reminderDays?: number; reminderMax?: number;
+        /** "ket" or the id or name of an e-signature integration (default: the project's). embedded: it mails nobody,
+         *  your app opens legal_envelopes.signing_url for each signer. */
+        provider?: string; embedded?: boolean; returnUrl?: string;
+      }): Promise<LegalEnvelope>;
+    }
+
     // ───────── scratchpad (§22) ─────────
     type ScratchKind = "user" | "event" | "flag" | "cohort" | "insight" | "crash" | "session" | "dataset";
     interface ScratchContext { readonly kind: ScratchKind; readonly id: string; readonly data: JsonValue }
@@ -1791,6 +2013,8 @@ declare global {
   const feedback: Ket.FeedbackApi;
   const krm: Ket.KrmApi;
   const railway: Ket.RailwayHooksApi;
+  /** Hooks on your Cloudflare Workers; utils.cloudflare reads the workers, Logpush jobs and edge logs. */
+  const cloudflare: Ket.CloudflareHooksApi;
   const ai: Ket.AiApi;
   const flags: Ket.FlagsApi;
   const journeys: Ket.JourneysApi;

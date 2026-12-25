@@ -6,6 +6,7 @@ defmodule Ket.Ops.InstanceSettingsOpsTest do
   alias Ket.{Actor, Config, Ops, Tenancy}
   alias Ket.Audit.Entry
   alias Ket.Config.Instance
+  alias Ket.Messaging.AudienceLists
   alias Ket.Scripts.ElixirHooks
   alias Ket.Tenancy.{Member, Membership}
 
@@ -166,6 +167,24 @@ defmodule Ket.Ops.InstanceSettingsOpsTest do
 
     assert {:ok, %{restart_allowed: true}} =
              Ops.run("instance_settings.get", c.owner, %{"org_id" => c.org})
+  end
+
+  test "a bounded number refuses values outside its range and is live once stored", c do
+    assert {:error, "KET_SESSION_TTL_DAYS: expected an integer from 1 to 365, got \"0\""} =
+             Config.parse_setting(:session_ttl_days, "0")
+
+    assert {:error, _} = Config.from_env(%{"KET_QUERY_TIMEOUT_S" => "601"})
+    assert Ket.Accounts.session_ttl_s() == 14 * 86_400
+
+    update = &Ops.run("instance_settings.update", c.owner, Map.put(&1, "org_id", c.org))
+    assert {:error, %{code: :invalid_input}} = update.(%{"session_ttl_days" => 366})
+    assert {:ok, view} = update.(%{"session_ttl_days" => 2, "upload_max_mb" => 1})
+
+    assert %{value: 2, min: 1, max: 365, unit: "days", restart: false} =
+             setting(view, "session_ttl_days")
+
+    assert Ket.Accounts.session_ttl_s() == 2 * 86_400
+    assert AudienceLists.max_bytes() == 1_048_576
   end
 
   test "plugin_files.*: gated, confined to KET_PLUGINS_DIR, .ex/.exs only", c do

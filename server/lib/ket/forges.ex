@@ -17,8 +17,11 @@ defmodule Ket.Forges do
   `Ket.Forges.Jobs.Poll` syncs every source when it is due (5 min, Bitbucket 10 min) so missed or disabled webhooks
   converge. Each sync is an `integration_runs` row (`sync`, `params.source`) of the install.
 
-  Seam for the forge-primary git source (#268–#270): `git_repos.settings.forge`, `forge_pull_requests` (`fpr_`) and
-  the write-back calls build on these clients and webhooks.
+  Whose Ket member a forge account is (14 §7.5) says `Ket.Forges.Identities`.
+
+  A project whose primary repository is on a forge (14 §7) is `Ket.GitSource`'s: it writes through these clients, and
+  hears of webhooks as a listener (`config :ket, :forge_listeners, [mod]`, each `forge_events(integration_id,
+  repository | nil, events)`).
   """
   use Boundary,
     deps: [
@@ -46,6 +49,8 @@ defmodule Ket.Forges do
       GitHubApp,
       GitLab,
       HTTP,
+      Identities,
+      Identity,
       ReleaseCommit,
       Releases,
       Source,
@@ -86,11 +91,18 @@ defmodule Ket.Forges do
   # `integrations.test`: one page of repositories and what the credentials can do
   def test(mod, inst) do
     with {:ok, repos} <- mod.repos(inst, limit: 5) do
+      # what the forge does not say of its credentials is in neither list
+      {writes, check} = Map.pop(mod.check(inst), :writes, %{})
+
+      {yes, no} =
+        Enum.split_with(~w(push open_pull_requests post_statuses), &(writes[&1] == true))
+
       {:ok,
-       Map.merge(mod.check(inst), %{
+       Map.merge(check, %{
          repositories: length(repos),
          sample: Enum.map(repos, & &1.full_name),
-         can: can(mod)
+         can: can(mod) ++ yes,
+         cannot: Enum.filter(no, &(writes[&1] == false))
        })}
     end
   end
@@ -135,6 +147,14 @@ defmodule Ket.Forges do
       end
 
     for s <- sources, wants_sync?(s, events), do: Sync.enqueue(s.id, "webhook")
+
+    if events != [],
+      do:
+        for(
+          mod <- Application.get_env(:ket, :forge_listeners, []),
+          do: :ok = mod.forge_events(inst.id, repo, events)
+        )
+
     {:ok, %{events: length(events), sources: length(sources), applied: applied}}
   end
 
@@ -178,6 +198,15 @@ defmodule Ket.Forges do
   @spec install(map(), String.t()) :: {:ok, map(), module()} | {:error, Error.t()}
   def install(target, ref) do
     with {:ok, i} <- Integrations.get(target, ref), do: resolve(i)
+  end
+
+  @doc "The forge install `id` (whatever scope sees it), resolved; not_found when it is gone."
+  @spec install(String.t()) :: {:ok, map(), module()} | {:error, Error.t()}
+  def install(id) do
+    case Repo.get(Integration, id) do
+      %Integration{deleted_at: nil} = i -> resolve(i)
+      _ -> {:error, Error.new(:not_found, "the forge integration was deleted")}
+    end
   end
 
   defp resolve(%Integration{} = i) do

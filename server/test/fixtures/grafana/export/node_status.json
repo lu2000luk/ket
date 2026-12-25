@@ -1,0 +1,115 @@
+{
+  "dashboard": {
+    "__inputs": [
+      {
+        "description": "",
+        "label": "Ket Prometheus",
+        "name": "DS_KET_PROMETHEUS",
+        "pluginId": "prometheus",
+        "pluginName": "Prometheus",
+        "type": "datasource"
+      }
+    ],
+    "annotations": {
+      "list": []
+    },
+    "editable": true,
+    "graphTooltip": 1,
+    "ket": {
+      "live": false,
+      "live_step": 5,
+      "live_window_s": 900,
+      "variables": {
+        "range": "24h"
+      }
+    },
+    "links": [],
+    "panels": [
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_KET_PROMETHEUS}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                }
+              ]
+            },
+            "unit": "short"
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 0
+        },
+        "id": 1,
+        "ket": {
+          "hash": "d7251ca0fa1448a8",
+          "tile": {
+            "config": {
+              "monitor": "${monitor}",
+              "state": "online"
+            },
+            "h": 3,
+            "id": "t1",
+            "title": "Tile 1",
+            "type": "node_status",
+            "w": 6
+          }
+        },
+        "options": {
+          "mergeValues": true,
+          "showValue": "never"
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${DS_KET_PROMETHEUS}"
+            },
+            "expr": "count by (monitor) (system_uptime_seconds{monitor=~\"${monitor}\"})",
+            "legendFormat": "{{monitor}}",
+            "range": true,
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 1",
+        "type": "state-timeline"
+      }
+    ],
+    "refresh": "",
+    "schemaVersion": 39,
+    "tags": [
+      "ket"
+    ],
+    "templating": {
+      "list": []
+    },
+    "time": {
+      "from": "now-24h",
+      "to": "now"
+    },
+    "timezone": "browser",
+    "title": "Board",
+    "uid": "dsh_01h455vb4pex5vsknk084sn02q"
+  },
+  "notes": [
+    {
+      "note": "Grafana has no node states or labels: every node is shown",
+      "tile_id": "t1",
+      "title": "Tile 1"
+    }
+  ]
+}

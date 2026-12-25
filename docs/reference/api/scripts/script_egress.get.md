@@ -18,7 +18,7 @@ GET /api/v1/projects/{project_id}/scripts/egress
 | Confirmation | never |
 | MCP tool | [`script_egress_get`](../../mcp/scripts.md#script_egress_get) |
 
-The project's net.fetch egress settings (OD-29): block_private_network (default false: private ranges are
+The project's net.fetch egress settings: block_private_network (default false: private ranges are
 reachable, loopback, link-local and metadata never), allow_hosts (empty = any host) and deny_hosts.
 
 ## Parameters

@@ -280,7 +280,7 @@ describe("dashboard: Use as Overview", () => {
       }),
     });
     const { findByRole, user } = renderRoute(`${BASE}/dashboards/dsh_1`, { api });
-    await user.click(await findByRole("button", { name: "More dashboard actions" }));
+    await user.click(await findByRole("button", { name: "More actions" }));
     await user.click(await findByRole("menuitem", { name: "Use as Overview" }));
     await waitFor(() =>
       expect(saved).toEqual({
@@ -367,6 +367,31 @@ describe("views from one run (15 §5.2, #285)", () => {
     expect((runs[0].input as { tile_ids: string[] }).tile_ids.sort()).toEqual(
       VIEW_DEFAULTS.web.tiles.map((x) => x.id).sort(),
     );
+  });
+
+  it("imported numbers: Cap against the previous period, countries by name, monitors worst first", async () => {
+    const tiles = (
+      [
+        ["cap", "cap.overview", 12],
+        ["countries", "cap.countries", 6],
+        ["uptime", "uptime.monitors", 6],
+      ] as const
+    ).map(([id, widget, w]) => ({ id, type: "widget", widget, w, h: 4 }) as Tile);
+    const api = mockApi({
+      requests: signedIn(areaMember()),
+      ops: areaOps(viewOps({ web: { source: "project", tiles } })),
+    });
+    const { findByRole, findByText } = renderRoute(`${BASE}/web`, { api });
+    expect(await findByRole("heading", { name: "Cap challenges" })).toBeTruthy();
+    expect(await findByText("94.2%")).toBeTruthy();
+    // 5,171 after 4,630; more failures than before are bad news
+    expect(await findByText("+11.7%")).toBeTruthy();
+    expect((await findByText("+48.7%")).closest("[class*=destructive]")).toBeTruthy();
+    expect(await findByText("United States")).toBeTruthy();
+    const names = within((await findByText("Checkout API")).closest("ul") as HTMLElement)
+      .getAllByRole("listitem")
+      .map((li) => li.querySelector("[title]")?.getAttribute("title"));
+    expect(names).toEqual(["Checkout API", "Website", "Webhook relay (eu-west)"]);
   });
 
   it("ai: leaves out the tiles it cannot draw and the ones the member cannot read", async () => {
@@ -567,7 +592,7 @@ describe("dashboards: shared pins and private (15 §5.7, #285)", () => {
       }),
     });
     const { findByRole, findByText, user } = renderRoute(`${BASE}/dashboards/dsh_1`, { api });
-    await user.click(await findByRole("button", { name: "More dashboard actions" }));
+    await user.click(await findByRole("button", { name: "More actions" }));
     await user.click(await findByRole("menuitem", { name: "Pin for everyone" }));
     await waitFor(() =>
       expect(update).toEqual({ project_id: "prj_app", id: "dsh_1", sidebar: { pinned: true } }),
@@ -584,7 +609,7 @@ describe("dashboards: shared pins and private (15 §5.7, #285)", () => {
       }),
     });
     const { findByRole, queryByRole, user } = renderRoute(`${BASE}/dashboards/dsh_1`, { api });
-    await user.click(await findByRole("button", { name: "More dashboard actions" }));
+    await user.click(await findByRole("button", { name: "More actions" }));
     expect(await findByRole("menuitem", { name: "Rename" })).toBeTruthy();
     expect(queryByRole("menuitem", { name: "Make private" })).toBeNull();
   });
@@ -603,7 +628,7 @@ describe("dashboards: shared pins and private (15 §5.7, #285)", () => {
       }),
     });
     const { findByRole, queryByRole, user } = renderRoute(`${BASE}/dashboards/dsh_1`, { api });
-    await user.click(await findByRole("button", { name: "More dashboard actions" }));
+    await user.click(await findByRole("button", { name: "More actions" }));
     expect(queryByRole("menuitem", { name: "Pin for everyone" })).toBeNull();
     await user.click(await findByRole("menuitem", { name: "Make private" }));
     await waitFor(() =>

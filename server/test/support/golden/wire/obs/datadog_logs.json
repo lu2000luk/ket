@@ -1,0 +1,12 @@
+/api/v2/logs
+[
+  {
+    "ddsource": "ket",
+    "ddtags": "",
+    "message": "payment declined",
+    "order": "o-1",
+    "service": "checkout",
+    "status": "error",
+    "timestamp": 1793491200000
+  }
+]

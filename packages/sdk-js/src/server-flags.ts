@@ -115,6 +115,8 @@ export interface FlagsDeps {
   host: string;
   key: string;
   timeoutMs: number;
+  /** Headers of the current request scope (`ket-edge-ray`). */
+  headers?: () => Record<string, string>;
   capture(
     name: string,
     ids: { userId?: string; anonymousId?: string; timestamp?: number },
@@ -214,7 +216,7 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
   const evaluateRemote = async (ctx: EvalContext, keys?: string[], clientOnly = false) => {
     const res = await fetch(`${d.host}/f/v1/evaluate`, {
       method: "POST",
-      headers: { ...auth, "content-type": "application/json", ...traceHeaders() },
+      headers: { ...auth, "content-type": "application/json", ...traceHeaders(), ...d.headers?.() },
       body: JSON.stringify({
         context: ctx,
         ...(keys ? { keys } : {}),
@@ -679,7 +681,7 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
   ) => {
     const res = await fetch(`${d.host}/f/v1/overrides`, {
       method: "POST",
-      headers: { ...auth, "content-type": "application/json", ...traceHeaders() },
+      headers: { ...auth, "content-type": "application/json", ...traceHeaders(), ...d.headers?.() },
       body: JSON.stringify({
         user: { appId: user.appId },
         key,

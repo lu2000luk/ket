@@ -52,7 +52,8 @@ describe("every manifest route renders without the error boundary", () => {
     };
     for (const [k, v] of Object.entries(shot.storage ?? {})) localStorage.setItem(k, v);
     const { screen, user } = renderRoute(shot.route, { api: mockApi({ ops, requests }) });
-    const crashed = () => screen.queryByText(t("error.title"))?.closest("[role=alert]") ?? null;
+    const crashed = () =>
+      screen.queryByText(t("state.copy_details"))?.closest("[role=alert]") ?? null;
     // the page's h1, or the text the shot waits for (pages without an h1; SSE-fed text may never come here)
     const ready = () =>
       screen.queryAllByRole("heading", { level: 1 }).length > 0 ||
@@ -62,6 +63,7 @@ describe("every manifest route renders without the error boundary", () => {
     await new Promise((r) => setTimeout(r, 50));
     if (shot.click && !crashed()) {
       await user.click((await screen.findAllByRole("button", { name: shot.click }))[0]);
+      if (shot.item) await user.click(await screen.findByRole("menuitem", { name: shot.item }));
       await waitFor(() => expect(!!crashed() || !!screen.queryByRole("dialog")).toBe(true));
       for (const step of shot.steps ?? []) {
         const dlg = within(screen.getByRole("dialog"));

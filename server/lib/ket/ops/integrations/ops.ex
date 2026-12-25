@@ -71,6 +71,17 @@ defmodule Ket.Ops.Integrations.Kinds do
               syncs: false,
               queries: false,
               matrix: nil,
+              vendor: %{
+                name: "Slack Technologies, LLC",
+                purpose: "alert notifications",
+                data: "alert titles, details and links, which can name a person",
+                country: "US",
+                location: nil,
+                mechanism: "sccs",
+                dpa_url: "https://slack.com/terms-of-service/data-processing",
+                hosts: [],
+                personal: true
+              },
               docs: "docs/admin/integrations/README.md"
             }
           ]
@@ -818,9 +829,9 @@ defmodule Ket.Ops.Integrations.Backfill do
           to: %Schema{type: :string, format: :"date-time", description: "end (default: now)"},
           signals: %Schema{
             type: :array,
-            items: %Schema{type: :string, enum: ["traces", "logs", "metrics"]},
+            items: %Schema{type: :string, enum: ~w(events users traces logs metrics)},
             description:
-              "observability kinds: the signals to backfill (default: every signal the kind backfills)"
+              "observability kinds and Ket peers: the signals to backfill (default: every signal the kind backfills)"
           }
         }),
       required: [:org_id, :id, :from],
@@ -833,8 +844,9 @@ defmodule Ket.Ops.Integrations.Backfill do
     summary: "Backfill an integration's history",
     description: """
     Starts a backfill run of an install whose kind imports data: the history between from and to (default now),
-    independent of the saved cursor; imported rows dedupe against what is already stored. One import run per
-    install at a time (conflict otherwise); cancel it with integrations.cancel_run.
+    independent of the saved cursor; imported rows dedupe against what is already stored. One backfill per
+    install at a time (conflict otherwise; for PostHog no sync either); live polls go on meanwhile. The same from/to
+    resumes an unfinished backfill; cancel it with integrations.cancel_run.
     """,
     permission: "integrations:write",
     scope: :org,
@@ -988,7 +1000,7 @@ defmodule Ket.Ops.Integrations.Runs do
     description: """
     The runs of one install, newest first: health checks, tests, sync and backfill imports, with status (running,
     ok, partial, error, cancelled), stats (rows read, written, deduped, skipped, pages, rate-limit waits) and the
-    error. Filter by kind; paged with limit/after. Health runs are kept 2 days, the others 30.
+    error. Filter by kind; paged with limit/after. Health runs and scheduled polls are kept 2 days, the others 30.
     """,
     permission: "integrations:read",
     scope: :org,
@@ -1065,7 +1077,8 @@ defmodule Ket.Ops.Integrations.Query do
     description: """
     Runs a query through an install whose kind is a data source (integrations.kinds `queries`), in env_id when
     given, with the kind's limits (rows, lines, traces) and the egress guard. The result is the kind's own shape.
-    Observability kinds (jaeger, zipkin, tempo, loki, prometheus) also answer normalized queries: `shape` plus its
+    Observability kinds (jaeger, zipkin, tempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx,
+    otel_clickhouse, elastic_apm, datadog, honeycomb, newrelic, axiom, grafana_cloud, dynatrace, betterstack) also answer normalized queries: `shape` plus its
     fields (trace_get: trace_id; trace_search: service, span_name, status, min/max_duration_ms, attributes;
     log_search: contains, regex, min_severity, trace_id, services; metric_range: name, aggregation, matchers, by,
     step_s; labels: signal, name; from_ms/to_ms default the last hour).

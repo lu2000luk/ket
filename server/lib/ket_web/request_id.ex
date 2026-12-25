@@ -227,6 +227,7 @@ defmodule KetWeb.RequestId do
           %{trace | vars: Map.merge(vars(conn, trace), Edge.vars(edge))}
           |> root(conn, Edge.attrs(edge))
           |> Map.merge(%{client_request_id: client_id(conn), edge: edge})
+          |> worker_link(Edge.caller_ray(conn.req_headers))
 
         Ket.Traces.finish(trace, force: force?(conn), geo: fn -> geoip(conn) end)
         conn
@@ -237,6 +238,13 @@ defmodule KetWeb.RequestId do
       Logger.warning("request trace not decided: #{Exception.message(e)}")
       conn
   end
+
+  # 28 §13.3: the Worker request that called Ket. In the trace's links only: a span holds one link, and the root's
+  # may be the caller's own trace
+  defp worker_link(trace, nil), do: trace
+
+  defp worker_link(trace, ray),
+    do: %{trace | links: Enum.take(["cloudflare_ray:" <> ray | trace.links], 32)}
 
   defp force?(conn) do
     case get_req_header(conn, "ket-trace") do

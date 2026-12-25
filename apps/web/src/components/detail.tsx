@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
+import { SlidingIndicator } from "@/components/ui/segmented-control";
 import { formatAgo, formatDateTime, formatNumber, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -191,22 +192,25 @@ export interface SearchTab {
  */
 export function SearchTabs({ label, tabs }: { label: string; tabs: SearchTab[] }) {
   return (
-    <nav aria-label={label} className="flex min-w-0 gap-4 overflow-x-auto border-b">
+    <nav
+      aria-label={label}
+      className="fade-edges relative z-0 flex min-w-0 shrink-0 gap-5 overflow-x-auto border-b [scrollbar-width:none]"
+    >
       {tabs.map((tab, i) => (
         <Link
           // biome-ignore lint/suspicious/noArrayIndexKey: tabs are positional
           key={i}
           to="."
           search={tab.search as never}
+          // exact: the tab without a param would also be current while another tab is open
+          activeOptions={{ exact: true }}
           aria-current={tab.active ? "page" : undefined}
-          className={cn(
-            "-mb-px flex h-9 shrink-0 items-center border-transparent border-b-2 font-medium text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-            tab.active && "border-brand text-foreground",
-          )}
+          className="flex h-9 shrink-0 items-center font-medium text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current=page]:text-foreground"
         >
           {tab.label}
         </Link>
       ))}
+      <SlidingIndicator className="top-auto bottom-0 z-10 h-0.5 translate-y-0 bg-foreground" />
     </nav>
   );
 }

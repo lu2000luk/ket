@@ -3,10 +3,10 @@
 
 import type { Schemas } from "@ket/api";
 import { createFileRoute } from "@tanstack/react-router";
+import { History, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { KindLabel, kindOptions } from "@/components/kind-label";
 import {
-  ConfirmButton,
   type FieldSpec,
   JsonView,
   Loaded,
@@ -18,6 +18,7 @@ import {
   useSave,
   when,
 } from "@/components/settings/kit";
+import { ActionRow, copyAction } from "@/components/ui/action-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -153,7 +154,12 @@ function Sources({ envId, write }: { envId: string; write: boolean }) {
       title={t("settings.revenue_sources")}
       description={t("settings.revenue_sources_body")}
       actions={
-        write && <Button onClick={() => setEditing("new")}>{t("settings.add_source")}</Button>
+        write && (
+          <Button onClick={() => setEditing("new")}>
+            <Plus aria-hidden />
+            {t("settings.add_source")}
+          </Button>
+        )
       }
     >
       <Loaded q={q}>
@@ -175,7 +181,46 @@ function Sources({ envId, write }: { envId: string; write: boolean }) {
               </TableHeader>
               <TableBody>
                 {(d.sources ?? []).map((s) => (
-                  <TableRow key={s.id}>
+                  <ActionRow
+                    key={s.id}
+                    actions={[
+                      write && {
+                        id: "edit",
+                        label: t("settings.edit"),
+                        name: t("settings.edit_named", { name: s.name ?? "" }),
+                        icon: <Pencil aria-hidden />,
+                        onSelect: () => setEditing(s),
+                      },
+                      write && {
+                        id: "backfill",
+                        label: t("settings.backfill"),
+                        name: t("settings.backfill_named", { name: s.name ?? "" }),
+                        icon: <History aria-hidden />,
+                        pending: backfill.isPending && backfill.variables?.id === s.id,
+                        confirm: {
+                          title: t("settings.backfill_title"),
+                          description: t("settings.backfill_body"),
+                        },
+                        onSelect: () => backfill.mutate({ env_id: envId, id: s.id }),
+                      },
+                      write && {
+                        id: "delete",
+                        label: t("settings.delete"),
+                        name: t("settings.delete_named", { name: s.name ?? "" }),
+                        icon: <Trash2 aria-hidden />,
+                        destructive: true,
+                        confirm: {
+                          title: t("settings.delete_title", { name: s.name ?? "" }),
+                          description: t("settings.delete_source_body"),
+                        },
+                        onSelect: () => remove.mutate({ env_id: envId, id: s.id }),
+                      },
+                    ]}
+                    menu={[
+                      !!s.url && copyAction("copy-url", t("menu.copy_url"), s.url),
+                      copyAction("copy-id", t("menu.copy_id"), s.id ?? ""),
+                    ]}
+                  >
                     <TableCell className="max-w-64 break-words">
                       {s.name}
                       {!s.enabled && (
@@ -198,37 +243,7 @@ function Sources({ envId, write }: { envId: string; write: boolean }) {
                         </span>
                       )}
                     </TableCell>
-                    <TableCell>
-                      {write && (
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            aria-label={t("settings.edit_named", { name: s.name ?? "" })}
-                            onClick={() => setEditing(s)}
-                          >
-                            {t("settings.edit")}
-                          </Button>
-                          <ConfirmButton
-                            variant="outline"
-                            label={t("settings.backfill")}
-                            ariaLabel={t("settings.backfill_named", { name: s.name ?? "" })}
-                            title={t("settings.backfill_title")}
-                            description={t("settings.backfill_body")}
-                            pending={backfill.isPending && backfill.variables?.id === s.id}
-                            onConfirm={() => backfill.mutate({ env_id: envId, id: s.id })}
-                          />
-                          <ConfirmButton
-                            label={t("settings.delete")}
-                            ariaLabel={t("settings.delete_named", { name: s.name ?? "" })}
-                            title={t("settings.delete_title", { name: s.name ?? "" })}
-                            description={t("settings.delete_source_body")}
-                            onConfirm={() => remove.mutate({ env_id: envId, id: s.id })}
-                          />
-                        </div>
-                      )}
-                    </TableCell>
-                  </TableRow>
+                  </ActionRow>
                 ))}
               </TableBody>
             </Table>
@@ -339,12 +354,19 @@ function Customers({ envId, write }: { envId: string; write: boolean }) {
             </TableHeader>
             <TableBody>
               {(d.customers ?? []).map((c) => (
-                <TableRow key={c.customer_id}>
+                <ActionRow
+                  key={c.customer_id}
+                  menu={[
+                    copyAction("copy-id", t("settings.copy_customer"), c.customer_id ?? ""),
+                    !!c.app_user_id &&
+                      copyAction("copy-user", t("settings.copy_user"), c.app_user_id),
+                  ]}
+                >
                   <TableCell className="font-mono">{c.customer_id}</TableCell>
                   <TableCell className="font-mono">{c.app_user_id ?? "—"}</TableCell>
                   <TableCell>{c.origin ?? "—"}</TableCell>
                   <TableCell>{when(c.updated_at)}</TableCell>
-                </TableRow>
+                </ActionRow>
               ))}
             </TableBody>
           </Table>

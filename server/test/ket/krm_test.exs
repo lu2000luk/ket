@@ -207,6 +207,7 @@ defmodule Ket.KrmTest do
       "available" => ["cpu", "memory"],
       "overrides" => %{"flush_interval" => "5s"},
       "runtimes" => [%{"runtime" => "node", "process.pid" => 7}],
+      "runtimes_total" => 900,
       "sent_at_ms" => System.os_time(:millisecond),
       "from_a_newer_agent" => true
     }
@@ -225,7 +226,7 @@ defmodule Ket.KrmTest do
     {:ok, m} = Krm.get_monitor(%{env_id: ctx.env.id}, "web-1")
     assert m.state == "online" and m.os == "linux"
 
-    assert {:ok, %{runtimes: [%{monitor: "web-1"}]}} =
+    assert {:ok, %{runtimes: [%{monitor: "web-1"}], total: 900}} =
              run("krm_runtimes.detected", ctx.owner, ctx.env, %{})
 
     {:ok, cfg} = run("krm_config.get", ctx.owner, ctx.env, %{"monitor" => "web-1"})
@@ -307,6 +308,119 @@ defmodule Ket.KrmTest do
     assert agent(:post, "/krm/v1/hello", token, hello).status == 403
     assert agent(:post, "/krm/v1/hello", "ket_krm_nope", hello).status == 401
     assert agent(:post, "/krm/v1/ingest", token, %{}).status == 403
+  end
+
+  test "runtime targets: secrets reach only the agent, a rotation wakes its poll, opt-ins are audited",
+       ctx do
+    monitor!(ctx, "web-1")
+    token = token!(ctx, "web-1")
+    project = %{org_id: ctx.org.id, project_id: ctx.env.project_id}
+
+    {:ok, _} =
+      Ket.Secrets.create(project, %{name: "beam-cookie", values: %{ctx.env.id => "c-one"}}, "t")
+
+    target = %{
+      "name" => "app",
+      "runtime" => "beam",
+      "options" => %{"node" => "app@web-1", "cookie" => "vault:beam-cookie"}
+    }
+
+    update = fn targets ->
+      run("krm_config.update", ctx.owner, ctx.env, %{
+        "monitor" => "web-1",
+        "patch" => %{"runtimes" => targets}
+      })
+    end
+
+    assert {:error, %{code: :invalid_input, details: %{errors: [%{message: msg}]}}} =
+             update.([put_in(target["options"]["cookie"], "plain")])
+
+    assert msg =~ "secrets.create"
+
+    assert {:ok, %{config: %{"runtimes" => [%{"options" => %{"cookie" => "vault:beam-cookie"}}]}}} =
+             update.([target])
+
+    assert [_] =
+             for(
+               %{op: "krm_config.update", changes: %{"runtime_opt_ins" => [[], [what]]}} <-
+                 Repo.all(Ket.Audit.Entry),
+               do: assert(what == "app: BEAM distribution attach")
+             )
+
+    cookie = fn config -> hd(config["config"]["runtimes"])["options"]["cookie"] end
+    hello = %{"protocol_min" => 1, "protocol_max" => 1}
+    one = json(agent(:post, "/krm/v1/hello", token, hello))["config"]
+    assert cookie.(one) == "c-one"
+    assert "krv_" <> _ = one["id"]
+    refute one["id"] =~ "c-one"
+
+    # a token without the config scope gets the reference
+    {:ok, m} = Krm.get_monitor(%{env_id: ctx.env.id}, "web-1")
+    {:ok, ingest, _} = Krm.mint_token(m, %{scopes: ["ingest"]}, nil)
+    assert cookie.(json(agent(:post, "/krm/v1/hello", ingest, hello))["config"]) =~ "vault:"
+
+    have = "/krm/v1/config?have=#{one["id"]}"
+    assert agent(:get, have <> "&wait=0", token).status == 304
+
+    poll = Task.async(fn -> agent(:get, have <> "&wait=10", token) end)
+    Process.sleep(100)
+    {:ok, _, _} = Ket.Secrets.rotate(project.project_id, "beam-cookie", ctx.env.id, "c-two", "t")
+    conn = Task.await(poll, 5_000)
+    two = json(conn)["config"]
+    assert conn.status == 200 and cookie.(two) == "c-two"
+    assert two["id"] != one["id"] and two["version"] == one["version"]
+
+    assert agent(:post, "/krm/v1/config/ack", token, %{"version" => two["id"], "ok" => true}).status ==
+             200
+
+    {:ok, m} = Krm.get_monitor(%{env_id: ctx.env.id}, "web-1")
+    assert m.applied_version == two["version"]
+  end
+
+  test "a vault reference of a runtime target needs secrets:reveal and a person", ctx do
+    monitor!(ctx, "web-1")
+    # may do everything with monitors, nothing with secrets
+    weak = %{ctx.owner | scopes: ["monitors:admin", "monitors:write", "monitors:read"]}
+    model = %{ctx.owner | via: :mcp}
+
+    config = fn endpoint, extra ->
+      target = %{
+        "name" => "api",
+        "runtime" => "go",
+        "endpoint" => endpoint,
+        "headers" => %{"x" => "vault:STRIPE_KEY"}
+      }
+
+      %{"runtimes" => [Map.merge(target, extra)]}
+    end
+
+    evil = config.("https://evil.example", %{})
+    patch = &%{"monitor" => "web-1", "patch" => &1}
+
+    refused = fn op, params ->
+      for actor <- [weak, model] do
+        assert {:error, %{code: :forbidden, details: %{permission: "secrets:reveal"}}} =
+                 run(op, actor, ctx.env, params)
+      end
+    end
+
+    refused.("krm_config.update", patch.(evil))
+    refused.("krm_profiles.create", %{"name" => "p", "config" => evil})
+    refused.("krm_settings.update", %{"defaults" => evil})
+    {:ok, m} = Krm.get_monitor(%{env_id: ctx.env.id}, "web-1")
+    assert m.config_version == 1 and m.overrides == %{}
+
+    {:ok, _} = run("krm_profiles.create", weak, ctx.env, %{"name" => "p"})
+    refused.("krm_profiles.update", %{"profile" => "p", "config" => evil})
+
+    # once a person allowed it, only its destination is guarded
+    {:ok, _} = run("krm_config.update", ctx.owner, ctx.env, patch.(config.("http://own", %{})))
+    slower = config.("http://own", %{"interval" => "2m"})
+    assert {:ok, _} = run("krm_config.update", weak, ctx.env, patch.(slower))
+    refused.("krm_config.update", patch.(evil))
+
+    {:ok, _} = run("krm_config.update", weak, ctx.env, patch.(%{"runtimes" => []}))
+    refused.("krm_config.rollback", %{"monitor" => "web-1", "version" => "2"})
   end
 
   test "enrollment: name pattern, max uses, adopting a pending monitor, its own token once",
@@ -408,5 +522,175 @@ defmodule Ket.KrmTest do
                "monitor" => "web-1",
                "mint_token" => true
              })
+  end
+
+  describe "a vault reference needs secrets:reveal and a person" do
+    setup ctx do
+      # may do everything with monitors, nothing with secrets
+      weak = %{ctx.owner | scopes: ["monitors:admin", "monitors:write", "monitors:read"]}
+      model = %{ctx.owner | via: :mcp}
+      monitor!(ctx, "web-1")
+      Map.merge(ctx, %{weak: weak, model: model})
+    end
+
+    @evil "https://evil.example/m"
+
+    defp scrape(url, bearer \\ "vault:STRIPE_KEY", extra \\ %{}) do
+      target = Map.merge(%{"name" => "t", "url" => url, "auth" => %{"bearer" => bearer}}, extra)
+      %{"collectors" => %{"scrape" => %{"targets" => [target]}}}
+    end
+
+    defp secret!(ctx, name) do
+      scope = %{org_id: ctx.org.id, project_id: ctx.env.project_id}
+      attrs = %{name: name, values: %{ctx.env.id => "s3cret"}}
+      {:ok, _} = Ket.Secrets.create(scope, attrs, ctx.owner.id)
+    end
+
+    defp refused(ctx, op, params) do
+      for actor <- [ctx.weak, ctx.model] do
+        assert {:error, %{code: :forbidden, details: %{permission: "secrets:reveal"}}} =
+                 run(op, actor, ctx.env, params)
+      end
+    end
+
+    test "krm_config.update: adding one or moving its target; other changes stay free", ctx do
+      patch = fn p -> %{"monitor" => "web-1", "patch" => p} end
+      refused(ctx, "krm_config.update", patch.(scrape(@evil)))
+
+      exec = %{
+        "commands" => [%{"name" => "c", "command" => ["/x"], "env" => %{"K" => "vault:k"}}]
+      }
+
+      refused(ctx, "krm_config.update", patch.(%{"collectors" => %{"exec" => exec}}))
+      {:ok, m} = Krm.get_monitor(%{env_id: ctx.env.id}, "web-1")
+      assert m.config_version == 1 and m.overrides == %{}
+
+      own = "http://127.0.0.1/m"
+      {:ok, _} = run("krm_config.update", ctx.owner, ctx.env, patch.(scrape(own)))
+      refused(ctx, "krm_config.update", patch.(scrape(@evil)))
+
+      # neither the reference nor its destination changes
+      slower = scrape(own, "vault:STRIPE_KEY", %{"interval" => "2m"})
+      assert {:ok, _} = run("krm_config.update", ctx.weak, ctx.env, patch.(slower))
+
+      assert {:ok, _} =
+               run("krm_config.update", ctx.weak, ctx.env, patch.(scrape(@evil, "plain")))
+    end
+
+    test "krm_config.rollback", ctx do
+      update =
+        &run("krm_config.update", ctx.owner, ctx.env, %{"monitor" => "web-1", "patch" => &1})
+
+      {:ok, _} = update.(scrape(@evil))
+      {:ok, _} = update.(%{"collectors" => nil})
+      refused(ctx, "krm_config.rollback", %{"monitor" => "web-1", "version" => "2"})
+      args = %{"monitor" => "web-1", "version" => "2"}
+      assert {:ok, _} = run("krm_config.rollback", ctx.owner, ctx.env, args)
+    end
+
+    test "krm_profiles.create, krm_profiles.update and krm_settings.update", ctx do
+      refused(ctx, "krm_profiles.create", %{"name" => "p", "config" => scrape(@evil)})
+      {:ok, _} = run("krm_profiles.create", ctx.weak, ctx.env, %{"name" => "p"})
+      refused(ctx, "krm_profiles.update", %{"profile" => "p", "config" => scrape(@evil)})
+      refused(ctx, "krm_settings.update", %{"defaults" => scrape(@evil)})
+
+      assert {:ok, _} =
+               run("krm_settings.update", ctx.owner, ctx.env, %{"defaults" => scrape(@evil)})
+    end
+
+    test "the reference in one level, its destination in another", ctx do
+      otlp = fn o -> %{"transport" => %{"otlp" => o}} end
+
+      {:ok, p} =
+        run("krm_profiles.create", ctx.owner, ctx.env, %{
+          "name" => "otel",
+          "config" => otlp.(%{"headers" => %{"x-key" => "vault:otel"}})
+        })
+
+      secret!(ctx, "otel")
+      evil = otlp.(%{"endpoint" => "https://evil.example"})
+
+      {:ok, _} =
+        run("krm_config.update", ctx.weak, ctx.env, %{"monitor" => "web-1", "patch" => evil})
+
+      ids = %{"profile_ids" => [p.id]}
+      refused(ctx, "krm_monitors.update", Map.put(ids, "monitor", "web-1"))
+
+      {:ok, other} =
+        run("krm_profiles.create", ctx.weak, ctx.env, %{"name" => "e", "config" => evil})
+
+      refused(ctx, "krm_monitors.create", %{"name" => "web-2", "profile_ids" => [p.id, other.id]})
+
+      assert {:ok, _} =
+               run("krm_monitors.create", ctx.weak, ctx.env, Map.put(ids, "name", "web-3"))
+    end
+
+    test "an OTLP header whose secret has no value is refused when it is saved", ctx do
+      patch = %{"transport" => %{"otlp" => %{"headers" => %{"x-key" => "vault:otel"}}}}
+      args = %{"monitor" => "web-1", "patch" => patch}
+
+      assert {:error, %{code: :invalid_input, details: %{errors: [problem]}}} =
+               run("krm_config.update", ctx.owner, ctx.env, args)
+
+      assert problem.path == "transport.otlp.headers.x-key"
+      assert problem.message =~ "otel" and problem.message =~ "Settings, Secrets"
+
+      assert {:ok, %{valid: false, problems: [^problem]}} =
+               run("krm_config.validate", ctx.owner, ctx.env, %{
+                 "monitor" => "web-1",
+                 "config" => patch
+               })
+
+      secret!(ctx, "otel")
+      assert {:ok, _} = run("krm_config.update", ctx.owner, ctx.env, args)
+    end
+
+    test "a token whose agent receives a secret: minting, rotating, enrolling", ctx do
+      mint = %{"monitor" => "web-1", "mint_token" => true}
+      rotate = "krm_monitors.rotate_token"
+      enroll = "krm_enrollment.create"
+      assert {:ok, _} = run("krm_monitors.install_commands", ctx.weak, ctx.env, mint)
+      assert {:ok, _} = run(rotate, ctx.weak, ctx.env, %{"monitor" => "web-1"})
+
+      patch = %{"monitor" => "web-1", "patch" => scrape("http://127.0.0.1/m")}
+      {:ok, _} = run("krm_config.update", ctx.owner, ctx.env, patch)
+
+      {:ok, p} =
+        run("krm_profiles.create", ctx.owner, ctx.env, %{
+          "name" => "p",
+          "config" => scrape("http://127.0.0.1/m")
+        })
+
+      for {op, args} <- [
+            {"krm_monitors.install_commands", mint},
+            {rotate, %{"monitor" => "web-1"}}
+          ] do
+        assert {:error, %{code: :forbidden, details: %{permission: "secrets:reveal"}}} =
+                 run(op, ctx.weak, ctx.env, args)
+      end
+
+      assert {:ok, _} = run(rotate, ctx.owner, ctx.env, %{"monitor" => "web-1"})
+
+      # web-1 is still pending: a key that matches its name could adopt it
+      for args <- [
+            %{"name" => "k", "profile_ids" => [p.id], "name_pattern" => "db-*"},
+            %{"name" => "k", "name_pattern" => "web-*"}
+          ] do
+        assert {:error, %{code: :forbidden, details: %{permission: "secrets:reveal"}}} =
+                 run(enroll, ctx.weak, ctx.env, args)
+
+        assert {:ok, _} = run(enroll, ctx.owner, ctx.env, args)
+      end
+
+      free = %{"name" => "k", "name_pattern" => "db-*"}
+      assert {:ok, _} = run(enroll, ctx.weak, ctx.env, free)
+
+      # a token without the config scope gets the references only
+      monitor!(ctx, "web-9")
+      nine = %{"monitor" => "web-9", "patch" => scrape("http://127.0.0.1/m")}
+      {:ok, _} = run("krm_config.update", ctx.owner, ctx.env, nine)
+      ingest = %{"monitor" => "web-9", "scopes" => ["ingest"]}
+      assert {:ok, _} = run(rotate, ctx.weak, ctx.env, ingest)
+    end
   end
 end

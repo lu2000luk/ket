@@ -16,6 +16,10 @@ dev-win:
 dev-seed:
     scripts/dev-win seed
 
+# What `dev-win` checks before it starts: tools, Docker, ports, disk, with the command that fixes each problem
+dev-check:
+    scripts/dev-win check
+
 # dev-win helpers: remote IEx shell, server log, stop, wipe ket_dev
 dev-iex:
     scripts/dev-win iex
@@ -33,6 +37,10 @@ dev-reset:
 # doris-udf golden` also runs its golden runner on the Elixir oracle's fixture (11 §7.6)
 doris-udf *args:
     sh native/doris-udf/build.sh {{args}}
+
+# Restore drill: back Ket up, destroy it, restore it into other databases, compare (13 §8.8); builds the image
+backup-drill *args:
+    node scripts/backup-drill/drill.mjs --build {{args}}
 
 # Elixir and JS test suites
 test:

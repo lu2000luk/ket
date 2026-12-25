@@ -1,6 +1,7 @@
 // Syntax highlighting and Markdown for the repo browser (08 §13). Both load on first use as their own chunks:
 // Monaco's colorizer (the editor's tokenizers, no editor instance) and marked + DOMPurify.
 
+import { useEffect, useMemo, useState } from "react";
 import { followKetTheme } from "@/components/editor/theme";
 
 const LANGS: [RegExp, string][] = [
@@ -83,11 +84,52 @@ export interface MarkdownLinks {
   links?: boolean;
 }
 
-export async function renderMarkdown(text: string, opts: MarkdownLinks = {}): Promise<string> {
-  const [{ Marked }, { default: DOMPurify }] = await Promise.all([
-    import("marked"),
-    import("dompurify"),
-  ]);
+type Renderer = [typeof import("marked"), typeof import("dompurify")];
+let renderer: Renderer | undefined;
+
+/** Fetches the renderer ahead of the text, so that the text is never shown as plain first. */
+export const loadMarkdown = async (): Promise<Renderer> => {
+  renderer ??= await Promise.all([import("marked"), import("dompurify")]);
+  return renderer;
+};
+
+export const renderMarkdown = async (text: string, opts?: MarkdownLinks): Promise<string> =>
+  toHtml(await loadMarkdown(), text, opts);
+
+/** `text` as HTML: at once when the renderer is there, undefined until then, null when it cannot be rendered. */
+export function useMarkdown(
+  text: string,
+  { links, images }: Pick<MarkdownLinks, "links" | "images">,
+): string | null | undefined {
+  const [state, setState] = useState<"loading" | "ready" | "failed">(
+    renderer ? "ready" : "loading",
+  );
+  useEffect(() => {
+    if (state !== "loading") return;
+    let live = true;
+    loadMarkdown().then(
+      () => live && setState("ready"),
+      () => live && setState("failed"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [state]);
+  return useMemo(() => {
+    if (state === "loading") return undefined;
+    try {
+      return renderer ? toHtml(renderer, text, { links, images }) : null;
+    } catch {
+      return null;
+    }
+  }, [state, text, links, images]);
+}
+
+function toHtml(
+  [{ Marked }, { default: DOMPurify }]: Renderer,
+  text: string,
+  opts: MarkdownLinks = {},
+): string {
   const md = new Marked({
     gfm: true,
     renderer: {
@@ -109,7 +151,7 @@ export async function renderMarkdown(text: string, opts: MarkdownLinks = {}): Pr
   // links: false — model-written text (report narratives) shows link text only and no images, so nothing loads or leaks
   // images: false — the agent's text never loads remote images (07 §5.14: no exfiltration through image URLs)
   return DOMPurify.sanitize(
-    await md.parse(text),
+    md.parse(text, { async: false }),
     opts.links === false
       ? { FORBID_TAGS: ["a", "img"], KEEP_CONTENT: true }
       : opts.images === false

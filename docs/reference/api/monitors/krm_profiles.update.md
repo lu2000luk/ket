@@ -21,7 +21,8 @@ PATCH /api/v1/environments/{env_id}/krm-profiles/{profile}
 
 Changes a KRM config profile (`krp_` id or name): name, description (null clears), config (replaces it whole).
 Every monitor using it whose resolved config changes gets a new config version, pushed live; refused when a
-monitor's config would turn invalid.
+monitor's config would turn invalid. Adding a vault:<secret name> reference, or changing where a target with one
+connects, needs secrets:reveal (never a model).
 
 ## Parameters
 

@@ -2,7 +2,7 @@
 // reloads, Back undoes), "Clear all", and the time-range picker at the top right.
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { CalendarRange, Check, ListFilter, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Menu,
@@ -19,7 +19,8 @@ import {
 } from "@/components/ui/menu";
 import { Tip } from "@/components/ui/tooltip";
 import { t } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
+import { useRemembered } from "@/lib/sidebar";
+import { cn, popIn } from "@/lib/utils";
 
 type Search = Record<string, unknown>;
 
@@ -82,49 +83,9 @@ export function FilterBar({
       data-slot="filter-bar"
       className={cn("flex min-w-0 flex-wrap items-center gap-2", className)}
     >
-      {active.map((f) => {
-        const value = String(search[f.key]);
-        const label = f.options.find((o) => o.value === value)?.label ?? value;
-        return (
-          <span
-            key={f.key}
-            className="inline-flex h-7 max-w-full items-center rounded-md border border-brand/40 bg-brand-subtle text-body"
-          >
-            <Menu>
-              <MenuTrigger
-                render={
-                  <button
-                    type="button"
-                    className="flex h-full min-w-0 items-center gap-1 rounded-s-md ps-2 pe-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  />
-                }
-              >
-                <span className="text-muted-foreground">{f.label}:</span>
-                <span className="max-w-48 truncate font-medium">{label}</span>
-              </MenuTrigger>
-              <MenuPopup align="start">
-                <MenuRadioGroup value={value} onValueChange={(v: string) => set({ [f.key]: v })}>
-                  {f.options.map((o) => (
-                    <MenuRadioItem key={o.value} value={o.value}>
-                      {o.label}
-                    </MenuRadioItem>
-                  ))}
-                </MenuRadioGroup>
-              </MenuPopup>
-            </Menu>
-            <Tip label={t("filter.remove_chip", { label: f.label })}>
-              <button
-                type="button"
-                aria-label={t("filter.remove_chip", { label: f.label })}
-                className="flex h-full items-center rounded-e-md px-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => set({ [f.key]: undefined })}
-              >
-                <X aria-hidden className="size-3.5" />
-              </button>
-            </Tip>
-          </span>
-        );
-      })}
+      {active.map((f) => (
+        <Chip key={f.key} f={f} value={String(search[f.key])} set={set} />
+      ))}
       {inactive.length > 0 && (
         <Menu>
           <MenuTrigger render={<Button size="sm" variant="ghost" />}>
@@ -163,6 +124,65 @@ export function FilterBar({
       )}
       {end && <div className="ms-auto flex items-center gap-2">{end}</div>}
     </div>
+  );
+}
+
+/** An active filter: "Label: value", its options and the ×. */
+function Chip({
+  f,
+  value,
+  set,
+}: {
+  f: FilterDef;
+  value: string;
+  set: ReturnType<typeof useUrlSearch>["set"];
+}) {
+  const found = f.options.find((o) => o.value === value)?.label;
+  // the name it had last time, so that the bar does not wrap again when the options arrive
+  const fresh = useMemo(() => (found === undefined ? undefined : [[value, found]]), [value, found]);
+  const [last] = useRemembered(`chip:${f.key}`, fresh);
+  const label = found ?? (last?.[0] === value ? last[1] : value);
+  return (
+    <span
+      className={cn(
+        "inline-flex h-7 max-w-full items-center rounded-md border border-brand/40 bg-brand-subtle text-body",
+        popIn,
+        "starting:scale-90",
+      )}
+    >
+      <Menu>
+        <MenuTrigger
+          render={
+            <button
+              type="button"
+              className="flex h-full min-w-0 items-center gap-1 rounded-s-md ps-2 pe-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          }
+        >
+          <span className="text-muted-foreground">{f.label}:</span>
+          <span className="max-w-48 truncate font-medium">{label}</span>
+        </MenuTrigger>
+        <MenuPopup align="start">
+          <MenuRadioGroup value={value} onValueChange={(v: string) => set({ [f.key]: v })}>
+            {f.options.map((o) => (
+              <MenuRadioItem key={o.value} value={o.value}>
+                {o.label}
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+        </MenuPopup>
+      </Menu>
+      <Tip label={t("filter.remove_chip", { label: f.label })}>
+        <button
+          type="button"
+          aria-label={t("filter.remove_chip", { label: f.label })}
+          className="flex h-full items-center rounded-e-md px-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => set({ [f.key]: undefined })}
+        >
+          <X aria-hidden className="size-3.5" />
+        </button>
+      </Tip>
+    </span>
   );
 }
 

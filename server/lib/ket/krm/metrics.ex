@@ -4,7 +4,7 @@ defmodule Ket.Krm.Metrics do
   `utils.metrics` and the query builder's "Node metrics" preset read.
 
     * `catalog/0`: the agent's metric catalog (`priv/krm/catalog.json`, a copy of `packages/krm/catalog.json` that a
-      test keeps equal) plus the platform collectors of `priv/krm/platform_catalog.json` (`railway`, #565), `names/3`, `labels/3` and `series/3` read the series catalog `krm_series` (no scan of
+      test keeps equal) plus the platform collectors of `priv/krm/platform_catalog.json` (`railway`, #565; `cloudflare`, #585), `names/3`, `labels/3` and `series/3` read the series catalog `krm_series` (no scan of
       samples).
     * `query/3`: `Ket.Krm.Read.query/3` with monitors by `krm_` id, name or glob (`web-*`), label filters and
       `group_by`, at most 500 series; each series carries its monitor's name. `latest/3` is the newest raw point
@@ -30,7 +30,8 @@ defmodule Ket.Krm.Metrics do
   alias Ket.Repo
 
   @catalog_path Path.expand("../../../priv/krm/catalog.json", __DIR__)
-  # metrics a platform measures without an agent, under their own collectors (Railway, 27 §7.2, #565)
+  # metrics a platform measures without an agent, under their own collectors (Railway, 27 §7.2, #565; Cloudflare,
+  # 28 §15.2, #585)
   @platform_path Path.expand("../../../priv/krm/platform_catalog.json", __DIR__)
   @external_resource @catalog_path
   @external_resource @platform_path
@@ -59,7 +60,7 @@ defmodule Ket.Krm.Metrics do
   @tables %{
     "processes" => {{:prefix, "process."}, ["process.pid", "process.name"]},
     "containers" => {{:prefix, "container."}, ["container.id", "container.name"]},
-    "runtimes" => {{:label, "runtime"}, ["runtime", "process.pid"]},
+    "runtimes" => {{:label, "runtime"}, ["runtime", "target", "process.pid"]},
     "checks" => {{:prefix, "krm.check."}, ["check"]}
   }
 
@@ -342,7 +343,7 @@ defmodule Ket.Krm.Metrics do
              statement(:table, ed, %{match: match, monitors: mons, since: since})
            ) do
       names = names_of(env_id)
-      out = shape(rows, keys, names)
+      out = rows |> shape(keys, names) |> join_targets(kind)
 
       # the SQL keeps one row per series; at the cap some series (and so whole metrics) are missing
       truncated = length(out) > limit or length(rows) >= @max_rows
@@ -373,6 +374,35 @@ defmodule Ket.Krm.Metrics do
     end)
     |> Enum.sort_by(&{&1.monitor || "", Enum.map(keys, fn k -> to_string(&1.key[k]) end)})
   end
+
+  # what KRM says of a target or read from its endpoint has no pid: with one process it belongs to that one, with
+  # several `krm.runtime.up` goes to each and the rest stays a row of its own
+  defp join_targets(rows, "runtimes") do
+    {loose, rows} = Enum.split_with(rows, &(&1.key["process.pid"] == nil))
+    group = &{&1.monitor_id, &1.key["runtime"], &1.key["target"]}
+    loose = Map.new(loose, &{group.(&1), &1})
+    counts = Enum.frequencies_by(rows, group)
+
+    joined =
+      Enum.map(rows, fn row ->
+        extra = Map.get(loose, group.(row), %{metrics: %{}}).metrics
+        extra = if counts[group.(row)] == 1, do: extra, else: Map.take(extra, ["krm.runtime.up"])
+        %{row | metrics: Map.merge(extra, row.metrics)}
+      end)
+
+    left =
+      for {g, row} <- loose,
+          counts[g] == nil or
+            (counts[g] > 1 and map_size(Map.delete(row.metrics, "krm.runtime.up")) > 0),
+          do: row
+
+    Enum.sort_by(
+      joined ++ left,
+      &{&1.monitor || "", &1.key["target"] || "", &1.key["process.pid"] || ""}
+    )
+  end
+
+  defp join_targets(rows, _kind), do: rows
 
   # ---- insights --------------------------------------------------------------------------------------------------
 

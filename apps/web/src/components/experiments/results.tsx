@@ -137,13 +137,13 @@ export function MetricTable({
           >
             {/* fixed widths: every metric table on the page lines up column for column */}
             <colgroup>
-              <col className="w-[15%]" />
+              <col className="w-[22%] xl:w-[15%]" />
               <col className="w-[10%]" />
               <col className="w-[10%]" />
               <col className="w-[10%]" />
               <col />
               <col className="w-[8%]" />
-              <col className="w-[14%]" />
+              <col className="w-[20%] xl:w-[14%]" />
             </colgroup>
             <thead>
               <tr className="h-8 border-b text-micro text-muted-foreground uppercase">

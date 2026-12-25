@@ -2,7 +2,7 @@
 // tracking switch (Ket's own always on), Ket env, state and replicas; per service settings (sample rate, HTTP and
 // volume metrics, log import, writes, measurements) and backfill; the polling streams with the API budget's
 // stretch and each service's watermark and backfill progress; recent deployments.
-import { MoreHorizontal } from "lucide-react";
+import { History, Settings2 } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid, Truncate, TwoLine } from "@/components/data-grid";
 import { Ago, Loaded, Section, SettingsForm, useSave } from "@/components/settings/kit";
@@ -10,8 +10,8 @@ import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Progress, ProgressIndicator, ProgressTrack } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { useOpMutation, useOpQuery } from "@/lib/api";
@@ -63,6 +63,7 @@ function Services({ org, install }: { org: MeOrg; install: string }) {
     limit: 100,
   });
   const [editing, setEditing] = useState<Service | null>(null);
+  const [stopping, setStopping] = useState<Service | null>(null);
   const [backfill, setBackfill] = useState<Service | "all" | null>(null);
   const opts = (msg: string) => ({
     onSuccess: () => toast.success(msg),
@@ -102,7 +103,8 @@ function Services({ org, install }: { org: MeOrg; install: string }) {
           aria-label={t("rw.track", { name: sv.name ?? sv.service_id ?? "" })}
           checked={!!sv.tracked}
           disabled={!!sv.own || track.isPending || untrack.isPending}
-          onCheckedChange={(v) => toggle(sv, v)}
+          // off retires the service's nodes, so it asks first
+          onCheckedChange={(v) => (v ? toggle(sv, v) : setStopping(sv))}
         />
       ),
     },
@@ -147,34 +149,6 @@ function Services({ org, install }: { org: MeOrg; install: string }) {
       defaultHidden: true,
       cell: (sv) => (sv.tracked ? formatNumber(sv.sample_s ?? 30) : "—"),
     },
-    {
-      id: "actions",
-      header: <span className="sr-only">{t("rw.settings")}</span>,
-      label: t("rw.settings"),
-      hideable: false,
-      sticky: true,
-      className: "w-12",
-      cell: (sv) =>
-        sv.tracked ? (
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={t("rw.service_settings", { name: sv.name ?? sv.service_id ?? "" })}
-                />
-              }
-            >
-              <MoreHorizontal aria-hidden />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              <MenuItem onClick={() => setEditing(sv)}>{t("rw.settings")}</MenuItem>
-              <MenuItem onClick={() => setBackfill(sv)}>{t("rw.backfill")}</MenuItem>
-            </MenuPopup>
-          </Menu>
-        ) : null,
-    },
   ];
   const rows = [...(q.data?.services ?? [])].sort(
     (a, b) =>
@@ -192,6 +166,14 @@ function Services({ org, install }: { org: MeOrg; install: string }) {
         </Button>
       }
     >
+      <ConfirmDialog
+        open={!!stopping}
+        onOpenChange={(o) => !o && setStopping(null)}
+        title={t("rw.untrack_title", { name: stopping?.name ?? stopping?.service_id ?? "" })}
+        description={t("rw.untrack_body")}
+        confirmLabel={t("rw.untrack")}
+        onConfirm={() => stopping && toggle(stopping, false)}
+      />
       <div className="flex flex-col gap-3">
         {q.data?.reachable === false && (
           <Alert variant="warning">
@@ -205,6 +187,28 @@ function Services({ org, install }: { org: MeOrg; install: string }) {
           rows={q.isPending ? undefined : rows}
           loading={q.isPending}
           rowKey={(sv) => sv.service_id ?? ""}
+          rowActions={(sv) =>
+            sv.tracked
+              ? [
+                  {
+                    id: "settings",
+                    label: t("rw.settings"),
+                    icon: <Settings2 aria-hidden />,
+                    onSelect: () => setEditing(sv),
+                  },
+                  {
+                    id: "backfill",
+                    label: t("rw.backfill"),
+                    icon: <History aria-hidden />,
+                    onSelect: () => setBackfill(sv),
+                  },
+                ]
+              : []
+          }
+          rowActionsLabel={(sv) =>
+            t("rw.service_settings", { name: sv.name ?? sv.service_id ?? "" })
+          }
+          rowId={(sv) => sv.service_id}
           lines={2}
           empty={t("rw.services_empty")}
         />

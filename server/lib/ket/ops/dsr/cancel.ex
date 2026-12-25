@@ -26,9 +26,10 @@ defmodule Ket.Ops.Dsr.Cancel do
     summary: "Cancel a data subject request",
     description: """
     Cancels a data subject request that has not started its work yet (status received or resolving), or withdraws
-    an object or restrict request at any time: the person's new data is accepted again. An erasure or export that
-    is already running cannot be undone (conflict). Returns the request with status canceled. Agents need a human
-    confirmation (withdrawing an objection resumes processing of the person's data).
+    an object, restrict, opt_out_sale or limit_sensitive request at any time: the person's new data is accepted and
+    used again (a withdrawn opt-out leaves the consent record of marketing denied until their next choice). An
+    erasure or export that is already running cannot be undone (conflict). Returns the request with status canceled.
+    Agents need a human confirmation (withdrawing an objection resumes processing of the person's data).
     """,
     permission: "dsr:write",
     scope: :environment,

@@ -86,22 +86,23 @@
   --radius-3xl: 12px;
   --radius-4xl: 12px;
 
-  /* motion: hover/press 120, popover/menu/drawer 180, dialog 220; transform/opacity only */
+  /* colors and fades; everything that moves uses a spring utility below */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --default-transition-duration: 120ms;
   --default-transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
 
   --animate-skeleton: skeleton 2s -1s infinite linear;
-  --animate-toast-success-odd: toast-success-odd 0.32s cubic-bezier(0.5, 1, 0.89, 1);
-  --animate-toast-success-even: toast-success-even 0.32s cubic-bezier(0.5, 1, 0.89, 1);
-  --animate-toast-error-odd: toast-error-odd 0.28s cubic-bezier(0.5, 1, 0.89, 1);
-  --animate-toast-error-even: toast-error-even 0.28s cubic-bezier(0.5, 1, 0.89, 1);
+  --animate-toast-success-odd: toast-success-odd 0.32s var(--ease-out);
+  --animate-toast-success-even: toast-success-even 0.32s var(--ease-out);
+  --animate-toast-error-odd: toast-error-odd 0.28s var(--ease-out);
+  --animate-toast-error-even: toast-error-even 0.28s var(--ease-out);
   --animate-caret-blink: 1s ease-out infinite caret-blink;
   /* one sans for the UI, one mono for ids, keys, hashes, code and stack traces (never the whole UI in mono) */
-  --font-heading: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-heading: "Inter Variable", "Inter Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", "Inter Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-mono:
+    "Geist Mono Variable", "Geist Mono Fallback", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -232,6 +233,84 @@
   }
 }
 
+/*
+ * Motion (DESIGN.md "Motion"): the springs of packages/ui/styles/tokens.css, each easing with the time it needs to
+ * settle. Pair one with the properties it moves: `transition-[scale,opacity] spring-bouncy`.
+ */
+@utility spring-snappy {
+  --tw-duration: var(--duration-snappy);
+  --tw-ease: var(--spring-snappy);
+  transition-duration: var(--duration-snappy);
+  transition-timing-function: var(--spring-snappy);
+}
+@utility spring-bouncy {
+  --tw-duration: var(--duration-bouncy);
+  --tw-ease: var(--spring-bouncy);
+  transition-duration: var(--duration-bouncy);
+  transition-timing-function: var(--spring-bouncy);
+}
+@utility spring-gentle {
+  --tw-duration: var(--duration-gentle);
+  --tw-ease: var(--spring-gentle);
+  transition-duration: var(--duration-gentle);
+  transition-timing-function: var(--spring-gentle);
+}
+/* a row that scrolls sideways fades where there is more; nothing to scroll or no scroll timelines: no fade */
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes fade-edges {
+  0% {
+    --fade-start: 0px;
+    --fade-end: 2.5rem;
+  }
+  10% {
+    --fade-start: 2.5rem;
+  }
+  90% {
+    --fade-end: 2.5rem;
+  }
+  100% {
+    --fade-start: 2.5rem;
+    --fade-end: 0px;
+  }
+}
+@utility fade-edges {
+  @supports (animation-timeline: scroll()) {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--fade-start),
+      #000 calc(100% - var(--fade-end)),
+      transparent
+    );
+    animation: fade-edges linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+/* a control that gives under the finger: down at once, back on a spring (icon-only controls set `--press`) */
+@utility press {
+  transition-property: background-color, border-color, color, opacity, scale;
+  transition-duration:
+    var(--duration-fast), var(--duration-fast), var(--duration-fast), var(--duration-fast),
+    var(--duration-bouncy);
+  transition-timing-function:
+    var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out), var(--spring-bouncy);
+  &:active:not(:disabled, [data-disabled]) {
+    scale: var(--press, 0.96);
+    transition-duration: var(--duration-exit);
+    transition-timing-function: var(--ease-out);
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -318,6 +397,10 @@ samp {
 [data-slot="page"] > header + [data-slot="tabs"] {
   margin-top: calc(var(--spacing) * -2);
 }
+/* an env row inside another env's shell keeps its own colour */
+[data-env-kind] {
+  --env-accent: var(--color-neutral-400);
+}
 [data-env-kind="production"] {
   --env-accent: var(--color-red-600);
 }
@@ -333,8 +416,9 @@ samp {
   ::after {
     /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every component animation */
     animation-duration: 0.01ms !important;
+    /* 0s: any other duration makes every style change a transition of `all`, painted one frame late */
     /* biome-ignore lint/complexity/noImportantStyles: same */
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
   }
 }
 
@@ -410,4 +494,25 @@ samp {
 }
 .markdown hr {
   border-color: var(--color-border);
+}
+
+/*
+ * A page or a stack of sections on its first visit (lib/held-heights.ts knows no height yet): what follows a part that loads
+ * stays hidden until that part is there, so it appears once and in its place. After 1.2 s it shows anyway.
+ * `stacks-in-order`: a main column and its sidebar, for the widths where the sidebar sits below.
+ */
+@keyframes below-loading {
+  from {
+    visibility: hidden;
+  }
+}
+
+.shows-in-order > :is([data-unmeasured], :has([data-unmeasured])):not(header) ~ * {
+  animation: below-loading 0s 1.2s backwards;
+}
+
+@media (width < 64rem) {
+  .stacks-in-order > :is([data-unmeasured], :has([data-unmeasured])) ~ * {
+    animation: below-loading 0s 1.2s backwards;
+  }
 }

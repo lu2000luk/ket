@@ -3,12 +3,8 @@
 // inbound endpoint, the project page's env override and the per-project switch of an org install.
 import { configure, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import {
-  filterKinds,
-  schemaFields,
-  splitChanges,
-  statText,
-} from "@/components/settings/integrations";
+import { filterKinds, statText } from "@/components/settings/integrations";
+import { schemaFields, splitChanges, switchDefaults } from "@/components/settings/kind-schema";
 import type { OpName } from "@/lib/api";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
@@ -113,6 +109,15 @@ describe("run stats", () => {
 });
 
 describe("schema forms", () => {
+  it("shows a switch that is on by default as on", () => {
+    const properties = {
+      a: { type: "boolean", default: true },
+      b: { type: "boolean", default: false },
+      c: { type: "integer", default: 5 },
+    };
+    expect(switchDefaults({ properties })).toEqual({ a: true });
+  });
+
   it("maps properties to fields and splits credentials from config", () => {
     const fields = schemaFields(webhookSchema, { set: ["secret"] });
     expect(fields.map((f) => [f.name, f.kind, !!f.required])).toEqual([
@@ -124,6 +129,10 @@ describe("schema forms", () => {
     expect(
       splitChanges(webhookSchema, { url: "https://a.example", secret: "s3", name: "x" }),
     ).toEqual({ name: "x", config: { url: "https://a.example" }, credentials: { secret: "s3" } });
+    // the setting a create form starts with is behind its chip once the install exists
+    const link = { properties: { link: { type: "string", writeOnly: true, "x-open": true } } };
+    expect(schemaFields(link)[0]?.optional).toBe(false);
+    expect(schemaFields(link, { set: [] })[0]?.optional).toBe(true);
     expect(filterKinds(kinds, "annot", null).map((k) => k.kind)).toEqual(["grafana"]);
     expect(filterKinds(kinds, "", "alert_sink").map((k) => k.kind)).toEqual(["webhook"]);
   });

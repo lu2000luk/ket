@@ -23,22 +23,29 @@ defmodule Ket.Grafana do
     * **Live push** (`Ket.Grafana.LivePush`): with `live_push` on, the install's `live_metrics` KRM series go to
       Grafana Live every second and the node dashboard gains streaming panels.
 
+  Any dashboard of a project also moves both ways as Grafana JSON (26 §19, #560): `Ket.Grafana.Export` writes one
+  (`dashboards.export_grafana`), `Ket.Grafana.Import` reads one (`dashboards.import_grafana`, `import_grafana_preview`).
+
   Seams: the dashboards regenerate hourly and on "Sync now" (shortcut: no trigger on monitor or runtime changes
   yet, the hourly job picks them up); the Nodes page links (`/nodes`) are #557's route.
   """
   use Boundary,
     deps: [
+      Ket.Config,
+      Ket.Egress,
       Ket.Error,
       Ket.ID,
+      Ket.Insights,
       Ket.Integrations,
       Ket.Keys,
       Ket.Krm,
       Ket.Obs,
+      Ket.Obs.Tiles,
       Ket.Repo,
       Ket.Tenancy,
       Ket.Types.JSON
     ],
-    exports: [Dashboard, Generate, LivePush, Sync]
+    exports: [Dashboard, Export, Generate, Import, LivePush, Sync]
 
   import Ecto.Query, only: [from: 2]
 
@@ -542,8 +549,8 @@ defmodule Ket.Grafana do
   @doc """
   The generation context of install `inst` in `env` (`Ket.Grafana.Generate.ctx/0`): links to the env's pages
   under `KET_PUBLIC_URL`, the runtimes in use (`opts[:runtimes]`, else the `runtime` label values of the KRM
-  series of the last day), the live push settings and whether the env has Railway monitors (`opts[:railway]`,
-  27 §8.4: the Railway dashboards).
+  series of the last day), the live push settings and whether the env has Railway or Cloudflare monitors
+  (`opts[:railway]`, 27 §8.4, and `opts[:cloudflare]`, 28 §15.4: their dashboards).
   """
   @spec context(map(), map(), keyword()) :: map()
   def context(inst, env, opts \\ []) do
@@ -551,7 +558,8 @@ defmodule Ket.Grafana do
       env_id: env.id,
       links: links(env),
       runtimes: Keyword.get_lazy(opts, :runtimes, fn -> runtimes(env.id) end),
-      railway: Keyword.get_lazy(opts, :railway, fn -> railway?(env.id) end),
+      railway: Keyword.get_lazy(opts, :railway, fn -> platform?(env.id, "railway") end),
+      cloudflare: Keyword.get_lazy(opts, :cloudflare, fn -> platform?(env.id, "cloudflare") end),
       live:
         if(inst.config["live_push"] == true,
           do: %{stream: Generate.stream(env.id), metrics: live_metrics(inst)}
@@ -568,10 +576,10 @@ defmodule Ket.Grafana do
     end
   end
 
-  defp railway?(env_id) do
+  defp platform?(env_id, platform) do
     Repo.exists?(
       from m in Ket.Krm.Monitor,
-        where: m.env_id == ^env_id and m.platform == "railway" and m.state != "retired"
+        where: m.env_id == ^env_id and m.platform == ^platform and m.state != "retired"
     )
   end
 

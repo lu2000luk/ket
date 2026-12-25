@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   Code2,
+  CopyPlus,
   FilePlus2,
   Hammer,
   Link2,
@@ -21,6 +22,7 @@ import {
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import type { Seed } from "@/components/agent/conversation";
 import { canUseHelper } from "@/components/agent/helper";
+import { ErrorFix } from "@/components/error-fix";
 import { useFeedbackSettings } from "@/components/feedback/parts";
 import { branchesOf, useRepo } from "@/components/git/shared";
 import { Page, PageHeader } from "@/components/page";
@@ -38,7 +40,6 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import {
   Select,
   SelectItem,
@@ -46,6 +47,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { UiKitAgent } from "@/components/ui-kit/agent-tab";
 import { BindDialog, SlotBadge } from "@/components/ui-kit/bind-dialog";
@@ -72,7 +74,7 @@ import { PreviewPanel } from "@/components/ui-kit/preview-panel";
 import { ApiError, invalidateOp, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import {
   BUDGET_KB,
   changes,
@@ -122,7 +124,12 @@ type FilesOut = {
   commit?: string;
   files?: { path?: string; encoding?: string; content?: string | null; sha?: string }[];
 };
-type CommitResult = { branch?: string; deploy_request_id?: string | null; item?: UiItem | null };
+type CommitResult = {
+  branch?: string;
+  deploy_request_id?: string | null;
+  item?: UiItem | null;
+  forge?: Parameters<typeof toast.pullRequest>[0];
+};
 
 function ItemPage() {
   const { project } = Route.useRouteContext();
@@ -241,7 +248,7 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
   const doSave = useCallback(async () => {
     if (!dirty || !writable || save.isPending) return;
     try {
-      await save.mutateAsync({
+      const res = await save.mutateAsync({
         project_id: project.id,
         item: path,
         branch,
@@ -249,6 +256,8 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
         ...(commit ? { parent: commit } : {}),
         message: t("uikit.save_message", { path }),
       });
+      // a forge that takes no push to the branch opened a pull request instead: nothing is saved there yet
+      if (toast.pullRequest(res.forge)) return;
       toast.success(t("uikit.saved", { branch }));
     } catch (err) {
       toast.error(err);
@@ -315,6 +324,7 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
       });
       await invalidateOp(qc, "ui_kit.get");
       await invalidateOp(qc, "ui_kit.list");
+      if (toast.pullRequest(res.forge)) return;
       if (res.deploy_request_id)
         toast.action(t("uikit.deploy_requested", { env: env.name }), t("repo.open_request"), () =>
           navigate({
@@ -447,30 +457,35 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
             )}
           </>
         }
-        overflow={
-          <>
-            {SHOWN.includes(kind) && writable && (
-              <MenuItem onClick={() => setDialog("link")}>
-                <Link2 aria-hidden />
-                {t("uikit.preview_on_site")}
-              </MenuItem>
-            )}
-            <MenuItem onClick={() => setDialog("code")}>
-              <Code2 aria-hidden />
-              {t("uikit.get_code")}
-            </MenuItem>
-            {writable && (
-              <>
-                <MenuItem onClick={() => setDialog("duplicate")}>{t("uikit.duplicate")}</MenuItem>
-                <MenuSeparator />
-                <MenuItem variant="destructive" onClick={() => setDialog("delete")}>
-                  <Trash2 aria-hidden />
-                  {t("uikit.delete")}
-                </MenuItem>
-              </>
-            )}
-          </>
-        }
+        overflow={[
+          SHOWN.includes(kind) &&
+            writable && {
+              id: "preview",
+              label: t("uikit.preview_on_site"),
+              icon: <Link2 aria-hidden />,
+              onSelect: () => setDialog("link"),
+            },
+          {
+            id: "code",
+            label: t("uikit.get_code"),
+            icon: <Code2 aria-hidden />,
+            onSelect: () => setDialog("code"),
+          },
+          writable && {
+            id: "duplicate",
+            label: t("uikit.duplicate"),
+            icon: <CopyPlus aria-hidden />,
+            onSelect: () => setDialog("duplicate"),
+          },
+          writable && {
+            id: "delete",
+            label: t("uikit.delete"),
+            icon: <Trash2 aria-hidden />,
+            destructive: true,
+            confirm: "dialog",
+            onSelect: () => setDialog("delete"),
+          },
+        ]}
       />
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
         <TabsList aria-label={t("uikit.views")}>
@@ -508,7 +523,9 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
                   </Button>
                 )}
               </div>
-              {filesQ.isPending ? null : (
+              {filesQ.isPending ? (
+                <Skeleton className="m-1 h-32" />
+              ) : (
                 <FileTree
                   nodes={fileTree([...Object.keys(files), ...loaded.binary])}
                   open={openFile}
@@ -661,7 +678,8 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
         </div>
       )}
 
-      {tab === "locales" && (
+      {tab === "locales" && filesQ.isPending && <Skeleton className="h-96 rounded-xl" />}
+      {tab === "locales" && !filesQ.isPending && (
         <div className="grid min-w-0 gap-4 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <LocaleMatrix
             files={files}
@@ -750,7 +768,8 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
           del.mutate(
             { project_id: project.id, item: path, branch },
             {
-              onSuccess: () => {
+              onSuccess: (res) => {
+                if (toast.pullRequest(res.forge)) return setDialog(null);
                 toast.success(t("uikit.deleted", { path }));
                 void navigate({ to: "/$org/$project/$env/ui-kit", params });
               },
@@ -793,7 +812,7 @@ function DuplicateDialog({
   const params = Route.useParams();
   const navigate = useNavigate();
   const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const dup = useOpMutation<CommitResult>("ui_kit.duplicate");
   const valid = /^[a-z0-9][a-z0-9-]{0,62}$/.test(name);
   async function submit(e: FormEvent) {
@@ -803,6 +822,7 @@ function DuplicateDialog({
     try {
       const res = await dup.mutateAsync({ project_id: project.id, item: path, name, branch });
       onOpenChange(false);
+      if (toast.pullRequest(res.forge)) return;
       toast.success(t("uikit.created", { path: res.item?.path ?? name }));
       if (res.item?.id)
         void navigate({
@@ -811,7 +831,7 @@ function DuplicateDialog({
           search: { branch },
         });
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     }
   }
   return (
@@ -830,11 +850,7 @@ function DuplicateDialog({
                 autoFocus
               />
             </Field>
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
           </DialogPanel>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>

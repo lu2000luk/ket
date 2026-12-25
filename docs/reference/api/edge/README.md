@@ -7,6 +7,7 @@
 |---|---|---|
 | [`edge.api_v1_messaging_callbacks_provider_chn_id_.post`](edge.api_v1_messaging_callbacks_provider_chn_id_.post.md) | `POST /api/v1/messaging/callbacks/{provider}/{chn_id}` | Email provider callback |
 | [`edge.api_v1_objects_token_.get`](edge.api_v1_objects_token_.get.md) | `GET /api/v1/objects/{token}` | Download a stored object (presigned link) |
+| [`edge.api_v1_script_ctx_token_.get`](edge.api_v1_script_ctx_token_.get.md) | `GET /api/v1/script-ctx/{token}` | Read the whole ctx of an external script delivery |
 | [`edge.api_v1_uploads_token_.put`](edge.api_v1_uploads_token_.put.md) | `PUT /api/v1/uploads/{token}` | Upload an object (presigned link) |
 | [`edge.c_v1_compute_key_.get`](edge.c_v1_compute_key_.get.md) | `GET /c/v1/compute/{key}` | Read-through computed value |
 | [`edge.c_v1_fn_script_path_.get`](edge.c_v1_fn_script_path_.get.md) | `GET /c/v1/fn/{script}/{path}` | Script HTTP route |
@@ -38,11 +39,44 @@
 | [`edge.i_v1_sentry_api_project_store.post`](edge.i_v1_sentry_api_project_store.post.md) | `POST /i/v1/sentry/api/{project}/store` | Sentry store (DSN compat) |
 | [`edge.l_slug_.get`](edge.l_slug_.get.md) | `GET /l/{slug}` | Tracked short link |
 | [`edge.l_v1_c_token_.get`](edge.l_v1_c_token_.get.md) | `GET /l/v1/c/{token}` | Message link click |
+| [`edge.logpush_v1_dataset_.post`](edge.logpush_v1_dataset_.post.md) | `POST /logpush/v1/{dataset}` | Cloudflare Logpush delivery |
 | [`edge.ofrep_v1_evaluate_flags.post`](edge.ofrep_v1_evaluate_flags.post.md) | `POST /ofrep/v1/evaluate/flags` | OFREP bulk evaluation |
 | [`edge.ofrep_v1_evaluate_flags_key_.post`](edge.ofrep_v1_evaluate_flags_key_.post.md) | `POST /ofrep/v1/evaluate/flags/{key}` | OFREP single flag evaluation |
 | [`edge.otlp_v1_logs.post`](edge.otlp_v1_logs.post.md) | `POST /otlp/v1/logs` | OTLP/HTTP logs |
 | [`edge.otlp_v1_metrics.post`](edge.otlp_v1_metrics.post.md) | `POST /otlp/v1/metrics` | OTLP/HTTP metrics |
 | [`edge.otlp_v1_traces.post`](edge.otlp_v1_traces.post.md) | `POST /otlp/v1/traces` | OTLP/HTTP traces |
+| [`edge.p_v1_dsr_download_token_.get`](edge.p_v1_dsr_download_token_.get.md) | `GET /p/v1/dsr/download/{token}` | Data export page |
+| [`edge.p_v1_dsr_download_token_.post`](edge.p_v1_dsr_download_token_.post.md) | `POST /p/v1/dsr/download/{token}` | Download a data export |
+| [`edge.p_v1_dsr_org_project_form_.get`](edge.p_v1_dsr_org_project_form_.get.md) | `GET /p/v1/dsr/{org}/{project}/{form}` | Data request form page |
+| [`edge.p_v1_dsr_org_project_form_.post`](edge.p_v1_dsr_org_project_form_.post.md) | `POST /p/v1/dsr/{org}/{project}/{form}` | Send the data request form page |
+| [`edge.p_v1_dsr_org_project_form_json.get`](edge.p_v1_dsr_org_project_form_json.get.md) | `GET /p/v1/dsr/{org}/{project}/{form}.json` | Data request form |
+| [`edge.p_v1_dsr_org_project_form_resend.post`](edge.p_v1_dsr_org_project_form_resend.post.md) | `POST /p/v1/dsr/{org}/{project}/{form}/resend` | Send the confirmation again |
+| [`edge.p_v1_dsr_org_project_form_submit.post`](edge.p_v1_dsr_org_project_form_submit.post.md) | `POST /p/v1/dsr/{org}/{project}/{form}/submit` | Submit a data request form |
+| [`edge.p_v1_dsr_org_project_form_verify.post`](edge.p_v1_dsr_org_project_form_verify.post.md) | `POST /p/v1/dsr/{org}/{project}/{form}/verify` | Confirm a data request by code |
+| [`edge.p_v1_dsr_status_token_.get`](edge.p_v1_dsr_status_token_.get.md) | `GET /p/v1/dsr/status/{token}` | Data request status page |
+| [`edge.p_v1_dsr_status_token_json.get`](edge.p_v1_dsr_status_token_json.get.md) | `GET /p/v1/dsr/status/{token}.json` | Data request status |
+| [`edge.p_v1_dsr_status_token_reply.post`](edge.p_v1_dsr_status_token_reply.post.md) | `POST /p/v1/dsr/status/{token}/reply` | Answer a question about a data request |
+| [`edge.p_v1_dsr_verify_token_.get`](edge.p_v1_dsr_verify_token_.get.md) | `GET /p/v1/dsr/verify/{token}` | Confirm a data request |
+| [`edge.p_v1_dsr_verify_token_.post`](edge.p_v1_dsr_verify_token_.post.md) | `POST /p/v1/dsr/verify/{token}` | Confirm a data request by link |
+| [`edge.p_v1_dsr_widget_js.get`](edge.p_v1_dsr_widget_js.get.md) | `GET /p/v1/dsr/widget.js` | Data request form widget |
+| [`edge.p_v1_legal_objection_token_.get`](edge.p_v1_legal_objection_token_.get.md) | `GET /p/v1/legal/objection/{token}` | Object to a sub-processor change |
+| [`edge.p_v1_legal_objection_token_.post`](edge.p_v1_legal_objection_token_.post.md) | `POST /p/v1/legal/objection/{token}` | Object to a sub-processor change |
+| [`edge.p_v1_legal_org_project_request_slug_.get`](edge.p_v1_legal_org_project_request_slug_.get.md) | `GET /p/v1/legal/{org}/{project}/request/{slug}` | Request an agreement |
+| [`edge.p_v1_legal_org_project_request_slug_.post`](edge.p_v1_legal_org_project_request_slug_.post.md) | `POST /p/v1/legal/{org}/{project}/request/{slug}` | Send a request for an agreement |
+| [`edge.p_v1_legal_org_project_slug_.get`](edge.p_v1_legal_org_project_slug_.get.md) | `GET /p/v1/legal/{org}/{project}/{slug}` | Published legal document |
+| [`edge.p_v1_legal_org_project_slug_json.get`](edge.p_v1_legal_org_project_slug_json.get.md) | `GET /p/v1/legal/{org}/{project}/{slug}.json` | Published legal document as JSON |
+| [`edge.p_v1_legal_org_project_slug_md.get`](edge.p_v1_legal_org_project_slug_md.get.md) | `GET /p/v1/legal/{org}/{project}/{slug}.md` | Published legal document as Markdown |
+| [`edge.p_v1_legal_org_project_slug_pdf.get`](edge.p_v1_legal_org_project_slug_pdf.get.md) | `GET /p/v1/legal/{org}/{project}/{slug}.pdf` | Published legal document as PDF |
+| [`edge.p_v1_legal_org_project_slug_subscribe.post`](edge.p_v1_legal_org_project_slug_subscribe.post.md) | `POST /p/v1/legal/{org}/{project}/{slug}/subscribe` | Subscribe to sub-processor changes |
+| [`edge.p_v1_legal_org_project_slug_v_version_.get`](edge.p_v1_legal_org_project_slug_v_version_.get.md) | `GET /p/v1/legal/{org}/{project}/{slug}/v/{version}` | Earlier version of a legal document |
+| [`edge.p_v1_legal_request_token_.get`](edge.p_v1_legal_request_token_.get.md) | `GET /p/v1/legal/request/{token}` | Confirm a request for an agreement |
+| [`edge.p_v1_legal_request_token_.post`](edge.p_v1_legal_request_token_.post.md) | `POST /p/v1/legal/request/{token}` | Confirm a request for an agreement |
+| [`edge.p_v1_legal_status_token_.get`](edge.p_v1_legal_status_token_.get.md) | `GET /p/v1/legal/status/{token}` | Status of a request for an agreement |
+| [`edge.p_v1_legal_status_token_.post`](edge.p_v1_legal_status_token_.post.md) | `POST /p/v1/legal/status/{token}` | Send a checked request for an agreement |
+| [`edge.p_v1_legal_subscription_token_.get`](edge.p_v1_legal_subscription_token_.get.md) | `GET /p/v1/legal/subscription/{token}` | Confirm a subscription |
+| [`edge.p_v1_legal_subscription_token_.post`](edge.p_v1_legal_subscription_token_.post.md) | `POST /p/v1/legal/subscription/{token}` | Confirm a subscription |
+| [`edge.p_v1_legal_unsubscribe_token_.get`](edge.p_v1_legal_unsubscribe_token_.get.md) | `GET /p/v1/legal/unsubscribe/{token}` | Stop sub-processor notices |
+| [`edge.p_v1_legal_unsubscribe_token_.post`](edge.p_v1_legal_unsubscribe_token_.post.md) | `POST /p/v1/legal/unsubscribe/{token}` | Stop sub-processor notices |
 | [`edge.p_v1_prefs_token_.get`](edge.p_v1_prefs_token_.get.md) | `GET /p/v1/prefs/{token}` | Preference center |
 | [`edge.p_v1_prefs_token_.post`](edge.p_v1_prefs_token_.post.md) | `POST /p/v1/prefs/{token}` | Save preferences |
 | [`edge.p_v1_u_token_.get`](edge.p_v1_u_token_.get.md) | `GET /p/v1/u/{token}` | Unsubscribe page |

@@ -33,7 +33,13 @@ defmodule Ket.Op do
               doc: "≤ 1200 chars, written for an LLM reader"
             ],
             permission: [type: :string, required: true, doc: "`<resource>:<action>` (01 §4.5)"],
-            scope: [type: {:in, [:org, :project, :environment]}, required: true],
+            scope: [
+              type: {:in, [:org, :project, :environment, :instance]},
+              required: true,
+              doc:
+                "where the target id comes from; `:instance`: no target, only for the public and share-key " <>
+                  "Ops of `/api/v1/peering` (21 §8)"
+            ],
             input: [type: :atom, required: true, doc: "OpenApiSpex schema module"],
             output: [type: :atom, required: true, doc: "OpenApiSpex schema module"],
             http: [

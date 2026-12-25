@@ -23,7 +23,7 @@ interface EventContext<N extends string = string> extends BaseContext {
   readonly event: KetEvent<N>;
   readonly client: ClientSlug | null;
   /** Occurrences of this event by ctx.user including this one (0 when no user). Exact: the shard owner increments the
-   *  counter and builds ctx with the post-increment value; duplicate event uuids do not re-increment or re-invoke (§6.3). */
+   *  counter and builds ctx with the post-increment value; duplicate event uuids do not re-increment or re-invoke. */
   readonly userTriggerCount: number;
 }
 ```

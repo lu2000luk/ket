@@ -37,14 +37,10 @@
       "title": "Heap used",
       "config": {
         "signal": "krm",
-        "name": "jvm.memory.used",
+        "name": "krm.runtime.memory.heap",
         "aggregation": "avg",
         "by": ["monitor", "target"],
-        "matchers": [
-          ["monitor", "=~", "${monitor}"],
-          ["target", "=~", "${target}"],
-          ["jvm.memory.type", "=", "heap"]
-        ]
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3
@@ -56,7 +52,7 @@
         "signal": "krm",
         "name": "jvm.memory.used",
         "aggregation": "avg",
-        "by": ["monitor", "target"],
+        "by": ["target", "jvm.memory.pool.name"],
         "matchers": [
           ["monitor", "=~", "${monitor}"],
           ["target", "=~", "${target}"],

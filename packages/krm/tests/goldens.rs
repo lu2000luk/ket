@@ -1,6 +1,9 @@
 //! Committed artifacts stay equal to the code: `catalog.json`, `config.schema.json` and the series-hash goldens.
 //! `KRM_BLESS=1 cargo test --test goldens` rewrites them after an intended change.
 
+// the sample config is one json! literal
+#![recursion_limit = "256"]
+
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -66,10 +69,86 @@ fn full_config() -> Value {
                 "filters": {"cpus": {"include": ["0", "1"], "exclude": ["/[2-9]/"]}},
                 "metrics": {"system.cpu.utilization": {"enabled": true, "interval": "1s", "aggregate": "window",
                     "window": "10s", "stats": ["avg", "min", "max", "p95", "last", "count"], "drop_labels": ["state"]}}},
-            "memory": {"enabled": true}, "disk": {"interval": "30s"}, "network": {"enabled": true},
+            "memory": {"enabled": true}, "disk": {"interval": "30s", "max_items": 300}, "network": {"enabled": true},
             "uptime": {"enabled": false}, "temperature": {"enabled": true}, "fds": {"enabled": true},
-            "self": {"interval": "1m"}
+            "processes": {"enabled": true, "interval": "15s", "deadline": "5s", "top_n": 20, "cmdline": "redacted",
+                "filters": {"users": {"exclude": ["root"]}}, "metrics": {"process.uptime": {"enabled": false}}},
+            "process_watch": {"enabled": true, "interval": "15s", "deadline": "5s", "max_items": 10,
+                "metrics": {"krm.watch.uptime": {"enabled": false}},
+                "watches": [{"name": "api", "aggregate": "each", "alert_if_absent": true, "match": {"exe": "*/node",
+                    "name": "node", "cmdline": "*server.js*", "user": "app", "pidfile": "/run/api.pid",
+                    "systemd_unit": "api.service", "container": "api"}}]},
+            "containers": {"enabled": true, "interval": "10s", "deadline": "5s", "max_items": 800, "sockets": ["unix:///run/docker.sock"],
+                "labels": ["com.docker.compose.*"], "filters": {"images": {"exclude": ["*pause*"]}},
+                "metrics": {"container.uptime": {"enabled": false}}},
+            "gpu": {"enabled": true, "interval": "10s", "deadline": "5s", "max_items": 8, "max_processes": 20,
+                "filters": {"gpus": {"include": ["0"]}}, "metrics": {"hw.gpu.clock": {"enabled": false}}},
+            "battery": {"enabled": false}, "systemd": {"enabled": true},
+            "windows_services": {"enabled": true},
+            "tcp": {"enabled": true, "interval": "30s", "deadline": "5s", "ports": [443],
+                "metrics": {"krm.tcp.retransmits": {"enabled": false}}},
+            "self": {"interval": "1m"},
+            "exec": {"enabled": true, "interval": "1m", "deadline": "30s", "metrics": {"krm.exec.up": {"enabled": false}},
+                "commands": [{"name": "queue", "command": ["/usr/bin/queue", "--json"], "interval": "30s",
+                "timeout": "5s", "parse": "json", "metric": "queue.depth", "unit": "{job}", "kind": "counter",
+                "json_paths": {"queue.jobs": "$.jobs"}, "labels": {"team": "mail"}, "env": {"TOKEN": "vault:queue"},
+                "cwd": "/srv", "run_as": "nobody", "allow_root": true, "max_output_bytes": 4096}]},
+            "scrape": {"enabled": true, "interval": "1m", "deadline": "30s", "metrics": {"krm.scrape.up": {"enabled": false}},
+                "targets": [{"name": "node", "url": "https://127.0.0.1:9100/metrics", "interval": "15s",
+                "timeout": "5s", "format": "json", "json_paths": {"up": "$.up"},
+                "auth": {"username": "u", "password": "vault:p", "headers": {"x-scope": "vault:h"}},
+                "tls": {"ca_file": "/etc/ca.pem", "skip_verify": true},
+                "metric_relabel": [{"source_labels": ["__name__"], "regex": "go_.*", "action": "drop"},
+                    {"action": "replace", "target_label": "env", "replacement": "prod"}],
+                "honor_labels": true, "max_series": 500, "max_body_bytes": 1048576, "labels": {"team": "infra"}},
+                {"name": "app", "url": "http://127.0.0.1:8080/metrics", "format": "auto",
+                "auth": {"bearer": "vault:t"}, "honor_labels": false}]},
+            "checks": {"enabled": true, "interval": "1m", "deadline": "30s", "metrics": {"krm.check.up": {"enabled": false}},
+                "checks": [{"name": "site", "kind": "http", "url": "https://example.com/health",
+                "interval": "30s", "timeout": "5s", "fail_after": 3, "labels": {"tier": "1"}, "method": "POST",
+                "headers": {"x-key": "vault:site"}, "body": "{}", "expect_status": "200-299, 418",
+                "expect_body": "/ok|fine/", "follow_redirects": false, "tls_skip_verify": true, "ca_file": "/ca.pem"},
+                {"name": "smtp", "kind": "tcp", "host": "mail", "port": 25, "send": "QUIT\r\n", "expect": "220",
+                "tls_skip_verify": false},
+                {"name": "gw", "kind": "ping", "host": "10.0.0.1", "count": 5, "tls_skip_verify": false},
+                {"name": "zone", "kind": "dns", "host": "example.com", "type": "MX", "server": "1.1.1.1",
+                "tls_skip_verify": false},
+                {"name": "cert", "kind": "tls", "host": "example.com", "sni": "www.example.com",
+                "tls_skip_verify": false}]},
+            "logs": {"enabled": true, "interval": "1m", "deadline": "30s", "metrics": {"krm.logs.lag": {"enabled": false}},
+                "files": [{"name": "app", "paths": ["/var/log/app/*.log"], "start": "beginning",
+                "multiline": {"start_pattern": "^\\d", "max_lines": 100, "timeout": "1s"}, "parse": "regex",
+                "regex": "(?P<level>\\w+) (?P<message>.*)", "severity_from": "level", "include": ["pay"],
+                "exclude": ["ping"], "max_line_bytes": 8192, "rate_limit": 500, "service": "shop",
+                "labels": {"team": "pay"}}],
+                "journald": {"units": ["nginx.service"], "identifiers": ["cron"], "priority_max": 4,
+                    "matches": ["_UID=0"], "start": "end"},
+                "windows": {"channels": ["System"], "xpath": "*[System[Level<=3]]", "start": "beginning"},
+                "poll_interval": "500ms", "rotate_wait": "10s"},
+            "otlp_local": {"enabled": true, "interval": "1m", "deadline": "30s", "metrics": {"krm.otlp_local.received": {"enabled": false}},
+                "http": "127.0.0.1:4318", "grpc": "127.0.0.1:4317",
+                "max_body_bytes": 1048576},
+            "runtimes": {"enabled": true, "interval": "15s", "deadline": "10s", "filters": {}, "metrics":
+                {"jvm.memory.used": {"enabled": false}}, "detect": true, "detect_interval": "1m"}
         },
+        "runtimes": [{
+            "name": "api", "runtime": "beam", "method": "auto", "interval": "15s", "timeout": "5s", "service_name": "api",
+            "match": {"exe": "beam.smp", "name": "beam*", "cmdline": "*api*", "user": "app", "pidfile": "/run/api.pid",
+                "systemd_unit": "api", "container": "4f1c"},
+            "endpoint": "https://127.0.0.1:4000/metrics",
+            "auth": {"username": "krm", "password": "vault:api-metrics"},
+            "headers": {"x-key": "vault:api-key"},
+            "options": {"max_processes": 16, "allow_inspector_signal": false, "event_loop_delay": false,
+                "py_spy_path": "/usr/bin/py-spy", "rbspy_path": "/usr/bin/rbspy", "sampler_interval": "1m",
+                "dotnet_counters_path": "/usr/bin/dotnet-counters", "command_timeout": "30s", "node": "api@web-1",
+                "cookie": "vault:beam-cookie", "epmd_port": 4369, "dist_port": 9100, "allow_scheduler_wall_time": true,
+                "ets_top": 20, "status_path": "/status", "max_body_bytes": 33554432}
+        }, {
+            "name": "one", "runtime": "go", "pid": 12, "method": "expvar", "endpoint": "http://127.0.0.1:6060",
+            "auth": {"bearer_token": "vault:go"}, "options": {"max_processes": 1, "allow_inspector_signal": true,
+                "event_loop_delay": true, "sampler_interval": "2m", "command_timeout": "10s", "epmd_port": 4369,
+                "allow_scheduler_wall_time": false, "ets_top": 0, "status_path": "/fpm", "max_body_bytes": 1024}
+        }],
         "flush_interval": "10s",
         "max_batch_series": 2000,
         "max_batch_bytes": 1048576,
@@ -141,13 +220,37 @@ fn walk(root: &Value, node: &Value, def: &str, value: &Value, path: &str, seen: 
 fn schema_round_trips_against_the_types() {
     let full = full_config();
     let cfg: ServerConfig = serde_json::from_value(full.clone()).expect("the types accept every field");
-    assert!(cfg.validate().is_empty(), "{:?}", cfg.validate());
-    assert_eq!(serde_json::to_value(&cfg).unwrap(), full, "serialize(deserialize(x)) == x");
+    let mut errors = cfg.validate();
+    // the custom collectors take a deadline only to say what to set instead
+    errors.retain(|e| !e.contains("deadline: has no effect here"));
+    let secrets = errors.len();
+    errors.retain(|e| !(e.contains("the secret") && e.contains("has no value")));
+    // one in a command, a target or a check fails that item when it runs
+    assert_eq!(secrets - errors.len(), 1, "the OTLP headers cannot do without theirs");
+    assert!(errors.is_empty(), "{errors:?}");
+    // the runtimes collector has no filter dimension, so its sample is the empty map that is not written back
+    let mut written = full.clone();
+    written["collectors"]["runtimes"].as_object_mut().unwrap().remove("filters");
+    assert_eq!(serde_json::to_value(&cfg).unwrap(), written, "serialize(deserialize(x)) == x");
 
     let s = schema();
     let mut seen = BTreeSet::new();
     walk(&s, &s, "ServerConfig", &full, "", &mut seen);
     // every property the schema declares is one the sample sets, so the schema has nothing the types lack
+    // shared properties of collectors that have nothing to filter or no max_items
+    let shared = [
+        "ProcessWatchConfig.filters",
+        "TcpConfig.filters",
+        "TcpConfig.max_items",
+        "ProcessesConfig.max_items",
+        "ExecConfig.max_items",
+        "ScrapeConfig.max_items",
+        "ChecksConfig.max_items",
+        "LogsConfig.max_items",
+        "OtlpLocalConfig.max_items",
+        "RuntimesConfig.max_items",
+    ];
+    seen.extend(shared.map(String::from));
     let mut declared = BTreeSet::new();
     for k in s["properties"].as_object().unwrap().keys() {
         declared.insert(format!("ServerConfig.{k}"));
@@ -156,6 +259,10 @@ fn schema_round_trips_against_the_types() {
         for k in body.get("properties").and_then(Value::as_object).into_iter().flat_map(|p| p.keys()) {
             declared.insert(format!("{def}.{k}"));
         }
+    }
+    // the custom collectors have no filter dimension, so no filters to set
+    for def in ["ExecConfig", "ScrapeConfig", "ChecksConfig", "LogsConfig", "OtlpLocalConfig"] {
+        assert!(declared.remove(&format!("{def}.filters")));
     }
     assert_eq!(declared, seen);
 
@@ -257,8 +364,10 @@ fn proto_file_matches_the_messages() {
                 ("stats", 8),
                 ("part", 9),
                 ("parts", 10),
+                ("otlp", 11),
             ],
         ),
+        ("OtlpRequest", &[("signal", 1), ("body", 2), ("items", 3)]),
         ("Label", &[("key", 1), ("value", 2)]),
         ("SeriesDef", &[("ref", 1), ("name", 2), ("kind", 3), ("unit", 4), ("labels", 5), ("hash", 6)]),
         ("Point", &[("ref", 1), ("ts_ms", 2), ("value", 3), ("min", 4), ("max", 5), ("count", 6), ("p95", 7)]),

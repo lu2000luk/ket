@@ -293,6 +293,28 @@ describe("editing in place", () => {
     );
   });
 
+  it("a commit the forge took as a pull request says so and keeps the editor open", async () => {
+    const a = api({
+      "git_commits.create": () => ({
+        branch: "main",
+        commit: { sha: C3 },
+        messages: [],
+        forge: { pull_request: { number: 7, url: "https://x.test/pull/7", target_branch: "main" } },
+      }),
+    });
+    const { findByRole, findByText, queryByText, user, router } = renderRoute(
+      "/acme/app/production/git?ref=main&path=scripts%2Fa.ts&view=edit",
+      { api: a },
+    );
+    await user.type(await findByRole("textbox", { name: "Editing scripts/a.ts" }), "// x");
+    await user.click(await findByRole("button", { name: "Commit changes" }));
+    const dialog = await findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Commit changes" }));
+    expect(await findByText(/main is unchanged: pull request #7/)).toBeTruthy();
+    expect(queryByText(/^Committed/)).toBeNull();
+    expect(router.state.location.search).toMatchObject({ view: "edit" });
+  });
+
   it("renames by editing the path, refusing a path that exists", async () => {
     const a = api({
       "git_blobs.get": (i: OpInput) => {
@@ -482,7 +504,10 @@ describe("branches, tags and compare", () => {
     const envs = await findByRole("region", { name: "Environments" });
     expect(within(envs).getByText("deployed")).toBeTruthy();
     expect(getByRole("region", { name: "Default branch" }).textContent).toContain("main");
-    expect(queryByRole("button", { name: "Actions for release/1" })).toBeNull();
+    await user.click(getByRole("button", { name: "Actions for release/1" }));
+    expect(await findByRole("menuitem", { name: "Copy name" })).toBeTruthy();
+    expect(queryByRole("menuitem", { name: "Delete branch" })).toBeNull();
+    await user.keyboard("{Escape}");
     await user.click(getByRole("button", { name: "Actions for feature/x" }));
     await user.click(await findByRole("menuitem", { name: "Delete branch" }));
     await waitFor(() =>

@@ -13,7 +13,7 @@ interface AdSpendRow {
   platform?: string; accountId?: string;
   campaignId?: string; campaignName?: string; adGroupId?: string; adGroupName?: string; adId?: string;
   impressions?: number; clicks?: number;
-  platformConversions?: number; platformConversionValue?: number;  // value in `currency` major units (22 §9.8)
+  platformConversions?: number; platformConversionValue?: number;  // value in `currency` major units
   utmSource?: string; utmMedium?: string; utmCampaign?: string; utmContent?: string; utmTerm?: string;
 }
 ```
@@ -36,7 +36,7 @@ interface AdSpendGoal {
 interface AdSpendReportQuery {
   dateRange: { from: string; to?: string };
   compare?: "none" | "previous" | "custom"; compareRange?: { from: string; to?: string };
-  /** 22 §10.5: linear, time_decay (halfLifeDays, default 7) and position_based (40/20/40) split a conversion's credit. */
+  /** linear, time_decay (halfLifeDays, default 7) and position_based (40/20/40) split a conversion's credit. */
   model?: "first_touch" | "last_touch" | "last_non_direct" | "linear" | "time_decay" | "position_based";
   lookbackDays?: number; halfLifeDays?: number;
   goals?: ReadonlyArray<AdSpendGoal>;

@@ -3,28 +3,37 @@
 // install questions run (or a bill is read), then the network, volumes, secrets and databases are created with Ket
 // stopped, `ket backup restore --mode empty` runs in `docker run --rm` against them, and the Ket container starts.
 import { isAbsolute, resolve } from "node:path";
-import { fromBill } from "./bill.ts";
+import { fromBill, toBill } from "./bill.ts";
 import { commandLine, type Docker } from "./docker.ts";
 import {
   apply,
-  checkDocker,
-  checkImage,
-  cleanupCommands,
+  askName,
+  checkAnswers,
   defaultsUi,
+  dockerHost,
+  fetchImage,
   type InstallOpts,
+  leftover,
+  newDisk,
+  newMemory,
   nodeIo,
   offerBill,
+  portAsk,
   preflight,
   printPlan,
-  pull,
+  pullDatabases,
   pullDocs,
   realChecks,
   realMapCount,
+  stepFix,
+  today,
 } from "./install.ts";
-import { emptyState, resolveSecrets } from "./manage.ts";
+import { dataMount, emptyState, gather, resolveSecrets, uninstall } from "./manage.ts";
 import { type Answers, names, validAbsPath, validKeyring } from "./model.ts";
 import { ketOneOff, planInstall, runName, type Step } from "./plan.ts";
+import { memoryWarning } from "./preflight.ts";
 import { type AskCtx, ask, summary } from "./questions.ts";
+import { afterVolumes, RESTORE_MARK, restoreMarkStep, saveBillStep } from "./saved.ts";
 import { SetupError, type Ui } from "./tui.ts";
 
 export interface RestoreOpts extends InstallOpts {
@@ -155,7 +164,11 @@ export function keyringValue(json: string): string {
     .map((k) => `${String(k.kid ?? "")}:${String(k.key ?? "")}`)
     .join(",");
   if (validKeyring(value) !== null)
-    throw new SetupError("the backup's keyring could not be read back");
+    throw new SetupError(
+      "the backup's keyring could not be read back",
+      1,
+      "run the restore again, and paste KET_ENCRYPTION_KEYS of the backed-up install when asked",
+    );
   return value;
 }
 
@@ -174,12 +187,16 @@ export function keyPlan(h: HeaderFacts, keyring: { value: string; source: string
   // the restore refuses a header MAC it cannot check, so ask before anything is created
   if (h.authKid !== null && !(pasted && kids(keyring.value).includes(h.authKid))) {
     throw new SetupError(
-      `the backup's header is authenticated with the keyring (kid ${h.authKid}): paste the keyring of the backed-up install (KET_ENCRYPTION_KEYS)`,
+      `the backup's header is authenticated with the keyring (kid ${h.authKid})`,
+      1,
+      "paste the keyring of the backed-up install (KET_ENCRYPTION_KEYS)",
     );
   }
   if (h.encrypted && !opens && !h.passphrase) {
     throw new SetupError(
-      `the backup opens only with the keyring (kid ${h.keyringKids.join(", ")}): paste the keyring of the backed-up install (KET_ENCRYPTION_KEYS)`,
+      `the backup opens only with the keyring (kid ${h.keyringKids.join(", ")})`,
+      1,
+      "paste the keyring of the backed-up install (KET_ENCRYPTION_KEYS)",
     );
   }
   const keyringFromBackup = !pasted && h.keyringInside;
@@ -197,8 +214,93 @@ const exitReason: Record<number, string> = {
   2: "the source or an input was refused",
   3: "verification found a mismatch between the backup and the restored data",
   4: "the key failed: wrong passphrase or keyring",
-  5: "the backup's schema is newer than this image: pass --version with the backed-up Ket version or newer",
+  5: "the backup's schema is newer than this image",
 };
+
+/** Where data of an earlier restore can stay (ket-setup removes only the volumes it made), and how to empty it. */
+interface Outside {
+  what: string;
+  fix: string;
+}
+
+const outsideStorage = (a: Answers): Outside[] =>
+  a.storage.kind === "volume"
+    ? []
+    : [
+        {
+          what: `${a.storage.kind === "bind" ? "the directory" : "the volume"} ${a.storage.source}`,
+          fix: `${commandLine(["run", "--rm", "--user", "0:0", ...dataMount(a, false), "--entrypoint", "find", a.image, "/v", "-mindepth", "1", "-delete"])} (deletes every file in it)`,
+        },
+      ];
+
+function outsideDbs(a: Answers): Outside[] {
+  const out: Outside[] = [];
+  if (a.appDb.kind !== "sqlite" && !a.appDb.managed)
+    out.push({
+      what: "the app database of KET_APP_DB_URL",
+      fix:
+        a.appDb.kind === "postgres"
+          ? `psql "$KET_APP_DB_URL" -c 'DROP SCHEMA public CASCADE' -c 'CREATE SCHEMA public' (deletes everything in it)`
+          : "create a new, empty Turso database (turso db create <name>) and paste its URL",
+    });
+  const an = a.analytics;
+  if (an.kind !== "duckdb" && !an.managed) {
+    const at = an.kind === "clickhouse" ? an.url : `${an.host}:${an.queryPort}`;
+    const on = an.cluster === "" ? "" : ` ON CLUSTER '${an.cluster}'`;
+    out.push({
+      what: `the database ${an.database} at ${at}`,
+      fix: `run there: DROP DATABASE ${an.database}${on}; CREATE DATABASE ${an.database}${on}; (deletes everything in it)`,
+    });
+  }
+  return out;
+}
+
+const emptyFix = (left: Outside[]): string =>
+  left.map((o) => `empty ${o.what}: ${o.fix}`).join("; ");
+
+/** A host directory or a volume of the operator's that already holds the databases the restore would create. */
+async function checkEmpty(docker: Docker, a: Answers): Promise<void> {
+  if (a.storage.kind === "volume") return;
+  const r = await docker([
+    "run",
+    "--rm",
+    "--network",
+    "none",
+    "--user",
+    "0:0",
+    ...dataMount(a),
+    "--entrypoint",
+    "ls",
+    a.image,
+    "-A",
+    "/v",
+  ]);
+  const files = r.out.split("\n").map((l) => l.trim());
+  const held = [
+    ...(a.appDb.kind === "sqlite" ? ["app.db"] : []),
+    ...(a.analytics.kind === "duckdb" ? ["analytics.duckdb"] : []),
+  ].filter((f) => files.includes(f));
+  if (r.code !== 0 || held.length === 0) return;
+  const [storage] = outsideStorage(a);
+  throw new SetupError(
+    `${storage.what} already holds ${held.join(" and ")}, of an earlier restore or another install: a restore needs empty storage`,
+    1,
+    `${emptyFix([storage])}, or choose other storage; then run the restore again`,
+  );
+}
+
+function restoreFix(code: number, err: string, a: Answers): string {
+  const left = [...outsideStorage(a), ...outsideDbs(a)];
+  if (left.length > 0 && (code === 3 || (code === 2 && err.includes("without orgs"))))
+    return `ket-setup removes only the volumes it made, so data of an earlier restore stays elsewhere. Before the next one, ${emptyFix(left)}`;
+  if (code === 2) return "check the source address and its credentials, then run the restore again";
+  if (code === 3)
+    return "the tables above differ: remove the partial install and restore again, or restore another backup";
+  if (code === 4)
+    return "enter the passphrase of the backup, or paste KET_ENCRYPTION_KEYS of the backed-up install";
+  if (code === 5) return "pass --version with the backed-up Ket version or a newer one";
+  return stepFix(err);
+}
 
 const tail = (s: string, n = 3): string => s.trim().split("\n").slice(-n).join("\n");
 
@@ -259,6 +361,9 @@ async function inspect(
     throw new SetupError(
       `cannot read the backup: ${tail(r.err) || tail(r.out) || `exit ${r.code}`}`,
       r.code === 5 ? 5 : 1,
+      r.code === 5
+        ? "the backup is newer than this version: pass the --version that wrote it, or a later one"
+        : "check the address and the credentials (KET_BACKUP_ACCESS_KEY_ID, KET_BACKUP_SECRET_ACCESS_KEY), and that this host reaches it",
     );
   }
   return headerFacts(parsed);
@@ -316,7 +421,8 @@ async function keyringFile(docker: Docker, a: Answers): Promise<void> {
   const r = await docker(
     secretsShell(a, `umask 077 && : > /s/${KEYRING_OUT} && chown ket /s/${KEYRING_OUT}`),
   );
-  if (r.code !== 0) throw new SetupError(`preparing the keyring file failed: ${tail(r.err)}`);
+  if (r.code !== 0)
+    throw new SetupError(`preparing the keyring file failed: ${tail(r.err)}`, 1, stepFix(r.err));
 }
 
 const dropKeyringFile = (docker: Docker, a: Answers) =>
@@ -325,15 +431,52 @@ const dropKeyringFile = (docker: Docker, a: Answers) =>
 /** Reads the keyring the restore wrote into the secrets volume, writes KET_ENCRYPTION_KEYS, then deletes the file. */
 async function keyringFromBackup(docker: Docker, a: Answers, steps: Step[]): Promise<void> {
   const r = await docker(secretsShell(a, `cat /s/${KEYRING_OUT}`));
-  if (r.code !== 0) throw new SetupError(`the backup's keyring was not written: ${tail(r.err)}`);
+  if (r.code !== 0)
+    throw new SetupError(`the backup's keyring was not written: ${tail(r.err)}`, 1, stepFix(r.err));
   // the file stays until KET_ENCRYPTION_KEYS holds the keyring: a parse or write failure keeps it
   const value = keyringValue(r.out);
   const write = steps.find((s) => s.kind === "docker" && s.secret === "KET_ENCRYPTION_KEYS");
-  if (write?.kind !== "docker") throw new SetupError("no KET_ENCRYPTION_KEYS step");
+  if (write?.kind !== "docker")
+    throw new SetupError(
+      "the install plan has no KET_ENCRYPTION_KEYS step",
+      1,
+      "this is a bug in ket-setup: report it with your bill.toml",
+    );
   const w = await docker(write.args, { input: value });
-  if (w.code !== 0) throw new SetupError(`writing KET_ENCRYPTION_KEYS failed: exit ${w.code}`);
+  if (w.code !== 0)
+    throw new SetupError(`writing KET_ENCRYPTION_KEYS failed: exit ${w.code}`, 1, stepFix(w.err));
   a.secrets.KET_ENCRYPTION_KEYS = { value, source: "pasted" };
   await dropKeyringFile(docker, a);
+}
+
+/**
+ * A restore of this name that stopped half-way holds nothing but part of a backup: it is removed so this one can start
+ * from empty. "stop" when the answer is no.
+ */
+async function clearUnfinished(
+  docker: Docker,
+  ui: Ui,
+  name: string,
+  image: string,
+  opts: RestoreOpts,
+): Promise<"none" | "cleared" | "stop"> {
+  const state = await gather(docker, name, image, []);
+  if (!state.secretFiles.has(RESTORE_MARK) || state.containers.has(names(name).ket)) return "none";
+  ui.warn(`An earlier restore of ${name} did not finish.`);
+  if (!opts.yes && !(await ui.confirm("Remove it and start over?", true))) {
+    ui.info("Nothing was changed.");
+    return "stop";
+  }
+  // its name was just confirmed, and everything in its volumes came from the backup
+  const typed: Ui = { ...ui, text: async () => name };
+  const code = await uninstall(docker, typed, {
+    name,
+    volumes: true,
+    images: false,
+    yes: true,
+    dryRun: false,
+  });
+  return code === 0 ? "cleared" : "stop";
 }
 
 export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promise<number> {
@@ -342,7 +485,12 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
     `ket-setup ${opts.setupVersion} restore${opts.dryRun ? " (dry run: nothing is changed, the backup is not read)" : ""}`,
   );
   const fromArg = opts.from === undefined ? null : parseSource(opts.from, cwd);
-  if (typeof fromArg === "string") throw new SetupError(`source: ${fromArg}`, 2);
+  if (typeof fromArg === "string")
+    throw new SetupError(
+      `source: ${fromArg}`,
+      2,
+      "pass --from with an s3://, r2://, hf://buckets/… or file:// address, or a file path",
+    );
   const src =
     fromArg ??
     (parseSource(
@@ -356,21 +504,34 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
     ) as Source);
   const io = opts.io ?? nodeIo;
   if (src.kind === "file" && !opts.dryRun && !io.exists(src.path)) {
-    throw new SetupError(`${src.path} does not exist`, 2);
+    throw new SetupError(`${src.path} does not exist`, 2, "check the path of the .ketbak file");
   }
   const billed = opts.bill === undefined ? null : fromBill(opts.bill);
   if (billed !== null && opts.name !== undefined && opts.name !== billed.name)
-    throw new SetupError(`--name ${opts.name} differs from the bill's name ${billed.name}`, 2);
+    throw new SetupError(
+      `--name ${opts.name} differs from the bill's name ${billed.name}`,
+      2,
+      "use the name from the bill, or leave out --name",
+    );
   const image = billed?.image ?? opts.image;
 
+  const q = opts.yes ? defaultsUi(ui) : ui;
   let memBytes = 0;
+  let name = billed?.name ?? opts.name;
+  let cleared = false;
   let h: HeaderFacts | null = null;
   const env: Record<string, string> = {};
   if (!opts.dryRun) {
-    const info = await ui.spin("Checking Docker", () => checkDocker(docker));
+    const info = await dockerHost(docker, ui, opts);
     memBytes = info.memBytes;
-    await checkImage(docker, ui, image);
-    await pull(docker, ui, image);
+    newMemory(info, opts);
+    await fetchImage(docker, ui, image);
+    // before the disk check: what an unfinished restore holds may be the space this one needs
+    name ??= await askName(q);
+    const earlier = await clearUnfinished(docker, ui, name, image, opts);
+    if (earlier === "stop") return 1;
+    cleared = earlier === "cleared";
+    await newDisk(docker, image, opts);
     if (billed !== null) await pullDocs(docker, ui, billed);
     Object.assign(env, await askCredentials(ui, src, opts));
     h = await inspect(docker, ui, image, src, env);
@@ -384,7 +545,12 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
       const ok =
         opts.acceptUnauthenticated ||
         (!opts.yes && (await ui.confirm("Restore an unauthenticated backup?", false)));
-      if (!ok) throw new SetupError("refused: pass --accept-unauthenticated to restore it", 2);
+      if (!ok)
+        throw new SetupError(
+          "the backup's header is not authenticated, so nobody can tell whether it was changed",
+          2,
+          "when you trust its source, pass --accept-unauthenticated",
+        );
     }
   }
 
@@ -394,13 +560,13 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
     a = billed;
     await resolveSecrets(ui, a, emptyState(), opts.dryRun, async () => false);
   } else {
-    const q = opts.yes ? defaultsUi(ui) : ui;
     const ctx: AskCtx = {
       ui: q,
       image: opts.image,
-      name: opts.name,
+      name,
       expert: opts.expert,
       memBytes,
+      ...(opts.dryRun || opts.yes ? {} : { portProblem: portAsk(docker, opts) }),
       restore: true,
       check: opts.dryRun ? async () => null : realChecks(docker, opts.image),
       mapCount: opts.dryRun ? async () => null : realMapCount(docker, opts.image),
@@ -415,7 +581,7 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
     if (k.warning !== null) {
       ui.warn(k.warning);
       if (!opts.yes && !(await ui.confirm("Restore with a new keyring?", false)))
-        throw new SetupError("Nothing was created.");
+        throw new SetupError("Nothing was created.", 1, "");
     }
     if (k.needPassphrase) {
       const pw = opts.env.KET_BACKUP_PASSPHRASE;
@@ -437,7 +603,11 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
   if (opts.skipPreverify) flags.push("--skip-preverify");
 
   const steps = planInstall(a, opts.setupVersion);
-  const [first, ketSteps] = split(a, steps);
+  const [before, ketSteps] = split(a, steps);
+  const first = afterVolumes(before, [restoreMarkStep(a.name, a.image, shown(src))]);
+  // lifts the mark; built when it runs: the keyring may come out of the backup in between
+  const kept = () =>
+    saveBillStep(a.name, a.image, toBill(a, opts.setupVersion, today()), "restored");
   const cmd = restoreArgs(a, src, env, flags);
   ui.say("");
   for (const l of summary(a).filter((x) => !x.startsWith("Owner"))) ui.say(`  ${l}`);
@@ -447,14 +617,25 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
     printPlan(ui, first);
     const secrets = Object.keys(env).length > 0 ? "   # env: backup credentials, not shown" : "";
     ui.say(`${commandLine(cmd)}${secrets}`);
-    printPlan(ui, ketSteps);
+    printPlan(ui, [kept(), ...ketSteps]);
     return 0;
   }
+  const low = memoryWarning(a, memBytes);
+  if (low !== null) ui.warn(low);
+  // the storage is looked at below (checkEmpty); databases elsewhere are only named
+  const left = outsideDbs(a);
+  if (cleared && left.length > 0)
+    ui.warn(
+      `The earlier restore may have left data that ket-setup cannot remove. When this one goes to the same place, first ${emptyFix(left)}`,
+    );
   if (!opts.yes && !(await ui.confirm("Create the install and restore the backup?", true))) {
     ui.info("Nothing was created.");
     return 1;
   }
   await preflight(docker, a, steps);
+  await checkAnswers(docker, a, steps, opts);
+  await checkEmpty(docker, a);
+  await pullDatabases(docker, ui, a, steps);
   await apply(docker, ui, first, opts);
   if (fromBackup) await keyringFile(docker, a);
 
@@ -465,13 +646,12 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
     if (fromBackup) await dropKeyringFile(docker, a);
     for (const m of Array.isArray(report?.mismatches) ? report.mismatches.map(obj) : [])
       ui.fail(`${String(m.table)}: ${String(m.reason)}`);
-    ui.warn(
-      "Ket was not started. To remove this partial install before running ket-setup restore again:",
-    );
-    for (const c of cleanupCommands(first)) ui.say(`  ${c}`);
+    ui.warn("Ket was not started. Running the restore again replaces this unfinished one.");
+    await leftover(docker, ui, first, opts);
     throw new SetupError(
       `restore failed (exit ${r.code}${exitReason[r.code] ? `: ${exitReason[r.code]}` : ""}): ${tail(r.err) || tail(r.out)}`,
       r.code >= 2 && r.code <= 5 ? r.code : 1,
+      restoreFix(r.code, r.err, a),
     );
   }
   const c = obj(report?.counts);
@@ -485,7 +665,13 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
     );
   }
 
-  await apply(docker, ui, ketSteps, opts, false);
+  await apply(
+    docker,
+    ui,
+    [kept(), ...ketSteps],
+    { ...opts, resume: `ket-setup --name ${a.name}` },
+    false,
+  );
   const n = names(a.name);
   ui.ok(`Ket is up: ${a.publicUrl}`);
   ui.say(`  logs:    docker logs -f ${n.ket}`);

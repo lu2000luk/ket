@@ -16,12 +16,12 @@ import {
   CircleDashed,
   Copy,
   Donut,
-  Ellipsis,
   Gauge,
   Hash,
   LayoutDashboard,
   LayoutGrid,
   type LucideIcon,
+  MessageSquarePlus,
   Play,
   RefreshCw,
   Save,
@@ -32,27 +32,23 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
+import { useAnnotationsHere } from "@/components/annotations/context";
+import { AnnotationsToggle } from "@/components/annotations/toggle";
 import { fmtCompact, fmtDuration, fmtRatio } from "@/components/charts/format";
 import { AddToDashboardDialog } from "@/components/dashboards/add-to-dashboard";
 import { Choice } from "@/components/data/parts";
+import { ErrorFix } from "@/components/error-fix";
 import { ExportMenu } from "@/components/exports/export-menu";
 import { EntityIconButton } from "@/components/icons/icon-picker";
 import { Page, PageHeader, Panel } from "@/components/page";
 import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { ShareDialog } from "@/components/shares/share-dialog";
-import { ChartSkeleton, EmptyState } from "@/components/states";
+import { ChartSkeleton, EmptyState, QueryError } from "@/components/states";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Menu,
-  MenuItem,
-  MenuPopup,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuSeparator,
-  MenuTrigger,
-} from "@/components/ui/menu";
+import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { Progress } from "@/components/ui/progress";
+import { TIMED_INSIGHTS } from "@/lib/annotations";
 import { ApiError, useOpMutation } from "@/lib/api";
 import { type ExportTarget, withoutEnv } from "@/lib/exports";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
@@ -67,7 +63,7 @@ import {
 import type { CorrelationRow, InsightKind, InsightQuery, SavedInsight } from "@/lib/insights/types";
 import { insightQueryKey, useInsightQuery } from "@/lib/insights/use-insight-query";
 import { can, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { CacheInfo, CacheMenu } from "./cache";
 import { CohortDialog, ConfirmDialog, SaveDialog } from "./dialogs";
 import { kindIcon, kindLabel } from "./kinds";
@@ -84,7 +80,7 @@ import { type CohortChoice, ResultView, type Viz } from "./result-view";
 import { SeriesEditor } from "./series";
 import { isShareViz, SHARE_VIZ, ShareVizOptions } from "./share-viz";
 import { TimeHeatmapOptionsPanel } from "./time-heatmap-options";
-import { useImportSources, useVocab } from "./vocab";
+import { useAnalyticsSources, useVocab } from "./vocab";
 
 const VIZ: NonNullable<Viz["type"]>[] = [
   "line",
@@ -130,7 +126,7 @@ export function InsightEditor({
 }) {
   const navigate = useNavigate();
   const vocab = useVocab(project, env);
-  const sources = useImportSources(org, project, env);
+  const sources = useAnalyticsSources(project, env);
   const [q, setQ] = useState<InsightQuery>(initial);
   const [viz, setViz] = useState<Viz>(initialViz ?? {});
   const [run, setRun] = useState<InsightQuery>(initial);
@@ -237,6 +233,16 @@ export function InsightEditor({
     }
   };
 
+  const annotations = useAnnotationsHere();
+  // kinds with a time axis: annotations show on their charts
+  const timed = TIMED_INSIGHTS.includes(q.kind);
+  const annotate = timed &&
+    annotations?.canWrite && {
+      id: "annotate",
+      label: t("ann.add_ellipsis"),
+      icon: <MessageSquarePlus aria-hidden />,
+      onSelect: () => annotations.write(),
+    };
   const showSeries = q.kind !== "paths" || !!q.paths?.funnel_step;
   const meta = result.data?.meta;
   const progress = result.progress;
@@ -280,38 +286,6 @@ export function InsightEditor({
                 {t("dash.add_to")}
               </Button>
             )}
-            {canWrite && saved && (
-              <Menu>
-                <MenuTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("insights.more_actions")}
-                    />
-                  }
-                >
-                  <Ellipsis aria-hidden />
-                </MenuTrigger>
-                <MenuPopup align="end">
-                  <MenuItem onClick={() => setDialog("save_as")}>
-                    <Copy aria-hidden />
-                    {t("insights.save_as")}
-                  </MenuItem>
-                  {can(project, "dashboards:share") && (
-                    <MenuItem onClick={() => setSharing(true)}>
-                      <Share2 aria-hidden />
-                      {t("share.share_ellipsis")}
-                    </MenuItem>
-                  )}
-                  <MenuSeparator />
-                  <MenuItem variant="destructive" onClick={() => setDialog("delete")}>
-                    <Trash2 aria-hidden />
-                    {t("insights.delete")}
-                  </MenuItem>
-                </MenuPopup>
-              </Menu>
-            )}
             {canWrite && (
               <Button size="sm" onClick={() => setDialog("save")}>
                 <Save aria-hidden />
@@ -319,6 +293,33 @@ export function InsightEditor({
               </Button>
             )}
           </>
+        }
+        overflow={
+          canWrite && saved
+            ? [
+                annotate,
+                {
+                  id: "save-as",
+                  label: t("insights.save_as"),
+                  icon: <Copy aria-hidden />,
+                  onSelect: () => setDialog("save_as"),
+                },
+                can(project, "dashboards:share") && {
+                  id: "share",
+                  label: t("share.share_ellipsis"),
+                  icon: <Share2 aria-hidden />,
+                  onSelect: () => setSharing(true),
+                },
+                {
+                  id: "delete",
+                  label: t("insights.delete"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDialog("delete"),
+                },
+              ]
+            : []
         }
       />
       {saved && <AgentChangeLine type="insights" id={saved.id} />}
@@ -406,6 +407,7 @@ export function InsightEditor({
                 {q.kind === "trends" && isShareViz(viz.type) && (
                   <ShareVizOptions viz={viz} onChange={setViz} />
                 )}
+                {timed && <AnnotationsToggle size="icon-sm" />}
                 <CacheMenu envId={env.id} canClear={canWrite} />
                 <Button
                   variant="ghost"
@@ -560,12 +562,11 @@ export function InsightEditor({
   );
 }
 
-/** A failed run: validation errors listed (`details.errors`), 403 as no access, else the message with a retry. */
+/** A failed run: 403 as no access, else what went wrong with a retry. */
 function QueryProblem({ error, retry }: { error: unknown; retry: () => void }) {
-  const errors =
-    error instanceof ApiError && Array.isArray(error.details.errors)
-      ? (error.details.errors as { path?: string; message?: string }[])
-      : [];
+  // the source has no events: a notice, not a failure
+  if (error instanceof ApiError && error.details.reason === "aggregate_only")
+    return <QueryError error={error} />;
   return (
     <Alert variant="error">
       <CircleAlert aria-hidden />
@@ -575,18 +576,7 @@ function QueryProblem({ error, retry }: { error: unknown; retry: () => void }) {
           : t("insights.failed")}
       </AlertTitle>
       <AlertDescription>
-        <p>{errorMessage(error)}</p>
-        {errors.length > 0 && (
-          <ul className="list-disc ps-4 font-mono text-xs">
-            {errors.map((e, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: server errors have no id
-              <li key={i}>
-                {e.path ? `${e.path}: ` : ""}
-                {e.message}
-              </li>
-            ))}
-          </ul>
-        )}
+        <ErrorFix error={error} className="text-sm" />
         <Button size="sm" variant="outline" className="mt-2" onClick={retry}>
           {t("state.retry")}
         </Button>

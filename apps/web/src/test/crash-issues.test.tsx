@@ -708,7 +708,8 @@ describe("debug artifacts (08 §2.5 /debug-artifacts)", () => {
     await waitFor(() =>
       expect(calls(a, "artifacts.list").some((i) => i.upload_id === "aup_1")).toBe(true),
     );
-    await user.click(await findByRole("button", { name: "Delete ~/assets/app.js" }));
+    await user.click(await findByRole("button", { name: /^More actions .*app\.js/ }));
+    await user.click(await findByRole("menuitem", { name: "Delete" }));
     await user.click(
       within(await findByRole("alertdialog")).getByRole("button", { name: "Delete" }),
     );
@@ -966,8 +967,9 @@ describe("crash alert rules (/settings/crash-alerts)", () => {
     const { findByRole, user } = renderRoute(`${BASE}/settings/crash-alerts`, { api: a });
     const table = await findByRole("table", { name: "Crash alerts" });
     await user.click(
-      await within(table).findByRole("button", { name: "Delivery history of Server crashes" }),
+      await within(table).findByRole("button", { name: /^More actions Server crashes/ }),
     );
+    await user.click(await findByRole("menuitem", { name: "Delivery history" }));
     const sheet = await findByRole("dialog");
     const grid = await within(sheet).findByRole("table", { name: "Delivery history" });
     expect(await within(grid).findByText("script pager failed: error")).toBeTruthy();

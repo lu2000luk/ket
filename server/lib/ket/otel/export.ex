@@ -3,7 +3,7 @@ defmodule Ket.Otel.Export do
   Per-env OTLP export (12 §6.3, #238): script invocations, AI proxy requests, script logs, kept request traces
   (13 §14, #258) and (opt-in) crash occurrences of an environment go to every `otlp` integration (`Ket.Integrations.Kinds.Otlp`, capability
   `telemetry_sink`) that resolves in it, and to every observability kind install with `telemetry_sink`
-  (`Ket.Integrations.Obs`, #397: jaeger, zipkin, tempo, loki, prometheus), in the vendor's wire format
+  (`Ket.Integrations.Obs`, #397, #398: every kind with an export capability), in the vendor's wire format
   (`Ket.Integrations.Obs.post/4`: OTLP, Zipkin v2, Loki push, Prometheus remote write) for the signals its matrix
   exports. Ket's own process telemetry stays with #125 (the global Erlang SDK, which cannot route per env).
 
@@ -241,7 +241,9 @@ defmodule Ket.Otel.Export do
   env's dashboard URL); also read by `Ket.Obs.ProductMetrics` for the `ket_product_metrics` push.
   """
   @spec targets(String.t()) :: [map()]
-  def targets(env_id) do
+  def targets(env_id), do: installs(env_id, &(&1 != nil and not match?({:push, _}, &1)))
+
+  defp installs(env_id, wanted) do
     with %{project_id: project_id} <- Ket.Tenancy.get_environment(env_id),
          %{org_id: org_id} <- Ket.Tenancy.get_project(project_id) do
       target = %{org_id: org_id, project_id: project_id, env_id: env_id}
@@ -249,7 +251,7 @@ defmodule Ket.Otel.Export do
       resource = resource(env_id)
 
       for %{row: r, overridden_by: nil} <- Ket.Integrations.list(target),
-          r.enabled and "telemetry_sink" in r.provides and exporter(r.kind) != nil,
+          r.enabled and "telemetry_sink" in r.provides and wanted.(exporter(r.kind)),
           {:ok, inst} <- [Ket.Integrations.resolved(r, env_id)],
           do: Map.merge(inst, %{dashboard: base, resource: resource})
     else
@@ -276,11 +278,13 @@ defmodule Ket.Otel.Export do
 
   @doc """
   The enabled `telemetry_sink` installs that resolve in `env_id` and that Ket can export to (an `otlp` install or an
-  observability kind), resolved with their credentials and `:dashboard` / `:resource` (as the exporter keeps them).
+  observability kind), resolved with their credentials and `:dashboard` / `:resource` (as the exporter keeps them),
+  and the Ket peers whose share takes a push (21 §9.4), which only the forward rules feed.
   `request_traces.export` sends to one of them.
   """
   @spec destinations(String.t()) :: [map()]
-  def destinations(env_id), do: targets(env_id)
+  def destinations(env_id),
+    do: env_id |> installs(&(&1 != nil)) |> Enum.reject(&(receives(&1) == []))
 
   @doc """
   Sends an OTLP/JSON export request of `signal` to `inst` (one of `destinations/1`) now, in its wire format, without
@@ -289,6 +293,34 @@ defmodule Ket.Otel.Export do
   """
   @spec deliver(map(), String.t(), map()) :: :ok | {:error, String.t()}
   def deliver(inst, signal, req), do: deliver_attempt(inst, signal, req, 1)
+
+  @doc """
+  One attempt to send an OTLP/JSON export request of `signal` to `inst` (one of `destinations/1`), in its wire
+  format: `:ok`, `{:retry, after_ms | nil}`, `{:error, message}` or `:skip` (the install does not take the signal).
+  An `otlp` install and a Ket peer also get `headers`. The forwarders (`Ket.Otel.Forward.Worker`) keep their own retries.
+  """
+  @spec send_now(map(), String.t(), map(), map()) ::
+          :ok | :skip | {:retry, non_neg_integer() | nil} | {:error, String.t()}
+  def send_now(inst, signal, req, headers \\ %{}) do
+    creds =
+      Map.update(inst.credentials || %{}, "headers", headers, &Map.merge(&1 || %{}, headers))
+
+    send_request(exporter(inst.kind), %{inst | credentials: creds}, signal, req)
+  end
+
+  @doc """
+  What an install (`kind`, `id`) receives: the OTLP signals `traces`, `logs`, `metrics`, and of a Ket peer what its
+  share takes, `events` and `alerts` too.
+  """
+  @spec receives(map()) :: [String.t()]
+  def receives(%{kind: kind} = inst) do
+    case exporter(kind) do
+      :otlp -> ~w(traces logs metrics)
+      {:obs, mod} -> Obs.signals(mod, "export")
+      {:push, mod} -> mod.forward_signals(inst)
+      nil -> []
+    end
+  end
 
   defp deliver_attempt(inst, signal, req, i) do
     attempts = config([], :attempts)
@@ -317,8 +349,16 @@ defmodule Ket.Otel.Export do
 
   defp exporter(kind) do
     case Kinds.fetch(kind) do
-      {:ok, mod} -> if Obs.kind?(mod), do: {:obs, mod}
-      _ -> nil
+      {:ok, mod} ->
+        cond do
+          Obs.kind?(mod) -> {:obs, mod}
+          # another Ket instance (`Ket.Peering.Kind`)
+          function_exported?(mod, :forward, 3) -> {:push, mod}
+          true -> nil
+        end
+
+      _ ->
+        nil
     end
   end
 
@@ -498,6 +538,9 @@ defmodule Ket.Otel.Export do
   defp send_request({:obs, mod}, inst, signal, req) do
     if signal in Obs.signals(mod, "export"), do: Obs.post(mod, inst, signal, req), else: :skip
   end
+
+  # `events`, `alerts` and OTLP to another Ket, with the hop header
+  defp send_request({:push, mod}, inst, signal, req), do: mod.forward(inst, signal, req)
 
   defp send_request(nil, _inst, _signal, _req), do: {:error, "the kind no longer exports"}
 

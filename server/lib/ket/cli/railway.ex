@@ -40,13 +40,26 @@ defmodule Ket.CLI.Railway do
         Prompt.status(
           :error,
           "not on Railway: RAILWAY_ENVIRONMENT_ID and RAILWAY_SERVICE_ID are unset, or KET_RAILWAY=off",
-          opts
+          Keyword.put(
+            opts,
+            :fix,
+            "run it inside a Railway service of this install, with KET_RAILWAY=auto"
+          )
         )
 
         1
 
       {:error, message} ->
-        Prompt.status(:error, message, opts)
+        Prompt.status(
+          :error,
+          message,
+          Keyword.put(
+            opts,
+            :fix,
+            "check that private networking is on for the service, then redeploy it"
+          )
+        )
+
         1
     end
   end

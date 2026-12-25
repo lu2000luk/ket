@@ -1,33 +1,41 @@
 // English UI strings (08 §2.11). Keys are stable message ids; `{name}` placeholders are filled by `t()`.
+
 import { adSpendEn } from "./ad-spend";
 import { agentEn } from "./agent";
 import { aiConfigEn } from "./ai-config";
 import { aiObsEn } from "./ai-obs";
+import { annotationsEn } from "./annotations";
 import { backupsEn } from "./backups";
 import { broadcastsEn } from "./broadcasts";
+import { cloudflareEn } from "./cloudflare";
 import { compliance } from "./compliance";
 import { crashes } from "./crashes";
 import { dashboardsEn } from "./dashboards";
 import { docsAdminEn } from "./docs-admin";
 import { dsEn } from "./ds";
+import { dsrForms } from "./dsr";
 import { enSettings } from "./en.settings";
 import { enData } from "./en-data";
 import { exportUiEn } from "./export-ui";
 import { feedbackEn } from "./feedback";
 import { flagsF } from "./flags-f";
+import { forgesEn } from "./forges";
 import { formsEn } from "./forms";
 import { gitBrowser } from "./git";
+import { grafanaJsonEn } from "./grafana-json";
 import { iconsEn } from "./icons";
 import { insightsEn } from "./insights";
 import { integrationsEn } from "./integrations";
 import { issuesEn } from "./issues";
 import { journeysEn } from "./journeys";
+import { legalEn } from "./legal";
 import { marketingEn } from "./marketing";
 import { mcpEn } from "./mcp";
 import { nodesEn } from "./nodes";
 import { obsTilesEn } from "./obs-tiles";
 import { opsAlertsEn } from "./ops-alerts";
 import { otelEn } from "./otel";
+import { peeringEn } from "./peering";
 import { peopleEn } from "./people";
 import { queryBuilderEn } from "./query-builder";
 import { railwayEn } from "./railway";
@@ -51,7 +59,9 @@ export const en = {
   ...broadcastsEn,
   ...adSpendEn,
   ...otelEn,
+  ...peeringEn,
   ...obsTilesEn,
+  ...grafanaJsonEn,
   ...widgetsEn,
   ...uiKitEn,
   ...backupsEn,
@@ -63,12 +73,14 @@ export const en = {
   ...aiObsEn,
   ...agentEn,
   ...compliance,
+  ...dsrForms,
   ...crashes,
   ...dashboardsEn,
   ...dsEn,
   ...enSettings,
   ...feedbackEn,
   ...flagsF,
+  ...forgesEn,
   ...formsEn,
   ...gitBrowser,
   ...insightsEn,
@@ -78,9 +90,11 @@ export const en = {
   ...queryBuilderEn,
   ...issuesEn,
   ...journeysEn,
+  ...legalEn,
   ...mcpEn,
   ...docsAdminEn,
   ...nodesEn,
+  ...cloudflareEn,
   ...railwayEn,
   ...opsAlertsEn,
   ...peopleEn,
@@ -89,6 +103,7 @@ export const en = {
   ...scripts,
   ...settingsF,
   ...scratchpad,
+  ...annotationsEn,
   ...sharesEn,
   "account.appearance": "Appearance",
   "account.memberships": "Organizations",
@@ -130,13 +145,24 @@ export const en = {
   "common.add_field": "Add {label}",
   "common.cancel": "Cancel",
   "common.close": "Close",
-  "common.confirm": "Confirm",
   "common.done": "Done",
   "common.save": "Save",
   "env.custom": "Custom",
   "env.development": "Development",
   "env.production": "Production",
   "env.staging": "Staging",
+  "error.chunk": "This page could not load",
+  "error.chunk_cause": "Ket was upgraded since this tab was opened, or the connection dropped.",
+  "error.chunk_fix": "Reload to get the current version.",
+  "error.command": "command",
+  "error.crash_cause": "The dashboard has a bug on this page.",
+  "error.crash_fix": "Reload. If it comes back, report it with the copied details.",
+  "error.offline": "This device is offline",
+  "error.offline_cause": "The browser has no network connection.",
+  "error.offline_fix": "Connect to a network. Ket reconnects by itself.",
+  "error.open": "Open {page}",
+  "error.reload": "Reload",
+  "error.setting": "setting",
   "error.title": "Something went wrong",
   "error.unknown": "Unknown error",
   "flags.add_prereq": "Add prerequisite",
@@ -178,14 +204,11 @@ export const en = {
   "flags.commit": "Commit",
   "flags.compare": "Compare",
   "flags.compare_current": "Compare with now",
-  "flags.compare_current_of": "Compare version {v} with now",
   "flags.compare_title": "{a} compared with {b}",
-  "flags.compare_with": "Compare with {env}",
   "flags.condition_of": "Condition of {label}",
   "flags.context": "Evaluation context",
   "flags.context_help": "JSON with user, device, app, ctx … as an SDK sends it.",
   "flags.copied": "Copied the targeting of {from} to {to}",
-  "flags.copy_from": "Copy the targeting of {from} to {to}",
   "flags.copy_here": "Copy here",
   "flags.copy_title": "Copy targeting from {from} to {to}",
   "flags.create": "Create flag",
@@ -329,6 +352,7 @@ export const en = {
   "flags.problem_variant_value": "A variant value does not match the flag type",
   "flags.range": "Range",
   "flags.reason": "Reason",
+  "flags.remove_variants": "Remove variants",
   "flags.remove_variants_body":
     "Variants {keys} are removed in every environment. States that serve them must change first.",
   "flags.remove_variants_title": "Remove variants?",
@@ -341,7 +365,6 @@ export const en = {
   "flags.restore_help": "Archived {at}. Restoring brings it back unchanged.",
   "flags.restore_title": "Restore version {v} in {env}",
   "flags.restore_version": "Restore",
-  "flags.restore_version_of": "Restore version {v}",
   "flags.restored_done": "Flag restored",
   "flags.restored_version": "Version {v} restored as version {n}",
   "flags.review_body":
@@ -391,7 +414,6 @@ export const en = {
   "flags.server_only": "Server only",
   "flags.show_archived": "Show archived",
   "flags.show_changes": "Changes",
-  "flags.show_changes_of": "Changes in version {v}",
   "flags.snippet": "Use it in code",
   "flags.snippet_help": "With @ket/js and @ket/react.",
   "flags.snippet_js": "JavaScript",
@@ -752,6 +774,7 @@ export const en = {
   "nav.users": "Users",
   "nav.web": "Web analytics",
   "nav.webhooks": "Webhooks",
+  "op.confirm_title": "Run {op}?",
   "op.description":
     "Call any Op with a JSON input. The server checks your permissions and audits the call.",
   "op.input": "Input (JSON)",
@@ -778,10 +801,15 @@ export const en = {
   "palette.experiments": "Experiment: {name}",
   "palette.empty": "No results",
   "palette.entities": "Search results",
+  "palette.request": "Request",
+  "palette.request_id": "Open request {id}",
+  "palette.ray_logs": "Worker logs of ray {id}",
   "palette.event": "Event: {name}",
   "palette.flag": "Flag: {name}",
   "palette.flag_off": "Turn off flag {key} in {env}",
   "palette.flag_off_done": "Flag {key} is off in {env}",
+  "palette.turn_off": "Turn off",
+  "palette.turn_on": "Turn on",
   "palette.flag_on": "Turn on flag {key} in {env}",
   "palette.flag_on_done": "Flag {key} is on in {env}",
   "palette.insights": "Insight: {name}",
@@ -940,10 +968,13 @@ export const en = {
   "state.go_home": "Go home",
   "state.loading": "Loading",
   "state.no_access": "No access",
-  "state.no_access_body": "You do not have permission to see this. Ask an admin for access.",
+  "state.no_access_body": "Your role does not cover this. Ask an owner or admin for one that does.",
   "state.not_found": "Page not found",
   "state.not_found_body": "The page does not exist or you cannot open it.",
+  "state.reachable": "Ket answers again",
+  "state.reconnecting": "Trying again every few seconds.",
   "state.retry": "Retry",
+  "state.retry_now": "Try now",
   "switcher.all_projects": "All projects",
   "switcher.choose_env": "Environment",
   "switcher.env": "Environment: {name}",

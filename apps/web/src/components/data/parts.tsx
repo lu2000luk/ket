@@ -2,16 +2,8 @@
 // key/value list and a delete confirmation.
 
 import type { ReactNode } from "react";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { JsonInspector } from "@/components/ui/json-inspector";
 import {
   Select,
@@ -43,16 +35,23 @@ export function Choice({
   onChange,
   className,
   size,
+  disabled,
 }: {
   label: string;
   value: string;
   options: Option[];
   onChange: (value: string) => void;
   className?: string;
+  disabled?: boolean;
   size?: "sm" | "default";
 }) {
   return (
-    <Select items={options} value={value} onValueChange={(v) => onChange(String(v ?? ""))}>
+    <Select
+      items={options}
+      value={value}
+      disabled={disabled}
+      onValueChange={(v) => onChange(String(v ?? ""))}
+    >
       <SelectTrigger aria-label={label} size={size} className={cn("w-auto min-w-32", className)}>
         {options.some((o) => o.icon) ? <SelectIconValue items={options} /> : <SelectValue />}
       </SelectTrigger>
@@ -121,6 +120,7 @@ export function Confirm({
   action,
   onConfirm,
   loading,
+  typed,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -129,24 +129,21 @@ export function Confirm({
   action: string;
   onConfirm: () => void;
   loading?: boolean;
+  /** the name to type first: irreversible and large */
+  typed?: string;
 }) {
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogPopup>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline" />}>
-            {t("common.cancel")}
-          </AlertDialogClose>
-          <Button variant="destructive" loading={loading} onClick={onConfirm}>
-            {action}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogPopup>
-    </AlertDialog>
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      description={description}
+      confirmLabel={action}
+      onConfirm={onConfirm}
+      keepOpen
+      pending={loading}
+      typed={typed}
+    />
   );
 }
 

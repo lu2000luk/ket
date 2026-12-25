@@ -9,6 +9,16 @@
       "platforms": [
         "railway"
       ]
+    },
+    {
+      "default_enabled": true,
+      "description": "Cloudflare Worker and zone metrics pulled from Cloudflare's GraphQL Analytics API (28 \u00a715.2); no agent",
+      "filters": [],
+      "max_items": 0,
+      "name": "cloudflare",
+      "platforms": [
+        "cloudflare"
+      ]
     }
   ],
   "common_labels": [
@@ -319,6 +329,131 @@
       "prometheus": "railway_cost_estimated_USD",
       "stability": "development",
       "unit": "USD"
+    },
+    {
+      "collector": "cloudflare",
+      "default_interval_ms": 300000,
+      "description": "Requests a Worker answered, by status (success, clientDisconnected, scriptThrewException, exceededResources, internalError)",
+      "kind": "counter",
+      "labels": [
+        "cloudflare.account",
+        "cloudflare.script",
+        "cloudflare.status"
+      ],
+      "name": "cloudflare.worker.requests",
+      "platforms": [
+        "cloudflare"
+      ],
+      "prometheus": "cloudflare_worker_requests_total",
+      "stability": "development",
+      "unit": "{request}"
+    },
+    {
+      "collector": "cloudflare",
+      "default_interval_ms": 300000,
+      "description": "Requests a Worker failed",
+      "kind": "counter",
+      "labels": [
+        "cloudflare.account",
+        "cloudflare.script"
+      ],
+      "name": "cloudflare.worker.errors",
+      "platforms": [
+        "cloudflare"
+      ],
+      "prometheus": "cloudflare_worker_errors_total",
+      "stability": "development",
+      "unit": "{request}"
+    },
+    {
+      "collector": "cloudflare",
+      "default_interval_ms": 300000,
+      "description": "Requests a Worker sent with fetch, and to other Cloudflare services",
+      "kind": "counter",
+      "labels": [
+        "cloudflare.account",
+        "cloudflare.script"
+      ],
+      "name": "cloudflare.worker.subrequests",
+      "platforms": [
+        "cloudflare"
+      ],
+      "prometheus": "cloudflare_worker_subrequests_total",
+      "stability": "development",
+      "unit": "{request}"
+    },
+    {
+      "collector": "cloudflare",
+      "default_interval_ms": 300000,
+      "description": "CPU time per request of a Worker, quantile 0.5 and 0.99",
+      "kind": "gauge",
+      "labels": [
+        "cloudflare.account",
+        "cloudflare.script",
+        "quantile"
+      ],
+      "name": "cloudflare.worker.cpu_time",
+      "platforms": [
+        "cloudflare"
+      ],
+      "prometheus": "cloudflare_worker_cpu_time_microseconds",
+      "stability": "development",
+      "unit": "us"
+    },
+    {
+      "collector": "cloudflare",
+      "default_interval_ms": 300000,
+      "description": "Wall time per request of a Worker, quantile 0.5 and 0.99",
+      "kind": "gauge",
+      "labels": [
+        "cloudflare.account",
+        "cloudflare.script",
+        "quantile"
+      ],
+      "name": "cloudflare.worker.wall_time",
+      "platforms": [
+        "cloudflare"
+      ],
+      "prometheus": "cloudflare_worker_wall_time_microseconds",
+      "stability": "development",
+      "unit": "us"
+    },
+    {
+      "collector": "cloudflare",
+      "default_interval_ms": 300000,
+      "description": "Requests of end users to a zone, by status class (2xx, 4xx, ...)",
+      "kind": "counter",
+      "labels": [
+        "cloudflare.account",
+        "cloudflare.zone",
+        "http.response.status_class"
+      ],
+      "name": "cloudflare.zone.requests",
+      "platforms": [
+        "cloudflare"
+      ],
+      "prometheus": "cloudflare_zone_requests_total",
+      "stability": "development",
+      "unit": "{request}"
+    },
+    {
+      "collector": "cloudflare",
+      "default_interval_ms": 300000,
+      "description": "Security events of a zone, from its firewall event Logpush job",
+      "kind": "counter",
+      "labels": [
+        "cloudflare.account",
+        "cloudflare.zone",
+        "cloudflare.action",
+        "cloudflare.source"
+      ],
+      "name": "cloudflare.security.events",
+      "platforms": [
+        "cloudflare"
+      ],
+      "prometheus": "cloudflare_security_events_total",
+      "stability": "development",
+      "unit": "{event}"
     }
   ],
   "version": 1

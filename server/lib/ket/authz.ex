@@ -18,6 +18,7 @@ defmodule Ket.Authz do
   | `:script` | what its explicit `scopes` list (the deployment's granted capabilities) covers; never `:all`, never project-admin-only or org-level permissions, no specials but `messaging:send` (03 §9.4, R-28) |
   | `:share` | `insights:read` in its environment only (the token of a public link, `shares.view`, 08 §2.14) |
   | `:krm` | `monitors:read` and `monitors:write` in its environment only (a `ket_krm_` token on the agent API, 26 §9.2; `Ket.Ops` limits it to the agent Ops) |
+  | `:peer` (a `ket_shr_` key, 21 §8.2) | what `Ket.Ops.PeerGate` put in its `scopes` for this one call, in the share's projects and environments; never org-level or admin permissions, no specials but `pii:read` and `messaging:send` |
   | others (`pk`, `vk`) | nothing |
 
   Grants (`Ket.Keys.Grants`): a grant covers a check when its `perm` covers the permission (or its `role`'s matrix
@@ -35,7 +36,8 @@ defmodule Ket.Authz do
   # `integrations` (12 §2.4); later plans register theirs with their Ops
   @resources ~w(analytics insights cohorts sql events users computed crashes feedback surveys flags experiments scripts
     config secrets connectors jobs ai pipelines messaging offers audiences alerts compliance audit members instance
-    agent mcp projects keys artifacts issues releases dsr integrations backups ui ad_spend annotations monitors)
+    agent mcp projects keys artifacts issues releases dsr integrations backups ui ad_spend annotations monitors shares
+    legal)
   @actions ~w(read write delete deploy admin)
   # `mcp:connect`: a `pat`/`sat` may open an MCP session (07 §4.10, R-19); `dashboards:share`: public links and
   # embeds (08 §2.14)
@@ -43,9 +45,13 @@ defmodule Ket.Authz do
     audiences:sync instance:admin mcp:connect dashboards:share)
   # specials a script's capabilities can grant (03 §9.4)
   @script_specials ~w(messaging:send)
-  # granted only by org owner/admin (06 §10: audit:read and compliance:admin are org-level)
-  @org_only_resources ~w(members instance audit)
-  @org_only ~w(compliance:admin)
+  # granted only by org owner/admin (06 §10: audit:read and compliance:admin are org-level; 22 §24: `project_admin`
+  # reads and writes legal documents, sending, publishing, settings and deletes are the owner's and admins')
+  # 21 §13: shares give another instance access to the org's data, so they are org-only too
+  @org_only_resources ~w(members instance audit shares)
+  # specials a Ket share can carry (21 §8.1: `pii: raw`)
+  @peer_specials ~w(pii:read messaging:send)
+  @org_only ~w(compliance:admin legal:admin legal:delete)
   @roles ~w(owner admin member viewer project_admin developer analyst)
   @permissions for(r <- @resources, a <- @actions, do: "#{r}:#{a}") ++ @specials
 
@@ -68,7 +74,15 @@ defmodule Ket.Authz do
   @spec roles() :: [String.t()]
   def roles, do: @roles
 
-  @doc "Whether the permission's resource is org-level (`members`, `instance`, `audit`, `compliance:admin`)."
+  @doc "Whether an Op with `perm` can be shared with another Ket instance (21 §8.1): no org-level or admin one."
+  @spec shareable?(String.t()) :: boolean()
+  def shareable?(perm),
+    do:
+      not restricted?(perm) and not String.ends_with?(perm, ":admin") and
+        (perm not in @specials or perm in @peer_specials)
+
+  @doc "Whether the permission's resource is org-level (`members`, `instance`, `audit`, `shares`, `compliance:admin`, `legal:admin`,
+  `legal:delete`)."
   @spec org_level?(String.t()) :: boolean()
   def org_level?(perm), do: org_only?(perm)
 
@@ -216,14 +230,22 @@ defmodule Ket.Authz do
 
   # the scope check (explicit capability list) and env_ids (the invocation's environment) already ran; specials
   # (scripts:grant, data:export, ...) never go to a script, or `scripts:admin` would let one widen its own grants;
-  # except `messaging:send`, which only the `journeys`/`messaging` capabilities grant (R-28, 03 §9.4)
+  # except `messaging:send`, which only the `journeys`/`messaging` capabilities grant (R-28, 03 §9.4); `legal` is a
+  # capability of its own (22 §24), never beyond write
   defp kind_grants?(%Actor{kind: :script, scopes: scopes}, perm, res),
     do:
-      is_list(scopes) and res.project_id != nil and not restricted?(perm) and
+      is_list(scopes) and res.project_id != nil and
+        (not restricted?(perm) or perm in ~w(legal:read legal:write)) and
         (perm not in @specials or perm in @script_specials)
 
   # a public share link (08 §2.14, `KetWeb.OpsRouter`): only the read `shares.view` needs, in its environment
   defp kind_grants?(%Actor{kind: :share}, "insights:read", res), do: res.env_id != nil
+
+  # 21 §8.2: the gate set `scopes` to this call's permissions, `env_ids` are the share's; here its projects
+  defp kind_grants?(%Actor{kind: :peer, scopes: scopes, share: %{projects: projects}}, perm, res),
+    do:
+      is_list(scopes) and res.project_id != nil and
+        (projects == nil or res.project_id in projects) and shareable?(perm)
 
   defp kind_grants?(_actor, _perm, _res), do: false
 
@@ -237,7 +259,7 @@ defmodule Ket.Authz do
 
   # Only `project_admin` (and org owner/admin) get these: the plans give developer just flags/experiments/offers/
   # messaging write (05 §17) and issues/feedback/artifacts/releases/alerts write (06 §10), and analyst/viewer read.
-  @project_admin_only ~w(projects keys secrets compliance dsr backups)
+  @project_admin_only ~w(projects keys secrets compliance dsr backups legal)
 
   @doc """
   The built-in role matrix (01 §4.5). Org roles: `owner`, `admin` (everything), `member` (nothing by itself, its
@@ -246,7 +268,7 @@ defmodule Ket.Authz do
 
     * `project_admin`: everything but org-level permissions (05 §17 "project_admin gets everything"; 06 §10).
     * `developer`: read + write + deploy (05 §17 write, `messaging:write` but not `send`; 06 §10 write; no plan
-      grants delete), no `projects` write/admin, no `keys`/`secrets`/`compliance`/`dsr` (06 §7: `dsr:read|write`
+      grants delete), no `projects` write/admin, no `keys`/`secrets`/`compliance`/`dsr`/`legal` (06 §7: `dsr:read|write`
       is `project_admin`'s), no specials.
     * `analyst`: read (06 §10 "read perms") plus `experiments:write` (05 §17).
     * `viewer`: read.

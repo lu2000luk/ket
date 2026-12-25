@@ -3,6 +3,7 @@
 // drop-off, a retention cell). Insight pages reuse this with `source.kind = "insight"`.
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,7 +22,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation } from "@/lib/api";
 import type { Cohort, Rule } from "@/lib/data";
 import { t } from "@/lib/i18n";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export type CohortSource =
   | { kind: "rules"; rules: Rule[]; match?: "all" | "any" }
@@ -45,14 +46,14 @@ export function SaveCohortDialog({
   base: string;
 }) {
   const navigate = useNavigate();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const done = {
     onSuccess: (c: Cohort) => {
       toast.success(t("cohorts.created", { name: c.name }));
       onOpenChange(false);
       void navigate({ href: `${base}/cohorts/${encodeURIComponent(c.id)}` });
     },
-    onError: (e: Error) => setError(errorMessage(e)),
+    onError: (e: Error) => setError(e),
   };
   const create = useOpMutation<Cohort>("cohorts.create", done);
   const fromInsight = useOpMutation<Cohort>("cohorts.create_from_insight", done);
@@ -109,11 +110,7 @@ export function SaveCohortDialog({
                 </Field>
               </OptionalField>
             </OptionalFields>
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

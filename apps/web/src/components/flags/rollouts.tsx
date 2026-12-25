@@ -4,6 +4,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { Check, Plus, ShieldAlert, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { ConfirmDialog } from "@/components/insights/dialogs";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -27,7 +28,7 @@ import { Switch } from "@/components/ui/switch";
 import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { FULL, formatPercent, type Rule, toUnits } from "@/lib/flags";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Choice } from "./choice";
 import { useApprovalSent } from "./use-flag";
@@ -725,9 +726,7 @@ export function RolloutDialog({
             </section>
           )}
           {(preview.isError || save.isError) && (
-            <p role="alert" className="text-destructive-foreground text-sm">
-              {errorMessage(save.error ?? preview.error)}
-            </p>
+            <ErrorFix error={save.error ?? preview.error} className="text-sm" />
           )}
         </DialogPanel>
         <DialogFooter>

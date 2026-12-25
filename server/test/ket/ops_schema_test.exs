@@ -44,6 +44,8 @@ defmodule Ket.OpsSchemaTest do
     assert bad == []
   end
 
+  # loads every module: slow on a cold, busy machine
+  @tag timeout: 300_000
   test "schema module titles are unique (OpenAPI component names)" do
     titles =
       @ops

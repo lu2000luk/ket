@@ -19,6 +19,27 @@ export function viewShots(lists: Shot[]): Shot[] {
   const listOps = (route: string) => lists.find((s) => s.route === route)?.ops ?? {};
   const pages: Shot[] = [
     { area: "viewpages", name: "web", route: `${BASE}/web`, ops, waitFor: "Top pages" },
+    {
+      area: "viewpages",
+      name: "imported",
+      route: `${BASE}/web`,
+      ops: {
+        ...ops,
+        ...viewOps({
+          web: {
+            source: "project",
+            tiles: (
+              [
+                ["cap", "cap.overview", 12, 2],
+                ["countries", "cap.countries", 6, 4],
+                ["uptime", "uptime.monitors", 6, 4],
+              ] as const
+            ).map(([id, widget, w, h]) => ({ id, type: "widget", widget, w, h })),
+          },
+        }),
+      },
+      waitFor: "Checkout API",
+    },
     { area: "viewpages", name: "ai", route: `${BASE}/ai`, ops, waitFor: "Provider health" },
     {
       area: "viewpages",

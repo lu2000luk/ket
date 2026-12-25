@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Database } from "lucide-react";
 import { useState } from "react";
 import { fmtCompact, fmtRatio } from "@/components/charts/format";
+import { ErrorFix } from "@/components/error-fix";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
@@ -65,7 +66,7 @@ function Stats({ envId }: { envId: string }) {
     { staleTime: 0 },
   );
   if (q.isPending) return <Skeleton className="h-16 w-full" />;
-  if (q.isError) return <p className="text-destructive-foreground text-sm">{q.error.message}</p>;
+  if (q.isError) return <ErrorFix error={q.error} className="text-sm" />;
   return (
     <table className="w-full text-xs" aria-label={t("cache.stats")}>
       <thead>

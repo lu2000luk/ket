@@ -12,6 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { run } from "../ci/lib.mjs";
+import { unplan } from "./unplan.mjs";
 
 export const OUT_DIR = "docs/reference/scripts";
 export const DATA_FILE = "docs/reference/data/script-api.json";
@@ -158,7 +159,7 @@ export function exampleSources(root) {
       if (f.endsWith(".ts"))
         out.push({
           file: `packages/script-types/examples/${f}`,
-          text: readFileSync(join(exDir, f), "utf8"),
+          text: unplan(readFileSync(join(exDir, f), "utf8")),
         });
   const walk = (dir, rel) => {
     for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
@@ -337,7 +338,7 @@ function render({ sections, globals, version }) {
 
 /** Stale or extra pages under OUT_DIR as messages; with write=true, rewrites them instead. */
 export function generate(root, { write = false } = {}) {
-  const dts = readFileSync(join(root, "packages/script-types/index.d.ts"), "utf8");
+  const dts = unplan(readFileSync(join(root, "packages/script-types/index.d.ts"), "utf8"));
   const pages = render(model(dts));
   const dir = join(root, OUT_DIR);
   const problems = [];

@@ -1,0 +1,106 @@
+@@ proc/uptime
+10000.00 19000.00
+@@ proc/stat
+cpu  10 0 10 100 0 0 0 0 0 0
+cpu0 5 0 5 50 0 0 0 0 0 0
+cpu1 5 0 5 50 0 0 0 0 0 0
+btime 1733400000
+@@ sys/fs/cgroup/cgroup.controllers
+cpuset cpu io memory pids
+@@ run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1/config.json
+{"ociVersion":"1.2.0","annotations":{"io.kubernetes.cri.container-type":"container","io.kubernetes.cri.container-name":"app","io.kubernetes.cri.image-name":"docker.io/library/app:1.2","io.kubernetes.cri.sandbox-name":"web-7d9f","io.kubernetes.cri.sandbox-namespace":"shop"},"linux":{"cgroupsPath":"kubepods-burstable-pod1f.slice:cri-containerd:c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1","namespaces":[{"type":"pid"},{"type":"network","path":"/proc/4000/ns/net"}]}}
+@@ run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1/init.pid
+4100
+@@ proc/4100/stat
+4100 (app) S 1 4100 4100 0 -1 4194560 2210 0 3 0 1 1 0 0 20 0 1 0 900000 1 1 18446744073709551615 0 0 0
+@@ proc/4100/cgroup
+0::/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1f.slice/cri-containerd-c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1.scope
+@@ proc/4100/net/dev
+Inter-|   Receive |  Transmit
+ face |bytes packets errs drop fifo frame compressed multicast|bytes packets errs drop fifo colls carrier compressed
+    lo: 9 1 0 0 0 0 0 0 9 1 0 0 0 0 0 0
+  eth0: 1000 1 0 0 0 0 0 0 2000 1 0 0 0 0 0 0
+@@ sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1f.slice/cri-containerd-c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1.scope/cpu.stat
+usage_usec 5000000
+user_usec 1
+system_usec 1
+@@ sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1f.slice/cri-containerd-c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1.scope/memory.current
+300000000
+@@ sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1f.slice/cri-containerd-c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1.scope/memory.stat
+anon 1
+file 150000000
+inactive_file 100000000
+@@ sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1f.slice/cri-containerd-c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1.scope/memory.max
+536870912
+@@ sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1f.slice/cri-containerd-c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1.scope/cpu.max
+50000 100000
+@@ sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1f.slice/cri-containerd-c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1.scope/io.stat
+259:0 rbytes=4096 wbytes=8192 rios=1 wios=1 dbytes=0 dios=0
+259:1 rbytes=1 wbytes=1 rios=1 wios=1
+@@ sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1f.slice/cri-containerd-c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1.scope/cgroup.freeze
+0
+@@ run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2/config.json
+{"ociVersion":"1.2.0","annotations":{"io.kubernetes.cri.container-type":"sandbox","io.kubernetes.cri.container-name":"","io.kubernetes.cri.image-name":"docker.io/library/:1.2","io.kubernetes.cri.sandbox-name":"web-7d9f","io.kubernetes.cri.sandbox-namespace":"shop"},"linux":{"cgroupsPath":"x:y:z","namespaces":[{"type":"pid"},{"type":"network","path":"/proc/4000/ns/net"}]}}
+@@ run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2/init.pid
+4000
+@@ run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3/config.json
+{"ociVersion":"1.2.0","annotations":{"io.kubernetes.cri.container-type":"container","io.kubernetes.cri.container-name":"agent","io.kubernetes.cri.image-name":"docker.io/library/agent:1.2","io.kubernetes.cri.sandbox-name":"agent-x2","io.kubernetes.cri.sandbox-namespace":"shop"},"linux":{"cgroupsPath":"kubepods-burstable-pod1f.slice:cri-containerd:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3","namespaces":[{"type":"pid"}]}}
+@@ run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3/init.pid
+4200
+@@ proc/4200/stat
+4200 (agent) S 1 4200 4200 0 -1 4194560 2210 0 3 0 1 1 0 0 20 0 1 0 100000 1 1 18446744073709551615 0 0 0
+@@ proc/4200/cgroup
+0::/../../elsewhere
+@@ proc/4200/net/dev
+Inter-|   Receive |  Transmit
+ face |bytes packets errs drop fifo frame compressed multicast|bytes packets errs drop fifo colls carrier compressed
+    lo: 9 1 0 0 0 0 0 0 9 1 0 0 0 0 0 0
+  eth0: 7 1 0 0 0 0 0 0 7 1 0 0 0 0 0 0
+@@ sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1f.slice/cri-containerd-c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3.scope/cpu.stat
+usage_usec 1
+user_usec 1
+system_usec 1
+@@ sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1f.slice/cri-containerd-c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3.scope/memory.current
+1000
+@@ sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1f.slice/cri-containerd-c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3.scope/memory.stat
+anon 1
+file 0
+inactive_file 0
+@@ sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1f.slice/cri-containerd-c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3.scope/memory.max
+max
+@@ sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1f.slice/cri-containerd-c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3.scope/cpu.max
+max 100000
+@@ sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1f.slice/cri-containerd-c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3.scope/io.stat
+259:0 rbytes=0 wbytes=0 rios=1 wios=1 dbytes=0 dios=0
+259:1 rbytes=1 wbytes=1 rios=1 wios=1
+@@ sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1f.slice/cri-containerd-c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3.scope/cgroup.freeze
+0
+@@ run/containerd/io.containerd.runtime.v2.task/default/c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5/config.json
+{"ociVersion":"1.2.0","annotations":{"nerdctl/name":"cache"},"linux":{"cgroupsPath":"/default/c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5","namespaces":[{"type":"pid"},{"type":"network","path":"/proc/4000/ns/net"}]}}
+@@ run/containerd/io.containerd.runtime.v2.task/default/c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5/init.pid
+4300
+@@ proc/4300/stat
+4300 (redis) S 1 4300 4300 0 -1 4194560 2210 0 3 0 1 1 0 0 20 0 1 0 100000 1 1 18446744073709551615 0 0 0
+@@ sys/fs/cgroup/default/c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5/cpu.stat
+usage_usec 1
+user_usec 1
+system_usec 1
+@@ sys/fs/cgroup/default/c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5/memory.current
+2000
+@@ sys/fs/cgroup/default/c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5/memory.stat
+anon 1
+file 0
+inactive_file 0
+@@ sys/fs/cgroup/default/c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5/memory.max
+max
+@@ sys/fs/cgroup/default/c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5/cpu.max
+max 100000
+@@ sys/fs/cgroup/default/c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5/io.stat
+259:0 rbytes=0 wbytes=0 rios=1 wios=1 dbytes=0 dios=0
+259:1 rbytes=1 wbytes=1 rios=1 wios=1
+@@ sys/fs/cgroup/default/c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5/cgroup.freeze
+1
+@@ run/containerd/io.containerd.runtime.v2.task/moby/c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6/config.json
+{"ociVersion":"1.2.0","annotations":{},"linux":{"cgroupsPath":"system.slice:docker:c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6","namespaces":[{"type":"pid"},{"type":"network","path":"/proc/4000/ns/net"}]}}
+@@ run/containerd/io.containerd.runtime.v2.task/moby/c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6/init.pid
+4400

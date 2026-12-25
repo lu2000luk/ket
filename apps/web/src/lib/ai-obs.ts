@@ -480,7 +480,7 @@ export function fmtMs(ms: number | null | undefined): string {
 const bytesFmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
 export function fmtBytes(n: number | null | undefined): string {
   if (n == null) return "–";
-  const units = ["B", "KB", "MB", "GB"];
+  const units = ["B", "KB", "MB", "GB", "TB", "PB"];
   let v = n;
   let u = 0;
   while (v >= 1024 && u < units.length - 1) {

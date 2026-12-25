@@ -13,18 +13,6 @@ defmodule Ket.Integrations.Obs.Loki do
   alias Ket.Obs.Query
 
   @label ~r/\A[a-zA-Z_][a-zA-Z0-9_]{0,255}\z/
-  @severities %{
-    "trace" => 1,
-    "debug" => 5,
-    "info" => 9,
-    "information" => 9,
-    "warn" => 13,
-    "warning" => 13,
-    "error" => 17,
-    "err" => 17,
-    "fatal" => 21,
-    "critical" => 21
-  }
   @level_labels ~w(level detected_level severity_text severity)
 
   @matrix %{
@@ -125,7 +113,7 @@ defmodule Ket.Integrations.Obs.Loki do
       "time_ns" => Otlp.int(ts) || 0,
       "service" => all["service_name"] || all["job"] || "unknown_service",
       "severity_text" => level,
-      "severity_number" => Map.get(@severities, String.downcase(level), 0),
+      "severity_number" => Common.severity_number(level),
       "body" => line,
       "trace_id" => Otlp.hex(all["trace_id"] || all["traceid"]),
       "span_id" => Otlp.hex(all["span_id"] || all["spanid"]),
@@ -191,8 +179,8 @@ defmodule Ket.Integrations.Obs.Loki do
     case Common.get(inst, "loki/api/v1/query_range", params) do
       {:ok, %{"data" => %{"result" => streams}}} ->
         all = records(streams)
-        kept = Enum.filter(all, &severity?(&1, q))
-        logs = kept |> sort(q.direction) |> Enum.take(q.limit) |> Enum.map(&view/1)
+        kept = Enum.filter(all, &Common.severity?(&1["severity_number"], q))
+        logs = kept |> sort(q.direction) |> Enum.take(q.limit) |> Enum.map(&Common.log_view/1)
 
         {:ok,
          %{
@@ -220,27 +208,8 @@ defmodule Ket.Integrations.Obs.Loki do
     end
   end
 
-  defp severity?(r, q) do
-    n = r["severity_number"]
-
-    (q.min_severity == nil or n >= q.min_severity) and
-      (q.max_severity == nil or n <= q.max_severity)
-  end
-
   defp sort(rs, "forward"), do: Enum.sort_by(rs, & &1["time_ns"])
   defp sort(rs, _), do: Enum.sort_by(rs, & &1["time_ns"], :desc)
-
-  defp view(r),
-    do: %{
-      "time_ns" => r["time_ns"],
-      "service" => r["service"],
-      "severity_number" => r["severity_number"],
-      "severity_text" => r["severity_text"],
-      "body" => r["body"],
-      "trace_id" => r["trace_id"],
-      "span_id" => r["span_id"],
-      "attributes" => r["attributes"]
-    }
 
   @doc "The LogQL of a `log_search` (values quoted, label names checked, never pasted)."
   def logql(%Query.LogSearch{} = q) do

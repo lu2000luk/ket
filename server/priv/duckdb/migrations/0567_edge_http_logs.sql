@@ -33,5 +33,8 @@ CREATE TABLE IF NOT EXISTS {database}.edge_http_logs
   "tx_bytes"         UBIGINT DEFAULT 0,
   "edge_only"        UTINYINT DEFAULT 0,
   "retention_days"   USMALLINT DEFAULT 0,
+  "cache_status"     VARCHAR DEFAULT '',
+  "security_action"  VARCHAR DEFAULT '',
+  "worker_script"    VARCHAR DEFAULT '',
   PRIMARY KEY ("edge_request_id")
 );

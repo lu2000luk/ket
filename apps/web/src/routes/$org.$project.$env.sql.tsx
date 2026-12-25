@@ -19,7 +19,6 @@ import {
   CircleAlert,
   Code,
   Download,
-  Ellipsis,
   FilePlus2,
   Gauge,
   LayoutDashboard,
@@ -51,6 +50,7 @@ import {
   AddToDashboardDialog,
   type DashboardCandidate,
 } from "@/components/dashboards/add-to-dashboard";
+import { ErrorFix, FixSteps } from "@/components/error-fix";
 import { ExportMenu } from "@/components/exports/export-menu";
 import { EntityIconButton } from "@/components/icons/icon-picker";
 import { FilterList } from "@/components/insights/filters";
@@ -77,22 +77,15 @@ import type { EditorHandle } from "@/components/sql/sql-editor";
 import { NoAccess } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CodeBlock } from "@/components/ui/code-block";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { JsonInspector } from "@/components/ui/json-inspector";
 import { Kbd } from "@/components/ui/kbd";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Progress } from "@/components/ui/progress";
 import {
   Select,
@@ -107,6 +100,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { shortcutText } from "@/lib/actions";
 import { ApiError, useApi, useOpMutation, useOpQuery } from "@/lib/api";
+import { explainError } from "@/lib/errors";
 import { type ExportTarget, withoutEnv } from "@/lib/exports";
 import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { editorContext, schemaLines, useInsertTarget } from "@/lib/insert-target";
@@ -942,9 +936,7 @@ function SqlWorkspace() {
         <TabsPanel value="sql" className="p-3">
           {translated ? (
             <div className="flex flex-col gap-2">
-              <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted p-3 font-mono text-mono">
-                {translated.sql}
-              </pre>
+              <CodeBlock label="SQL" text={translated.sql} className="whitespace-pre-wrap" />
               <p className="text-meta text-muted-foreground">
                 {t("sql.referenced_views", {
                   views: translated.referenced_views.join(", ") || "—",
@@ -955,9 +947,7 @@ function SqlWorkspace() {
               )}
             </div>
           ) : result?.sql ? (
-            <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted p-3 font-mono text-mono">
-              {result.sql}
-            </pre>
+            <CodeBlock label="SQL" text={result.sql} className="whitespace-pre-wrap" />
           ) : (
             <ResultNote text={t("sql.translate_hint", { dialect: rawLabel })} />
           )}
@@ -1079,6 +1069,7 @@ function SqlWorkspace() {
     <Page>
       <div className="flex flex-col gap-4">
         <PageHeader
+          loading={!!search.insight && insightQ.isPending}
           icon={
             current && (
               <EntityIconButton
@@ -1126,33 +1117,28 @@ function SqlWorkspace() {
                   {current ? t("sql.save") : t("sql.save_ellipsis")}
                 </Button>
               )}
-              {canWrite && current && (
-                <Menu>
-                  <MenuTrigger
-                    render={
-                      <Button variant="ghost" size="icon" aria-label={t("sql.more_actions")} />
-                    }
-                  >
-                    <Ellipsis aria-hidden />
-                  </MenuTrigger>
-                  <MenuPopup align="end">
-                    <MenuItem
-                      onClick={() =>
-                        setAdding({ candidate: current as unknown as DashboardCandidate })
-                      }
-                    >
-                      <LayoutDashboard aria-hidden />
-                      {t("dash.add_to_ellipsis")}
-                    </MenuItem>
-                    <MenuSeparator />
-                    <MenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
-                      <Trash2 aria-hidden />
-                      {t("sql.delete")}
-                    </MenuItem>
-                  </MenuPopup>
-                </Menu>
-              )}
             </>
+          }
+          overflow={
+            canWrite && current
+              ? [
+                  {
+                    id: "add",
+                    label: t("dash.add_to_ellipsis"),
+                    icon: <LayoutDashboard aria-hidden />,
+                    onSelect: () =>
+                      setAdding({ candidate: current as unknown as DashboardCandidate }),
+                  },
+                  {
+                    id: "delete",
+                    label: t("sql.delete"),
+                    icon: <Trash2 aria-hidden />,
+                    destructive: true,
+                    confirm: "dialog",
+                    onSelect: () => setDeleteOpen(true),
+                  },
+                ]
+              : []
           }
         />
         <Tabs value={mode} onValueChange={(v) => void (v === "builder" ? toBuilder() : toSql())}>
@@ -1162,11 +1148,14 @@ function SqlWorkspace() {
           </TabsList>
         </Tabs>
       </div>
+      {!!search.insight && insightQ.isPending && <div aria-busy="true" />}
       {search.insight && insightQ.isError && (
         <Alert variant="error">
           <CircleAlert aria-hidden />
           <AlertTitle>{t("sql.open_failed")}</AlertTitle>
-          <AlertDescription>{errorMessage(insightQ.error)}</AlertDescription>
+          <AlertDescription>
+            <ErrorFix error={insightQ.error} className="text-sm" />
+          </AlertDescription>
         </Alert>
       )}
       {loaded && search.insight === loaded.id && !isSqlInsight(loaded) && (
@@ -1550,11 +1539,7 @@ function SqlWorkspace() {
                       })}
                     </span>
                   )}
-                  {aux.error != null && (
-                    <p role="alert" className="text-destructive-foreground">
-                      {errorMessage(aux.error)}
-                    </p>
-                  )}
+                  {aux.error != null && <ErrorFix error={aux.error} />}
                 </div>
               )}
             </Panel>
@@ -1579,28 +1564,20 @@ function SqlWorkspace() {
         pending={create.isPending || update.isPending}
         error={create.error ?? update.error}
       />
-      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("sql.delete_title", { name: current?.name ?? "" })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {current?.view_name
-                ? t("sql.delete_view_body", { name: current.view_name })
-                : t("sql.delete_body")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button variant="destructive" onClick={del} loading={remove.isPending}>
-              {t("sql.delete")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={t("sql.delete_title", { name: current?.name ?? "" })}
+        description={
+          current?.view_name
+            ? t("sql.delete_view_body", { name: current.view_name })
+            : t("sql.delete_body")
+        }
+        confirmLabel={t("sql.delete")}
+        onConfirm={del}
+        keepOpen
+        pending={remove.isPending}
+      />
       <AddToDashboardDialog
         insight={adding?.candidate ?? null}
         viz={adding?.viz as Record<string, unknown> | undefined}
@@ -1653,9 +1630,7 @@ function NotFit({
           </AlertDescription>
         )}
       </Alert>
-      <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted p-3 font-mono text-mono">
-        {notFit.query}
-      </pre>
+      <CodeBlock label="SQL" text={notFit.query} className="whitespace-pre-wrap" />
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" onClick={onEdit}>
           <Code aria-hidden />
@@ -1693,8 +1668,10 @@ function RunError({
       <AlertTitle>{t("sql.failed")}</AlertTitle>
       <AlertDescription>
         <p className="whitespace-pre-wrap font-mono text-mono">{errorMessage(error)}</p>
-        {error instanceof ApiError && error.code === "invalid_input" && (
+        {error instanceof ApiError && error.code === "invalid_input" ? (
           <p className="text-sm">{t("sql.raw_hint", { dialect: rawLabel })}</p>
+        ) : (
+          <FixSteps explained={explainError(error)} />
         )}
         {onFix && (
           <Button variant="outline" size="xs" className="self-start" onClick={onFix}>

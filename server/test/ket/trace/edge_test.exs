@@ -2,7 +2,8 @@ defmodule Ket.Trace.EdgeTest do
   # #566 (27 §9): Railway's edge headers on request traces. Trust through the `railway` proxy preset (an edge peer is
   # recorded, a private-network peer is ignored), parsing and normalizing, the edge queue time with skew and its
   # clamp, the node facts, root span and resource attributes, and a request trace expression on edge.queue_ms that
-  # keeps the right fixture requests through the real request path. Changes the node's Railway and proxy config and
+  # keeps the right fixture requests through the real request path. #583 (28 §13.1, §13.3): the same for Cloudflare's
+  # headers and the `ket-edge-ray` claim of a Worker. Changes the node's Railway and proxy config and
   # the instance trace settings: not async.
   use Ket.RepoCase, async: false
 
@@ -12,6 +13,9 @@ defmodule Ket.Trace.EdgeTest do
 
   @edge_peer {203, 0, 113, 9}
   @private_peer {10, 0, 0, 5}
+  # in 104.16.0.0/13 of Cloudflare's published ranges
+  @cloudflare_peer {104, 16, 1, 9}
+  @ray "8f3a1c2d4e5f6071-FRA"
   @node %{replica_id: "rep-1", region: "us-west2", deployment_id: "dep-1"}
 
   setup do
@@ -144,6 +148,86 @@ defmodule Ket.Trace.EdgeTest do
     assert Edge.columns(nil).replica_id == ""
   end
 
+  describe "Cloudflare (28 §13.1)" do
+    test "cf-ray, cf-worker and x-request-start count from a Cloudflare peer only" do
+      trust_cloudflare!()
+      start = now_ns()
+
+      h = [
+        {"cf-ray", @ray},
+        {"cf-worker", "example.com"},
+        {"cf-connecting-ip", "198.51.100.20"},
+        # the transform rule of the guide: `t=<seconds>.<milliseconds>`
+        {"x-request-start", "t=#{(div(start, 1_000_000) - 120) / 1000}"}
+      ]
+
+      edge = Ket.Proxy.resolve(@cloudflare_peer, h)
+      assert "cloudflare" in edge.presets
+
+      assert %{
+               edge_kind: "cloudflare",
+               edge_request_id: @ray,
+               edge_region: "FRA",
+               edge_queue_us: q,
+               skew: false,
+               worker: "example.com"
+             } = read = Edge.read(edge.presets, h, start)
+
+      assert_in_delta q, 120_000, 1
+
+      assert %{
+               "cloudflare.ray_id" => @ray,
+               "cloudflare.colo" => "FRA",
+               "cloudflare.worker" => "example.com",
+               "ket.edge.queue_us" => ^q
+             } = attrs = Edge.attrs(read)
+
+      refute Map.has_key?(attrs, "railway.request_id")
+      assert %{"edge.kind" => "cloudflare", "edge.region" => "FRA"} = Edge.vars(read)
+
+      # anyone can send the header: another peer's ray id is ignored
+      for peer <- [@edge_peer, @private_peer] do
+        presets = Ket.Proxy.resolve(peer, h).presets
+        refute "cloudflare" in presets
+        assert Edge.read(presets, h, start) == nil
+      end
+
+      # Cloudflare in front of Railway: its edge saw the client
+      assert %{edge_kind: "cloudflare"} =
+               Edge.read(["railway", "cloudflare"], h ++ headers(div(start, 1_000_000)), start)
+    end
+
+    test "invalid values are dropped" do
+      start = now_ns()
+
+      for bad <- [
+            "",
+            "8F3A1C2D4E5F6071",
+            "8f3a1c2d4e5f607",
+            @ray <> "x",
+            "8f3a1c2d4e5f6071-fra\n"
+          ],
+          do: assert(Edge.read(["cloudflare"], [{"cf-ray", bad}], start) == nil)
+
+      assert %{edge_region: "", worker: "", queue?: false} =
+               Edge.read(
+                 ["cloudflare"],
+                 [{"cf-ray", "8f3a1c2d4e5f6071"}, {"cf-worker", "<b>"}],
+                 start
+               )
+
+      assert Edge.caller_ray([{"ket-edge-ray", @ray}]) == @ray
+      assert Edge.caller_ray([{"ket-edge-ray", "req_1"}]) == nil
+      assert Edge.caller_ray([{"cf-ray", @ray}]) == nil
+    end
+  end
+
+  defp trust_cloudflare! do
+    boot = Application.get_env(:ket, :boot, [])
+    Application.put_env(:ket, :boot, Keyword.put(boot, :trusted_proxies, ["cloudflare"]))
+    on_exit(fn -> Application.put_env(:ket, :boot, boot) end)
+  end
+
   describe "through the request path" do
     setup do
       ref = :telemetry_test.attach_event_handlers(self(), [[:ket, :trace, :kept]])
@@ -193,6 +277,23 @@ defmodule Ket.Trace.EdgeTest do
 
       assert root.attrs["railway.replica_id"] == "rep-1" and
                root.attrs["ket.edge.queue_us"] >= 2_000_000
+    end
+
+    test "ket-edge-ray links the Worker's request from any peer", %{ref: ref} do
+      {:ok, _, _} =
+        Settings.update(:instance, %{percent: 100, expression: "response.status == 404"})
+
+      id =
+        request(@private_peer, [
+          {"ket-edge-ray", @ray},
+          {"cf-ray", "0000000000000000-AMS"}
+        ])
+
+      assert_received {[:ket, :trace, :kept], ^ref, _, %{trace: %{request_id: ^id} = kept}}
+      assert ("cloudflare_ray:" <> @ray) in kept.links
+      # a claim, not an edge: the forged cf-ray is nowhere
+      assert kept.edge == nil
+      refute hd(kept.spans).attrs["cloudflare.ray_id"]
     end
   end
 end

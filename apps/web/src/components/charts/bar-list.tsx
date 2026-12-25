@@ -3,6 +3,7 @@
 // tabular figures, and an optional second value (a share, a conversion) sits before it. Plain HTML, so it scales to
 // any tile width and reads well with a screen reader as a list.
 import { fmtCompact, fmtNumber } from "./format";
+import { PointMenu, pointIndex } from "./point-menu";
 
 export interface BarRow {
   label: string;
@@ -25,7 +26,20 @@ export function BarList({
 }) {
   const max = maxIn ?? Math.max(...rows.map((r) => r.value ?? 0), 0);
   return (
-    <figure aria-label={label} className="m-0 flex min-w-0 flex-col gap-1">
+    <PointMenu
+      render={<figure />}
+      aria-label={label}
+      className="m-0 flex min-w-0 flex-col gap-1"
+      point={(at) => {
+        const r = rows[pointIndex(at) ?? -1];
+        return (
+          r && {
+            title: r.label,
+            values: r.value == null ? [] : [{ label: r.label, text: fmtNumber(r.value) }],
+          }
+        );
+      }}
+    >
       <ul className="flex flex-col gap-1">
         {rows.map((r, i) => {
           const pct = max > 0 && r.value != null ? Math.max((r.value / max) * 100, 0.5) : 0;
@@ -33,6 +47,7 @@ export function BarList({
             <li
               // biome-ignore lint/suspicious/noArrayIndexKey: rows are positional (labels may repeat)
               key={i}
+              data-point={i}
               className="relative flex h-8 min-w-0 items-center gap-3 overflow-hidden rounded-md px-2 text-body"
               title={r.value == null ? r.label : `${r.label}: ${fmtNumber(r.value)}`}
             >
@@ -54,6 +69,6 @@ export function BarList({
           );
         })}
       </ul>
-    </figure>
+    </PointMenu>
   );
 }

@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { anchors, checkDocs, docFiles } from "../check-docs.mjs";
 import { checkSnippets } from "../check-snippets.mjs";
+import { cell, generate as krmPages } from "../gen-krm-ref.mjs";
 import { anchor, apiData, generate, model } from "../gen-script-ref.mjs";
+import { unplan } from "../unplan.mjs";
 
 const fx = fileURLToPath(new URL("./fixtures/", import.meta.url));
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
@@ -96,4 +99,30 @@ declare global {
     { source: "docs/a.md", code: 'const h = utils.hash("x");\nlog(h);' },
   ]);
   assert.deepEqual(g.members[0].examples, []);
+});
+
+test("unplan drops plan citations and keeps the rest", () => {
+  assert.equal(
+    unplan(
+      "/** 22 §10.5: linear (R-35; planned, #318). */\nx: 1; // 04 §15.3\ny; // (KEX, 05 §3) RFC 6749 §5.2\n",
+    ),
+    "/** linear (planned). */\nx: 1;\ny; // (KEX) RFC 6749 §5.2\n",
+  );
+  assert.equal(unplan("a (02 §9.6, §10.9; 05 §8.6) (OD-61, b) (c, OD-69: d)"), "a (b) (c: d)");
+});
+
+test("gen-krm-ref: cells drop plan references and escape; every config key and metric is on its page", () => {
+  assert.equal(
+    cell("Storage (26 §7.3) (kept, 26 §12.2) `<a>` | <b>"),
+    "Storage (kept) `<a>` \\| &lt;b>",
+  );
+  const pages = krmPages(repo);
+  const [config, metrics] = Object.values(pages);
+  assert.ok(!config.includes("§") && !config.includes("[object"));
+  const schema = JSON.parse(readFileSync(`${repo}packages/krm/config.schema.json`, "utf8"));
+  for (const key of Object.keys(schema.properties)) assert.ok(config.includes(`\`${key}`), key);
+  const catalog = JSON.parse(readFileSync(`${repo}packages/krm/catalog.json`, "utf8"));
+  for (const m of catalog.metrics) assert.ok(metrics.includes(`| \`${m.name}\` |`), m.name);
+  for (const [path, text] of Object.entries(pages))
+    assert.equal(readFileSync(`${repo}${path}`, "utf8").replaceAll("\r\n", "\n"), text, path);
 });

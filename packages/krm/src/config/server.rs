@@ -5,17 +5,24 @@
 //! The JSON Schema generated from these types (`krm config schema`) is committed as `packages/krm/config.schema.json`
 //! and embedded by the server (#551); a test keeps it equal to the types.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::custom::{self, ChecksConfig, ExecConfig, LogsConfig, OtlpLocalConfig, ScrapeConfig};
 use super::dur::Dur;
+use super::runtimes::{self, RuntimeTarget};
 use crate::filter::{self, Filter};
 use crate::semconv::{self, Kind};
 
 pub const MIN_INTERVAL: Dur = Dur::ms(100);
 pub const MAX_INTERVAL: Dur = Dur::hours(1);
+/// Upper bounds of what a config may ask for.
+const MAX_ITEMS: u32 = 10_000;
+const MAX_GPU_PROCESSES: u32 = 1_000;
+const MAX_PORTS: usize = 1_024;
 
 /// Full configuration of one monitor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -23,6 +30,10 @@ pub const MAX_INTERVAL: Dur = Dur::hours(1);
 pub struct ServerConfig {
     /// Built-in collectors (26 §4.3); every one can be switched off, re-timed and filtered.
     pub collectors: Collectors,
+    /// Language runtimes to read (26 §6). Detection lists what runs; only a target here is read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 256))]
+    pub runtimes: Vec<RuntimeTarget>,
     /// How often a batch is sent (1s..10m).
     pub flush_interval: Dur,
     /// A batch also flushes at this many series.
@@ -51,6 +62,7 @@ impl Default for ServerConfig {
     fn default() -> Self {
         Self {
             collectors: Collectors::default(),
+            runtimes: Vec::new(),
             flush_interval: Dur::secs(10),
             max_batch_series: 2000,
             max_batch_bytes: 1 << 20,
@@ -78,8 +90,22 @@ pub struct Collectors {
     pub uptime: CollectorConfig,
     pub temperature: CollectorConfig,
     pub fds: CollectorConfig,
+    pub processes: ProcessesConfig,
+    pub process_watch: ProcessWatchConfig,
+    pub containers: ContainersConfig,
+    pub gpu: GpuConfig,
+    pub battery: CollectorConfig,
+    pub systemd: CollectorConfig,
+    pub windows_services: CollectorConfig,
+    pub tcp: TcpConfig,
     #[serde(rename = "self")]
     pub self_: CollectorConfig,
+    pub exec: ExecConfig,
+    pub scrape: ScrapeConfig,
+    pub checks: ChecksConfig,
+    pub logs: LogsConfig,
+    pub otlp_local: OtlpLocalConfig,
+    pub runtimes: RuntimesConfig,
 }
 
 impl Collectors {
@@ -92,10 +118,38 @@ impl Collectors {
             "uptime" => &self.uptime,
             "temperature" => &self.temperature,
             "fds" => &self.fds,
+            "processes" => &self.processes.base,
+            "process_watch" => &self.process_watch.base,
+            "containers" => &self.containers.base,
+            "gpu" => &self.gpu.base,
+            "battery" => &self.battery,
+            "systemd" => &self.systemd,
+            "windows_services" => &self.windows_services,
+            "tcp" => &self.tcp.base,
             "self" => &self.self_,
+            "exec" => &self.exec.base,
+            "scrape" => &self.scrape.base,
+            "checks" => &self.checks.base,
+            "logs" => &self.logs.base,
+            "otlp_local" => &self.otlp_local.base,
+            "runtimes" => &self.runtimes.base,
             _ => return None,
         })
     }
+}
+
+/// The `runtimes` collector: detection, and the interval of targets that set none [15s].
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct RuntimesConfig {
+    #[serde(flatten)]
+    pub base: CollectorConfig,
+    /// List the language runtimes on the machine [true].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detect: Option<bool>,
+    /// How often the list is refreshed (10s..1h) [1m].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detect_interval: Option<Dur>,
 }
 
 /// One collector. Unset fields take the catalog defaults.
@@ -110,12 +164,145 @@ pub struct CollectorConfig {
     /// Longest a run may take before it counts as missed [80 % of the interval].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deadline: Option<Dur>,
-    /// Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`).
+    /// Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the
+    /// processes of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = 10000))]
+    pub max_items: Option<u32>,
+    /// Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`,
+    /// `processes`, `containers`, …: the catalog lists each collector's).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub filters: BTreeMap<String, FilterSpec>,
     /// Per-metric settings by metric name.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub metrics: BTreeMap<String, MetricConfig>,
+}
+
+/// The `processes` collector: the `top_n` processes using most CPU and the `top_n` using most memory.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct ProcessesConfig {
+    #[serde(flatten)]
+    pub base: CollectorConfig,
+    /// How many processes to report by CPU, and how many by memory (1..100) [10].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = 100))]
+    pub top_n: Option<u32>,
+    /// Command lines on `process.info` [off]. They often hold secrets: `redacted` masks values after `=`,
+    /// password-style flags and URL credentials as well as it can; `full` sends them as they are.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cmdline: Option<CmdlineMode>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum CmdlineMode {
+    #[default]
+    Off,
+    Redacted,
+    Full,
+}
+
+/// The `process_watch` collector: processes watched by name (26 §4.4). Off until a watch exists.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct ProcessWatchConfig {
+    #[serde(flatten)]
+    pub base: CollectorConfig,
+    /// Watches (at most 100, unique names).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 100))]
+    pub watches: Vec<Watch>,
+}
+
+/// One named watch: `krm.watch.up` is 1 while at least one process matches.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Watch {
+    /// The `watch` label.
+    #[schemars(length(min = 1, max = 64))]
+    pub name: String,
+    pub r#match: WatchMatch,
+    /// `sum` adds all matching processes into one series, `each` keeps one series per process [sum].
+    #[serde(default)]
+    pub aggregate: WatchAggregate,
+    /// Labels `krm.watch.up` with `alert_if_absent="true"`, which Ket's "Watched process down" alert rule selects.
+    #[serde(default)]
+    pub alert_if_absent: bool,
+}
+
+/// What a process must have; every field that is set must match. Patterns are globs, or regexes written `/…/`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct WatchMatch {
+    /// Executable path, or its file name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exe: Option<String>,
+    /// Process name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Whole command line, arguments joined by spaces (read on the machine, never sent).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cmdline: Option<String>,
+    /// Owner.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
+    /// Path of a file that holds the process id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pidfile: Option<String>,
+    /// systemd unit (Linux); `.service` may be left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub systemd_unit: Option<String>,
+    /// Container name (Linux; needs the `containers` collector).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub container: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum WatchAggregate {
+    #[default]
+    Sum,
+    Each,
+}
+
+/// The `containers` collector.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct ContainersConfig {
+    #[serde(flatten)]
+    pub base: CollectorConfig,
+    /// Docker or Podman API endpoints (`unix:///path`, `npipe://name` or `http://host:port`) [the usual sockets].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 16))]
+    pub sockets: Vec<String>,
+    /// Container labels to add to every series as `container.label.<key>`: globs, or regexes written `/…/` [none].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 32))]
+    pub labels: Vec<String>,
+}
+
+/// The `gpu` collector.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct GpuConfig {
+    #[serde(flatten)]
+    pub base: CollectorConfig,
+    /// Most processes reported per GPU, by GPU memory (1..1000) [50].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = 1000))]
+    pub max_processes: Option<u32>,
+}
+
+/// The `tcp` collector.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct TcpConfig {
+    #[serde(flatten)]
+    pub base: CollectorConfig,
+    /// Local ports to count connections for, by state (at most 1024) [none].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 1024), inner(range(min = 1)))]
+    pub ports: Vec<u16>,
 }
 
 /// Globs, or regexes written `/…/`; `exclude` wins; an empty `include` keeps everything. A set list replaces the
@@ -422,6 +609,25 @@ pub struct ResolvedCollector {
     pub filters: BTreeMap<&'static str, Filter>,
     pub max_items: usize,
     pub metrics: Vec<ResolvedMetric>,
+    /// The whole collector config, for the options only one collector has.
+    pub options: Arc<Collectors>,
+    /// What the `runtimes` collector reads (empty for the others).
+    pub runtimes: RuntimesPlan,
+}
+
+#[derive(Debug, Clone)]
+pub struct RuntimesPlan {
+    pub targets: Vec<RuntimeTarget>,
+    /// Interval of a target that sets none.
+    pub interval: Dur,
+    /// How often runtimes are detected.
+    pub detect: Option<Dur>,
+}
+
+impl RuntimesPlan {
+    fn none() -> Self {
+        Self { targets: Vec::new(), interval: Dur::secs(15), detect: None }
+    }
 }
 
 impl ResolvedCollector {
@@ -431,18 +637,36 @@ impl ResolvedCollector {
 }
 
 impl ServerConfig {
+    fn runtimes_plan(&self) -> RuntimesPlan {
+        let c = &self.collectors.runtimes;
+        RuntimesPlan {
+            targets: self.runtimes.clone(),
+            interval: c.base.interval.unwrap_or(Dur::secs(15)),
+            detect: c.detect.unwrap_or(true).then(|| c.detect_interval.unwrap_or(Dur::mins(1))),
+        }
+    }
+
     /// Every collector of the catalog with its effective settings. Call [`ServerConfig::validate`] first: patterns
     /// that fail to compile resolve to "accept everything".
     pub fn resolve(&self) -> Vec<ResolvedCollector> {
+        let options = Arc::new(self.collectors.clone());
+        let plan = self.runtimes_plan();
+        let own = plan.targets.iter().map(|t| t.interval.unwrap_or(plan.interval));
+        // the collector runs as often as its most frequent target and paces the others itself
+        let runtimes_tick = own.chain(plan.detect).min();
         semconv::COLLECTORS
             .iter()
             .map(|def| {
                 let cc = self.collectors.get(def.name).cloned().unwrap_or_default();
-                let enabled = cc.enabled.unwrap_or(def.default_enabled);
+                let configured = custom::configured(&self.collectors, def.name);
+                let runtimes = def.name == "runtimes";
+                let enabled =
+                    configured && cc.enabled.unwrap_or(def.default_enabled) && (!runtimes || runtimes_tick.is_some());
                 let metrics: Vec<ResolvedMetric> = semconv::metrics_of(def.name)
                     .map(|m| {
                         let mc = cc.metrics.get(m.name).cloned().unwrap_or_default();
-                        let interval = mc.interval.or(cc.interval).unwrap_or(Dur(m.default_interval_ms));
+                        let common = if runtimes { runtimes_tick } else { cc.interval };
+                        let interval = mc.interval.or(common).unwrap_or(Dur(m.default_interval_ms));
                         let window = match mc.aggregate {
                             Some(Aggregate::Window) => Some((
                                 mc.window.unwrap_or(self.flush_interval),
@@ -479,8 +703,10 @@ impl ServerConfig {
                     tick,
                     deadline,
                     filters,
-                    max_items: def.max_items,
+                    max_items: cc.max_items.map_or(def.max_items, |n| n as usize),
                     metrics,
+                    options: options.clone(),
+                    runtimes: if runtimes { plan.clone() } else { RuntimesPlan::none() },
                 }
             })
             .collect()
@@ -554,6 +780,14 @@ impl ServerConfig {
             }
         }
         self.validate_collectors(&mut err);
+        runtimes::validate(&self.runtimes, &mut err);
+        let r = &self.collectors.runtimes;
+        if r.detect_interval.is_some_and(|v| !(Dur::secs(10)..=Dur::hours(1)).contains(&v)) {
+            err("collectors.runtimes.detect_interval".into(), "must be between 10s and 1h".into());
+        }
+        if r.base.interval.is_some_and(|v| v < Dur::secs(1)) {
+            err("collectors.runtimes.interval".into(), "must be at least 1s".into());
+        }
         errs
     }
 
@@ -565,6 +799,16 @@ impl ServerConfig {
                 && !(MIN_INTERVAL..=MAX_INTERVAL).contains(&iv)
             {
                 err(format!("{base}.interval"), "must be between 100ms and 1h".into());
+            }
+            match cc.max_items {
+                Some(_) if def.max_items == 0 => {
+                    let instead = if def.name == "processes" { ": use top_n" } else { "" };
+                    err(format!("{base}.max_items"), format!("the {} collector has no such limit{instead}", def.name));
+                }
+                Some(n) if !(1..=MAX_ITEMS).contains(&n) => {
+                    err(format!("{base}.max_items"), format!("must be between 1 and {MAX_ITEMS}"));
+                }
+                _ => {}
             }
             for (dim, spec) in &cc.filters {
                 if !def.filters.iter().any(|f| f.dimension == dim) {
@@ -597,6 +841,11 @@ impl ServerConfig {
                 }
             }
         }
+        self.validate_options(err);
+        custom::validate(&self.collectors, err);
+        if let Err(e) = custom::missing_secret(&self.transport) {
+            err("transport.otlp.headers".into(), e);
+        }
         // interval rules on the resolved values, so collector-level intervals are checked per metric too
         for rc in self.resolve() {
             if let Some(dl) = self.collectors.get(rc.name).and_then(|c| c.deadline)
@@ -620,6 +869,78 @@ impl ServerConfig {
                     _ => {}
                 }
             }
+        }
+    }
+}
+
+impl ServerConfig {
+    fn validate_options(&self, err: &mut impl FnMut(String, String)) {
+        let c = &self.collectors;
+        if c.processes.top_n.is_some_and(|n| !(1..=100).contains(&n)) {
+            err("collectors.processes.top_n".into(), "must be between 1 and 100".into());
+        }
+        if c.gpu.max_processes.is_some_and(|n| !(1..=MAX_GPU_PROCESSES).contains(&n)) {
+            err("collectors.gpu.max_processes".into(), format!("must be between 1 and {MAX_GPU_PROCESSES}"));
+        }
+        if c.process_watch.watches.len() > 100 {
+            err("collectors.process_watch.watches".into(), "at most 100 watches".into());
+        }
+        let mut names = BTreeSet::new();
+        for (i, w) in c.process_watch.watches.iter().enumerate() {
+            let path = format!("collectors.process_watch.watches.{i}");
+            if w.name.is_empty() || w.name.len() > 64 || w.name.contains('\0') {
+                err(format!("{path}.name"), "must be 1 to 64 bytes".into());
+            } else if !names.insert(&w.name) {
+                err(format!("{path}.name"), format!("another watch is named {:?}", w.name));
+            }
+            let m = &w.r#match;
+            let patterns = [
+                ("exe", &m.exe),
+                ("name", &m.name),
+                ("cmdline", &m.cmdline),
+                ("user", &m.user),
+                ("systemd_unit", &m.systemd_unit),
+                ("container", &m.container),
+            ];
+            if m.pidfile.is_none() && patterns.iter().all(|(_, p)| p.is_none()) {
+                err(
+                    format!("{path}.match"),
+                    "set at least one of exe, name, cmdline, user, pidfile, systemd_unit or container".into(),
+                );
+            }
+            for (key, p) in patterns {
+                match p.as_deref() {
+                    Some("") => err(format!("{path}.match.{key}"), "empty pattern".into()),
+                    Some(p) => {
+                        if let Err(e) = filter::check_pattern(p) {
+                            err(format!("{path}.match.{key}"), e);
+                        }
+                    }
+                    None => {}
+                }
+            }
+            if m.pidfile.as_deref().is_some_and(|p| p.is_empty() || p.contains('\0')) {
+                err(format!("{path}.match.pidfile"), "must be a file path".into());
+            }
+            if m.container.is_some() && c.containers.base.enabled == Some(false) {
+                err(format!("{path}.match.container"), "needs the containers collector, which is off".into());
+            }
+        }
+        for (i, sock) in c.containers.sockets.iter().enumerate() {
+            if let Err(e) = crate::collect::docker::Endpoint::parse(sock) {
+                err(format!("collectors.containers.sockets.{i}"), e);
+            }
+        }
+        for (i, p) in c.containers.labels.iter().enumerate() {
+            if let Err(e) = filter::check_pattern(p) {
+                err(format!("collectors.containers.labels.{i}"), e);
+            }
+        }
+        if c.tcp.ports.len() > MAX_PORTS {
+            err("collectors.tcp.ports".into(), format!("at most {MAX_PORTS} ports"));
+        }
+        if c.tcp.ports.contains(&0) {
+            err("collectors.tcp.ports".into(), "ports are 1 to 65535".into());
         }
     }
 }
@@ -738,6 +1059,44 @@ mod tests {
         ] {
             assert!(errs.contains(needle), "missing {needle} in\n{errs}");
         }
+    }
+
+    #[test]
+    fn collector_options() {
+        assert!(!ServerConfig::default().resolve().iter().any(|c| c.name == "process_watch" && c.enabled));
+        let c = cfg(serde_json::json!({"collectors": {
+            "processes": {"top_n": 0, "interval": "30s", "cmdline": "redacted"},
+            "process_watch": {"watches": [
+                {"name": "db", "match": {"exe": "/usr/lib/postgresql/*/bin/postgres"}, "aggregate": "each"},
+                {"name": "db", "match": {"name": "/a(/"}},
+                {"name": "none", "match": {}},
+                {"name": "web", "match": {"container": "web"}}
+            ]},
+            "containers": {"enabled": false, "sockets": ["unix:///run/podman/podman.sock", "tcp://x"]},
+            "tcp": {"ports": [443, 0], "max_items": 5},
+            "systemd": {"max_items": 700}, "gpu": {"max_items": 0, "max_processes": 2000}
+        }}));
+        let errs = c.validate().join("\n");
+        for needle in [
+            "processes.top_n",
+            "watches.1.name: another watch",
+            "watches.1.match.name: bad regex",
+            "watches.2.match: set at least one",
+            "watches.3.match.container: needs the containers collector",
+            "containers.sockets.1",
+            "tcp.ports",
+            "tcp.max_items: the tcp collector has no such limit",
+            "gpu.max_items: must be between",
+            "gpu.max_processes",
+        ] {
+            assert!(errs.contains(needle), "missing {needle} in\n{errs}");
+        }
+        assert!(!errs.contains("sockets.0") && !errs.contains("watches.0"), "{errs}");
+        let r = c.resolve();
+        assert!(r.iter().any(|c| c.name == "process_watch" && c.enabled));
+        assert_eq!(r.iter().find(|c| c.name == "processes").unwrap().tick, Dur::secs(30));
+        let max = |n: &str| r.iter().find(|c| c.name == n).unwrap().max_items;
+        assert_eq!((max("systemd"), max("containers")), (700, 500));
     }
 
     #[test]

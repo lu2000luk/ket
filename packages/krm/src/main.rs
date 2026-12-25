@@ -1,6 +1,6 @@
 //! `krm`: the KetResourceMonitor CLI (26 §11.1).
 
-use std::io::Read;
+use std::io::{IsTerminal, Read};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -56,6 +56,9 @@ enum Cmd {
         /// Only this collector
         #[arg(long)]
         collector: Option<String>,
+        /// Use the monitor's config from Ket instead of the local one (its commands, scrapes and checks)
+        #[arg(long)]
+        effective: bool,
     },
     /// Show or empty the offline buffer (while the agent is stopped)
     Buffer {
@@ -117,6 +120,9 @@ enum ServiceCmd {
         /// Also delete krm.toml, the buffer and the saved token
         #[arg(long)]
         purge: bool,
+        /// Do not ask before --purge deletes
+        #[arg(long, short)]
+        yes: bool,
         #[command(flatten)]
         how: InitArgs,
     },
@@ -182,7 +188,11 @@ enum BufferCmd {
     /// Size, batches, oldest age and drops
     Stats,
     /// Delete every buffered batch
-    Clear,
+    Clear {
+        /// Do not ask
+        #[arg(long, short)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -229,7 +239,7 @@ fn main() -> ExitCode {
         }
         Cmd::Config { cmd: ConfigCmd::Validate { path } } => validate(path.as_deref().or(cli.config.as_deref())),
         Cmd::Config { cmd: ConfigCmd::Print { effective } } => print(cli.config.as_deref(), effective),
-        Cmd::Test { collector } => test(cli.config.as_deref(), collector.as_deref()),
+        Cmd::Test { collector, effective } => test(cli.config.as_deref(), collector.as_deref(), effective),
         Cmd::Buffer { cmd } => buffer_cmd(cli.config.as_deref(), &cmd),
         Cmd::Run { parent_watch, foreground: _, windows_service } => {
             if windows_service {
@@ -244,7 +254,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("krm: {e}");
+            eprintln!("krm: {}", krm::hint::with_fix(&e));
             ExitCode::FAILURE
         }
     }
@@ -267,20 +277,34 @@ fn print(path: Option<&std::path::Path>, effective: bool) -> Result<(), String> 
         print!("{}", b.to_masked_toml());
         return Ok(());
     }
-    let (cfg, report, label) = match b.endpoint()? {
+    let (mut cfg, report, label) = match b.endpoint()? {
         Endpoint::Standalone => config::local_effective(&b)?,
         _ => {
             let (cfg, report) = runtime(1)?.block_on(agent::fetch_config(&b))?;
             (cfg, report, "server")
         }
     };
+    config::custom::mask(&mut cfg);
     let sources = config::overrides::sources(&cfg, label, &report);
+    let mut cfg = serde_json::json!(cfg);
+    config::runtimes::mask_secrets(&mut cfg);
     println!("{}", pretty(&serde_json::json!({"config": cfg, "sources": sources, "overrides": report})));
     Ok(())
 }
 
 fn runtime(threads: usize) -> Result<tokio::runtime::Runtime, String> {
     tokio::runtime::Builder::new_multi_thread().worker_threads(threads).enable_all().build().map_err(|e| e.to_string())
+}
+
+/// Asks on a terminal before something is lost; without one (a script) the command itself is the decision.
+fn confirm(question: &str) -> Result<(), String> {
+    if !std::io::stdin().is_terminal() {
+        return Ok(());
+    }
+    eprint!("{question} [y/N] ");
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line).map_err(|e| e.to_string())?;
+    if matches!(line.trim(), "y" | "Y" | "yes") { Ok(()) } else { Err("nothing was deleted".into()) }
 }
 
 fn buffer_cmd(path: Option<&std::path::Path>, cmd: &BufferCmd) -> Result<(), String> {
@@ -293,8 +317,11 @@ fn buffer_cmd(path: Option<&std::path::Path>, cmd: &BufferCmd) -> Result<(), Str
         BufferCmd::Stats => {
             println!("{}", pretty(&serde_json::json!({"stats": buf.stats(scheduler::now_ms()), "recovered": rec})));
         }
-        BufferCmd::Clear => {
+        BufferCmd::Clear { yes } => {
             let n = buf.len();
+            if n > 0 && !yes {
+                confirm(&format!("Delete {n} batches Ket has not received yet? This cannot be undone."))?;
+            }
             buf.clear().map_err(|e| e.to_string())?;
             println!("cleared {n} batches");
         }
@@ -302,9 +329,13 @@ fn buffer_cmd(path: Option<&std::path::Path>, cmd: &BufferCmd) -> Result<(), Str
     Ok(())
 }
 
-fn test(path: Option<&std::path::Path>, only: Option<&str>) -> Result<(), String> {
+fn test(path: Option<&std::path::Path>, only: Option<&str>, effective: bool) -> Result<(), String> {
     let b = load(path)?;
-    let (cfg, _, _) = config::local_effective(&b)?;
+    let cfg = match b.endpoint()? {
+        Endpoint::Standalone => config::local_effective(&b)?.0,
+        _ if effective => runtime(1)?.block_on(agent::fetch_config(&b))?.0,
+        _ => config::local_effective(&b)?.0,
+    };
     if let Some(name) = only
         && semconv::collector(name).is_none()
     {
@@ -368,7 +399,10 @@ fn service_cmd(config: Option<&std::path::Path>, cmd: ServiceCmd) -> Result<(), 
             };
             finish(&service::install(init, &layout, &opts, existing)?, how.print)
         }
-        ServiceCmd::Uninstall { purge, how } => {
+        ServiceCmd::Uninstall { purge, yes, how } => {
+            if purge && !yes && !how.print {
+                confirm("Delete krm.toml, the saved token and the buffered data of this machine too?")?;
+            }
             let init = init_of(&how)?;
             finish(&service::uninstall(init, &Layout::new(init, &env), config, purge), how.print)
         }
@@ -482,7 +516,7 @@ fn run(path: Option<&std::path::Path>, parent_watch: bool, external: Option<Stop
     let monitor = b.monitor_name();
     let host_name = sysinfo::System::host_name().unwrap_or_else(|_| monitor.clone());
     let rt = runtime(cfg.agent.worker_threads.into())?;
-    rt.block_on(async move {
+    let result = rt.block_on(async move {
         let (stop, shutdown) = external.unwrap_or_else(|| {
             let (stop, shutdown) = tokio::sync::watch::channel(false);
             (Arc::new(stop), shutdown)
@@ -519,5 +553,8 @@ fn run(path: Option<&std::path::Path>, parent_watch: bool, external: Option<Stop
         let opts = agent::Options::new(&b, host, host_name);
         eprintln!("krm {}: monitor {monitor}", krm::VERSION);
         agent::run(b, opts, shutdown).await
-    })
+    });
+    // dropping the runtime would wait for a read that hangs
+    rt.shutdown_timeout(Duration::from_secs(1));
+    result
 }

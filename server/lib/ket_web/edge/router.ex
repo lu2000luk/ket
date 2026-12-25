@@ -3,7 +3,8 @@ defmodule KetWeb.Edge.Router do
   The edge router (01 §2.3, 02 §6.1): plain `Plug.Router`, no sessions, CSRF or parsers. Ingest endpoints
   (02 §5.1) read the raw body and hand it to `Ket.Ingest.ingest/1`; `/f/v1` is `KetWeb.Edge.Flags`, `/c/v1`
   `KetWeb.Edge.Computed`, incoming webhooks `KetWeb.Edge.Hooks`, the two `/ofrep/v1` evaluate routes
-  `KetWeb.Edge.OFREP`, `/otlp/v1/{traces,logs,metrics}` `KetWeb.Edge.Otlp`, the referral and tracked-link redirects `/r/<code>` and
+  `KetWeb.Edge.OFREP`, `/otlp/v1/{traces,logs,metrics}` `KetWeb.Edge.Otlp`, Cloudflare Logpush
+  `/logpush/v1/<dataset>` `KetWeb.Edge.Logpush`, the referral and tracked-link redirects `/r/<code>` and
   `/l/<slug>` `KetWeb.Edge.Redirect`, the custom UI files `/u/v1/<key>/<file>` `KetWeb.Edge.UiFiles`.
 
   Every response carries `ket-request-id`, `x-request-id` and `traceresponse` (`KetWeb.RequestId`, 13 §12.1), and
@@ -14,6 +15,7 @@ defmodule KetWeb.Edge.Router do
   alias Ket.Cluster.Drain
   alias Ket.{Error, Ingest}
   alias Ket.Ingest.{Compat, Inflight}
+  alias Ket.Peering.Push
 
   alias KetWeb.Edge.{
     Computed,
@@ -22,6 +24,7 @@ defmodule KetWeb.Edge.Router do
     Flags,
     FlagStream,
     Hooks,
+    Logpush,
     OFREP,
     Otlp,
     Redirect,
@@ -109,6 +112,9 @@ defmodule KetWeb.Edge.Router do
   # OpenTelemetry OTLP/HTTP (12 §6.2): protobuf or JSON, its own body limits
   post("/otlp/v1/:signal" when signal in ~w(traces logs metrics), do: Otlp.call(conn, signal))
 
+  # Cloudflare Logpush (28 §10): NDJSON, gzipped, its own body limits
+  post("/logpush/v1/:dataset", do: Logpush.call(conn, dataset))
+
   post("/ofrep/v1/evaluate/flags", do: OFREP.call(conn, nil))
   post("/ofrep/v1/evaluate/flags/:key", do: OFREP.call(conn, key))
 
@@ -172,7 +178,7 @@ defmodule KetWeb.Edge.Router do
 
     # a draining node (SIGTERM, 08 §6) takes no new batches: the SDK retries on another node
     with :ok <- draining(),
-         {:ok, auth} <- Ingest.early_auth(token, endpoint, client_ip(conn)),
+         {:ok, auth} <- early_auth(conn, token, endpoint),
          {conn, after_ack} <- Inflight.run(fn -> do_ingest(conn, endpoint, token, auth) end) do
       # the answer is out: identity, the live tail and the rest of the fan-out are post-response work (13 §15.4)
       Ket.Trace.phase(:post_response)
@@ -185,6 +191,13 @@ defmodule KetWeb.Edge.Router do
       {:error, %Error{} = e} ->
         close(conn, e)
     end
+  end
+
+  # another Ket instance pushes events with its share key (21 §9.4)
+  defp early_auth(conn, token, endpoint) do
+    if endpoint == :batch and Push.token?(token),
+      do: Push.authenticate(token, "events", client_ip(conn), header(conn, "ket-peer-instance")),
+      else: Ingest.early_auth(token, endpoint, client_ip(conn))
   end
 
   defp draining do

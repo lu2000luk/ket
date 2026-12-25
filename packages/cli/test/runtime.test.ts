@@ -297,11 +297,26 @@ test("ket dev re-runs ket types on --types-interval: prints changes only, report
       until: Promise.resolve(),
     });
     assert.equal(bad, 1);
-    assert.match(err, /--types-interval takes seconds/);
+    assert.match(err, /--types-interval is not a number of seconds\n {2}Fix: /);
   } finally {
     delete process.env.KET_TOKEN;
     await srv.close();
   }
+});
+
+test("the emulator checks ketPeers per peer and obs, and mocks one Op of one peer", async () => {
+  const world = new World();
+  world.ops = { "ket_peers.op:partner:flags.list": { flags: [] }, "obs.query": { partial: false } };
+  const run = (capabilities: Record<string, unknown>, op: string, args: Record<string, unknown>) =>
+    runOp({ world, trace: newTrace(), hook: "crash.report", capabilities }, op, args);
+  const caps = { ketPeers: { partner: "read" }, obs: "read" };
+  const list = { peer: "partner", op: "flags.list" };
+  assert.deepEqual(await run(caps, "ket_peers.op", list), { ok: true, data: { flags: [] } });
+  assert.deepEqual(await run(caps, "obs.query", {}), { ok: true, data: { partial: false } });
+  assert.equal((await run(caps, "ket_peers.op", { ...list, op: "flags.get" })).ok, false);
+  const other = await run(caps, "ket_peers.op", { ...list, peer: "other" });
+  assert.match(JSON.stringify(other), /ketPeers: \{ \\"other\\": \\"read\\" \}/);
+  assert.match(JSON.stringify(await run({}, "obs.query", {})), /obs: \\"read\\"/);
 });
 
 test("the emulator keeps flag overrides and setState like the server's flags ops", async () => {

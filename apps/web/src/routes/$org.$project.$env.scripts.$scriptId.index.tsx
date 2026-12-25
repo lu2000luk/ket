@@ -19,12 +19,23 @@ import {
   Trash2,
   TriangleAlert,
 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type FormEvent,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AgentHelper, canUseHelper } from "@/components/agent/helper";
 import { UnifiedDiff } from "@/components/agent/parts";
 import type { AgentWorkspace, HelperSuggestion } from "@/components/agent/workspace";
+import { useForgeBranch, useForgeLinks } from "@/components/forges/source-banner";
 import { DeployDialog } from "@/components/scripts/deploy-dialog";
 import { CodeEditor } from "@/components/scripts/editor-loader";
+import { ExternalForm, useScriptSources } from "@/components/scripts/external-form";
 import { useBase } from "@/components/scripts/parts";
 import { TestPanel } from "@/components/scripts/test-panel";
 import { useScript } from "@/components/scripts/use-script";
@@ -67,11 +78,13 @@ import {
   branchRoutes,
   buildVersion,
   type Diagnostic,
+  EXTERNAL_FILE,
   envBranch,
   hookExample,
   isEnvBranch,
   languageOf,
   type Out,
+  parseExternal,
   parseHookId,
   type ScriptVersion,
   scriptDir,
@@ -81,6 +94,11 @@ import {
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+
+// the repository's commit dialog: only a refused save needs it here
+const CommitDialog = lazy(() =>
+  import("@/components/git/edit").then((m) => ({ default: m.CommitDialog })),
+);
 
 export const Route = createFileRoute("/$org/$project/$env/scripts/$scriptId/")({
   // `deploy` opens the deploy dialog (the invocations page's "Deploy" empty-state action); `hook` starts an empty
@@ -308,6 +326,10 @@ function EditorPage() {
   const [creatingBranch, setCreatingBranch] = useState(false);
   /** the head the working copy is based on: Save sends it as `parent`, so a moved branch answers 409 */
   const [baseHead, setBaseHead] = useState<string | undefined>();
+  // why the last save was refused: the commit dialog opens on it
+  const [failure, setFailure] = useState<ApiError | null>(null);
+  const links = useForgeLinks();
+  const onForge = useForgeBranch(branch);
   const resetFor = useRef<string | null>(null);
 
   const files = useMemo(() => {
@@ -344,6 +366,15 @@ function EditorPage() {
   });
   const current =
     active && active in files ? active : (paths.find((p) => /^index\.[jt]s$/.test(p)) ?? paths[0]);
+
+  // a script another tool runs has one file: a form over it, or the file itself (12 §5.1)
+  const external = script.data?.runtime === "external";
+  const [view, setView] = useState<"form" | "json">("form");
+  const form = external && view === "form" && EXTERNAL_FILE in files;
+  // no file list beside the form, also while the form's file loads
+  const alone = external && view === "form" && (!loaded.data || form);
+  const manifest = external ? parseExternal(files[EXTERNAL_FILE] ?? "") : null;
+  const sources = useScriptSources(external);
 
   // the column beside the code: Tests or the agent helper (remembered per viewer)
   const [side, setSideState] = useState<Side>(loadSide);
@@ -424,6 +455,11 @@ function EditorPage() {
     return v;
   }
 
+  const commitFiles = () => [
+    ...changed.map((p) => ({ path: `${dir}/${p}`, content: files[p] })),
+    ...removed.map((p) => ({ path: `${dir}/${p}`, delete: true })),
+  ];
+
   async function save(e?: FormEvent) {
     e?.preventDefault();
     if (!dirty) return;
@@ -434,37 +470,43 @@ function EditorPage() {
         branch,
         message: message || t("editor.default_message", { slug }),
         ...(baseHead ? { parent: baseHead } : {}),
-        files: [
-          ...changed.map((p) => ({ path: `${dir}/${p}`, content: files[p] })),
-          ...removed.map((p) => ({ path: `${dir}/${p}`, delete: true })),
-        ],
+        files: commitFiles(),
       });
       setMessage("");
-      // drop what was just committed; edits typed while saving stay
-      const saved = { ...files };
-      // the new head's files are what was just committed: seed them so the editor never falls back to the old head
-      if (res.commit?.sha && loaded.data)
-        qc.setQueryData(["script-files", project.id, branch, dir, res.commit.sha], {
-          ...loaded.data,
-          exists: true,
-          files: saved,
-        });
-      setEdits((x) => Object.fromEntries(Object.entries(x).filter(([p, v]) => saved[p] !== v)));
-      setDeleted((d) => d.filter((p) => !removed.includes(p)));
-      setBaseHead(res.commit?.sha ?? undefined);
-      toast.success(
-        t("editor.saved", { branch, sha: shortSha(res.commit?.sha) }),
-        (res.messages ?? []).join("\n") || undefined,
-      );
-      await refs.refetch();
-      await invalidateOp(qc, "scripts.get");
+      // the branch did not move: the edits and the head they started from stay
+      if (toast.pullRequest(res.forge)) return;
+      const url = links.commit(res.forge?.sha);
+      const said = t("editor.saved", { branch, sha: shortSha(res.commit?.sha) });
+      if (url)
+        toast.action(said, t("forge.commit_link"), () => window.open(url, "_blank", "noopener"));
+      else toast.success(said, (res.messages ?? []).join("\n") || undefined);
+      await committed(res);
       if (res.deploy_request_id)
         void navigate({ href: `${base}/deploy-requests/${res.deploy_request_id}` });
     } catch (err) {
-      toast.error(err, t("editor.save_failed"));
+      // the branch moved, or its forge refused it: the dialog has the ways out
+      if (err instanceof ApiError && err.status === 409 && err.details?.reason) setFailure(err);
+      else toast.error(err, t("editor.save_failed"));
     } finally {
       setSaving(false);
     }
+  }
+
+  /** What was just committed to this branch is no edit any more; edits typed while saving stay. */
+  async function committed(res: Out<"git_commits.create">) {
+    const now = { ...files };
+    // the new head's files are what was just committed: seed them so the editor never falls back to the old head
+    if (res.commit?.sha && loaded.data)
+      qc.setQueryData(["script-files", project.id, branch, dir, res.commit.sha], {
+        ...loaded.data,
+        exists: true,
+        files: now,
+      });
+    setEdits((x) => Object.fromEntries(Object.entries(x).filter(([p, v]) => now[p] !== v)));
+    setDeleted((d) => d.filter((p) => !removed.includes(p)));
+    setBaseHead(res.commit?.sha ?? undefined);
+    await refs.refetch();
+    await invalidateOp(qc, "scripts.get");
   }
 
   async function createBranch(e: FormEvent) {
@@ -527,6 +569,29 @@ function EditorPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
+      {failure && (
+        <Suspense>
+          <CommitDialog
+            refName={branch}
+            base={baseHead}
+            changes={commitFiles()}
+            defaultMessage={t("editor.default_message", { slug })}
+            message={message}
+            failure={failure}
+            onClose={() => setFailure(null)}
+            onDone={(to, res) => {
+              setFailure(null);
+              setMessage("");
+              if (to === branch) return void committed(res);
+              // the edits went to the other branch: go there with them saved
+              setEdits({});
+              setDeleted([]);
+              void refs.refetch();
+              void navigate({ to: ".", search: { branch: to }, ignoreBlocker: true });
+            }}
+          />
+        </Suspense>
+      )}
       <form className="flex min-w-0 flex-wrap items-center gap-2" onSubmit={save}>
         <Select
           items={choices.map((b) => ({ value: b, label: b }))}
@@ -626,12 +691,16 @@ function EditorPage() {
                 size="sm"
                 variant="outline"
                 disabled={!dirty}
+                // its label changes once the branch's rules on the forge are known
+                className={onForge.source ? "min-w-40" : undefined}
                 loading={saving}
                 tooltip={t("editor.save_hint")}
                 shortcut="save"
               >
                 <Save aria-hidden />
-                {t("editor.save", { count: pending })}
+                {onForge.protected && onForge.source?.protected === "pull_request"
+                  ? t("forge.open_pr")
+                  : t("editor.save", { count: pending })}
               </Button>
             </>
           )}
@@ -673,16 +742,23 @@ function EditorPage() {
         </Alert>
       )}
       <div className="grid min-w-0 grid-cols-1 content-start gap-4 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <div className="grid min-h-[560px] min-w-0 grid-cols-1 overflow-hidden rounded-xl border bg-card lg:h-[min(calc(100dvh-17rem),46rem)] xl:h-[calc(100dvh-17rem)] lg:grid-cols-[13rem_minmax(0,1fr)]">
+        <div
+          className={cn(
+            "grid min-h-[560px] min-w-0 grid-cols-1 overflow-hidden rounded-xl border bg-card lg:h-[min(calc(100dvh-17rem),46rem)] xl:h-[calc(100dvh-17rem)]",
+            !alone && "lg:grid-cols-[13rem_minmax(0,1fr)]",
+            script.isPending && "invisible",
+          )}
+        >
           <section
             aria-label={t("editor.files")}
-            className="flex max-h-56 min-w-0 flex-col border-b bg-muted lg:max-h-none lg:border-e lg:border-b-0"
+            hidden={alone}
+            className="flex max-h-56 min-w-0 flex-col border-b bg-muted lg:max-h-none lg:border-e lg:border-b-0 [&[hidden]]:hidden"
           >
             <div className="flex h-9 shrink-0 items-center justify-between border-b ps-3 pe-1.5">
               <h2 className="font-medium text-micro text-muted-foreground uppercase tracking-wide">
                 {t("editor.files")}
               </h2>
-              {writable && (
+              {writable && !external && (
                 <Button
                   size="icon-xs"
                   variant="ghost"
@@ -734,13 +810,13 @@ function EditorPage() {
                           </>
                         )}
                       </button>
-                      {writable && (
+                      {writable && p !== EXTERNAL_FILE && (
                         <Button
                           size="icon-xs"
                           variant="ghost"
                           aria-label={t("editor.delete_file", { path: p })}
                           title={t("editor.delete_file", { path: p })}
-                          className="absolute end-0.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
+                          className="absolute end-0.5 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
                           onClick={() => deleteFile(p)}
                         >
                           <Trash2 aria-hidden />
@@ -790,18 +866,38 @@ function EditorPage() {
                   {!writable && (
                     <span className="text-muted-foreground">{t("editor.read_only")}</span>
                   )}
-                  <span className="ms-auto hidden items-center gap-1 text-muted-foreground sm:flex">
-                    <Kbd>Ctrl</Kbd>
-                    <Kbd>S</Kbd>
-                    {t("editor.save_hint")}
-                  </span>
+                  {external ? (
+                    <Tabs
+                      className="ms-auto"
+                      value={view}
+                      onValueChange={(v) => setView(v === "json" ? "json" : "form")}
+                    >
+                      <TabsList variant="segmented" size="sm" aria-label={t("ext.view")}>
+                        <TabsTab value="form">{t("ext.view_form")}</TabsTab>
+                        <TabsTab value="json">{t("ext.view_json")}</TabsTab>
+                      </TabsList>
+                    </Tabs>
+                  ) : (
+                    <span className="ms-auto hidden items-center gap-1 text-muted-foreground sm:flex">
+                      <Kbd>Ctrl</Kbd>
+                      <Kbd>S</Kbd>
+                      {t("editor.save_hint")}
+                    </span>
+                  )}
                 </>
               ) : (
                 <span className="text-muted-foreground">{t("editor.code")}</span>
               )}
             </div>
             <div className="min-h-0 flex-1">
-              {current !== undefined ? (
+              {form ? (
+                <ExternalForm
+                  value={files[EXTERNAL_FILE] ?? ""}
+                  onChange={(v) => setEdits((x) => ({ ...x, [EXTERNAL_FILE]: v }))}
+                  readOnly={!writable}
+                  onOpenJson={() => setView("json")}
+                />
+              ) : current !== undefined ? (
                 <CodeEditor
                   root={`${dir}@${branch}`}
                   path={current}
@@ -897,8 +993,8 @@ function EditorPage() {
                   </span>
                 </span>
               ) : (
-                <span className="min-w-0 truncate" title={t("editor.not_built")}>
-                  {t("editor.not_built")}
+                <span className="min-w-0 truncate">
+                  {t(external ? "ext.not_built" : "editor.not_built")}
                 </span>
               )}
               {errors > 0 && (
@@ -950,6 +1046,14 @@ function EditorPage() {
                     .join("\n")
                 }
                 bare={helper}
+                external={
+                  external
+                    ? {
+                        hooks: manifest?.hooks.map((h) => h.id).filter(Boolean) ?? [],
+                        n8n: sources.one(manifest?.external.integration)?.kind === "n8n",
+                      }
+                    : undefined
+                }
               />
             </div>
             {helper && (

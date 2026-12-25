@@ -18,7 +18,7 @@ GET /api/v1/environments/{env_id}/agent/settings
 | Confirmation | never |
 | MCP tool | [`agent_settings_get`](../../mcp/agent.md#agent_settings_get) |
 
-The models behind the agent's modes in this environment (OD-66): smart and fast (the member picks one per run)
+The models behind the agent's modes in this environment: smart and fast (the member picks one per run)
 and small (titles, summaries). Each is a reserved model alias (ket.agent.smart, ket.agent.fast,
 ket.agent.small): source alias when mapped here, default when it uses the first connected provider's default
 (Anthropic claude-opus-5-5 / claude-sonnet-5-5, OpenAI sol-6.2 / terra-6.1, Gemini gemini-4-neon /

@@ -4,6 +4,7 @@
 
 import { Mail, MessageSquare, Plus, Trash2, Webhook } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { EntityIcon, WithIcon } from "@/components/icons/entity-icon";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,7 @@ import {
   toCron,
   weekdayLabel,
 } from "@/lib/reports";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 interface DraftDelivery {
@@ -188,7 +189,7 @@ export function ReportEditor({
 }) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(report, defaultDashboard));
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the sheet opens
   useEffect(() => {
     if (open) {
@@ -255,7 +256,7 @@ export function ReportEditor({
       onSaved?.(saved);
       onClose();
     } catch (err) {
-      setFailure(errorMessage(err));
+      setFailure(err);
     }
   }
 
@@ -273,9 +274,11 @@ export function ReportEditor({
             <SheetTitle>{report ? t("reports.editor_edit") : t("reports.editor_new")}</SheetTitle>
           </SheetHeader>
           <SheetBody className="flex flex-col gap-6">
-            {failure && (
+            {!!failure && (
               <Alert variant="error">
-                <AlertDescription>{failure}</AlertDescription>
+                <AlertDescription>
+                  <ErrorFix error={failure} className="text-sm" />
+                </AlertDescription>
               </Alert>
             )}
             <Group>

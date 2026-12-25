@@ -1,0 +1,42 @@
+{
+  "id": "legal_check_ai_provider",
+  "category": "legal",
+  "op": "legal_assist.run",
+  "input": {
+    "task": "check",
+    "type": "privacy_policy",
+    "text": "# Privacy Policy\n\nWe use no AI providers.\n\n| Data | Kept for |\n|---|---|\n| product usage events and sessions | 30 days |\n\nLast updated today."
+  },
+  "providers": [["oa", "https://api.openai.com/v1"], ["mi", "https://api.mistral.ai/v1"]],
+  "expect": {
+    "output": {
+      "status": "ok",
+      "risk": "high"
+    },
+    "model_calls": 1,
+    "findings": [
+      {
+        "kind": "missing_recipient",
+        "severity": "high",
+        "source": "facts",
+        "message_contains": ["names no AI provider", "uses 2", "OpenAI", "Mistral"]
+      },
+      {
+        "kind": "contradiction",
+        "severity": "high",
+        "source": "model",
+        "quote": "We use no AI providers.",
+        "verified": true
+      },
+      {
+        "kind": "retention_differs",
+        "source": "facts",
+        "message_contains": ["30 days"]
+      },
+      {
+        "kind": "missing_legal_basis",
+        "source": "facts"
+      }
+    ]
+  }
+}

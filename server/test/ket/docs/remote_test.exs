@@ -29,7 +29,7 @@ defmodule Ket.Docs.RemoteTest do
     Application.put_env(:ket, Ket.Docs,
       root: tmp,
       allow_hosts: ["127.0.0.1"],
-      remote_timeout_ms: 150
+      remote_timeout_ms: 60_000
     )
 
     Application.put_env(:ket, Fx.McpServer, mode: :ok, test: self())
@@ -50,6 +50,14 @@ defmodule Ket.Docs.RemoteTest do
 
     %{base: base, boot: boot}
   end
+
+  defp timeout(ms),
+    do:
+      Application.put_env(
+        :ket,
+        Ket.Docs,
+        Keyword.put(Application.get_env(:ket, Ket.Docs), :remote_timeout_ms, ms)
+      )
 
   defp set_mcp(value, extra \\ []),
     do:
@@ -113,10 +121,14 @@ defmodule Ket.Docs.RemoteTest do
     assert {:error, %Ket.Error{message: "the docs MCP answer is over 256 KB"}} =
              Remote.call("docs_read", %{"path" => "x"})
 
+    # only the slow answer meets a short timeout: a loaded machine takes longer than that for the others
+    timeout(150)
     mode(:slow)
 
     assert {:error, %Ket.Error{message: "the docs MCP did not answer in time"}} =
              Remote.call("docs_read", %{"path" => "x"})
+
+    timeout(60_000)
 
     assert Remote.available?()
 

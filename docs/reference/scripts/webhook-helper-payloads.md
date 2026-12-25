@@ -35,7 +35,7 @@ interface WebhookResult { readonly ok: boolean; readonly status: number; readonl
 
 ### `NotifyMessage`
 
-utils.notify (12 §2.5): severity defaults to "info"; dedupKey groups repeats where the channel supports it.
+utils.notify: severity defaults to "info"; dedupKey groups repeats where the channel supports it.
 
 ```ts
 interface NotifyMessage { title: string; text: string; severity?: "critical" | "error" | "warning" | "info"; url?: string; dedupKey?: string }

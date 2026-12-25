@@ -197,12 +197,14 @@ describe("project and environment settings", () => {
       primary_source: "sdk",
       strict_schema: false,
     });
-    const a = api(adminMe(["projects:read", "events:read"], ["integrations:read"]), {
+    const a = api(adminMe(["projects:read", "events:read", "insights:read"]), {
       "ingest.get_settings": settings,
       "ingest.list_warnings": () => ({ warnings: [] }),
-      "integrations.list": () => ({
-        integrations: [{ id: "int_1", kind: "posthog", status: "ok" }],
-        next: null,
+      "insights.sources": () => ({
+        sources: [
+          { source: "sdk", name: "Ket SDK", kind: null, aggregate_only: false, primary: true },
+          { source: "import:umami", name: "Umami", kind: "umami", aggregate_only: false },
+        ],
       }),
     });
     const { findByText } = renderRoute("/acme/app/production/settings/ingest", { api: a });
@@ -210,10 +212,20 @@ describe("project and environment settings", () => {
   });
 
   it("hides the primary analytics source without an event import", async () => {
-    const a = api(adminMe(["projects:read", "events:read"], ["integrations:read"]), {
-      "ingest.get_settings": () => ({ store_ip: "none", bot_policy: "tag", strict_schema: false }),
+    const a = api(adminMe(["projects:read", "events:read", "insights:read"]), {
+      "ingest.get_settings": () => ({
+        store_ip: "none",
+        bot_policy: "tag",
+        primary_source: "sdk",
+        strict_schema: false,
+      }),
       "ingest.list_warnings": () => ({ warnings: [] }),
-      "integrations.list": () => ({ integrations: [], next: null }),
+      "insights.sources": () => ({
+        sources: [
+          { source: "sdk", name: "Ket SDK", kind: null, aggregate_only: false, primary: true },
+          { source: "all", name: "All sources", kind: null, aggregate_only: false },
+        ],
+      }),
     });
     const { findByText, queryByText } = renderRoute("/acme/app/production/settings/ingest", {
       api: a,
@@ -324,7 +336,7 @@ describe("project and environment settings", () => {
     await user.click(await findByRole("button", { name: "Rotate secret" }));
     expect(opCalls(a, "environments.identity_rotate")).toEqual([]);
     await user.click(
-      within(await findByRole("alertdialog")).getByRole("button", { name: "Confirm" }),
+      within(await findByRole("alertdialog")).getByRole("button", { name: "Rotate secret" }),
     );
     expect(await findByText("shh-new-secret")).toBeTruthy();
   });
@@ -641,7 +653,7 @@ describe("members", () => {
     });
     const { findByRole, queryByRole, user } = renderRoute("/acme/settings/members", { api: a });
     await user.click(await findByRole("button", { name: "Actions for Olive" }));
-    const item = await findByRole("menuitem", { name: "Only an owner can change an owner" });
+    const item = await findByRole("menuitem", { name: /Only an owner can change an owner/ });
     expect(item.getAttribute("aria-disabled")).toBe("true");
     expect(queryByRole("menuitem", { name: "Remove from organization" })).toBeNull();
     await user.keyboard("{Escape}");
@@ -1075,14 +1087,14 @@ describe("analytics backend (11 §13)", () => {
     expect(within(facts).getByText("Writing")).toBeTruthy();
     await r.user.click(r.getByRole("button", { name: "Freeze analytics writes" }));
     const dlg = await r.findByRole("alertdialog");
-    await r.user.click(within(dlg).getByRole("button", { name: "Confirm" }));
+    await r.user.click(within(dlg).getByRole("button", { name: "Freeze analytics writes" }));
     expect(await within(facts).findByText("Frozen")).toBeTruthy();
     expect(within(facts).getByText(/by ada@example.com/)).toBeTruthy();
     expect(opCalls(a, "analytics.freeze")).toEqual([{ org_id: "org_acme" }]);
 
     await r.user.click(r.getByRole("button", { name: "Unfreeze writes" }));
     await r.user.click(
-      within(await r.findByRole("alertdialog")).getByRole("button", { name: "Confirm" }),
+      within(await r.findByRole("alertdialog")).getByRole("button", { name: "Unfreeze writes" }),
     );
     expect(await within(facts).findByText("Writing")).toBeTruthy();
     expect(opCalls(a, "analytics.unfreeze")).toEqual([{ org_id: "org_acme" }]);

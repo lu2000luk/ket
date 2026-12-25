@@ -1,21 +1,12 @@
 // The management API client (01 §9.4): each Op at its REST route, path params from the input, the rest as the JSON
 // body (or the query string for GET/DELETE). Errors are problem+json `Ket.Error`s.
+import { ApiError, CliError, type Fix, networkError } from "./errors.ts";
 import routesJson from "./routes.json" with { type: "json" };
+
+export { ApiError };
 
 type Obj = Record<string, unknown>;
 const routes = routesJson as unknown as Record<string, [string, string]>;
-
-export class ApiError extends Error {
-  readonly status: number;
-  readonly code: string;
-  readonly details?: unknown;
-  constructor(status: number, code: string, message: string, details?: unknown) {
-    super(message);
-    this.status = status;
-    this.code = code;
-    this.details = details;
-  }
-}
 
 export interface ApiOptions {
   url: string;
@@ -35,12 +26,17 @@ export class Api {
   /** The request of Op `name` with `input`: method, URL and body. */
   request(name: string, input: Obj): { method: string; url: string; body?: string } {
     const route = routes[name];
-    if (!route) throw new Error(`the CLI has no route for Op ${name}`);
+    if (!route)
+      throw new CliError(
+        `the CLI has no route for Op ${name}`,
+        "update the CLI: npm i -g @ket/cli@latest",
+      );
     const [method, template] = route;
     const rest: Obj = { ...input };
     const path = template.replace(/:([a-z_]+)/g, (_m, k: string) => {
       const v = rest[k];
-      if (v === undefined || v === null || v === "") throw new Error(`${name}: ${k} is required`);
+      if (v === undefined || v === null || v === "")
+        throw new CliError(`${name}: ${k} is required`, `pass ${k}; ket help lists the flags`);
       delete rest[k];
       return encodeURIComponent(String(v));
     });
@@ -67,7 +63,7 @@ export class Api {
 
   async call<T = Obj>(name: string, input: Obj = {}): Promise<T> {
     const r = this.request(name, input);
-    const res = await (this.o.fetch ?? fetch)(r.url, {
+    const res = await this.send(r.url, {
       method: r.method,
       headers: this.headers(r.body ? { "content-type": "application/json" } : {}),
       body: r.body,
@@ -84,14 +80,32 @@ export class Api {
       const msg = String(
         doc.detail ?? doc.title ?? doc.message ?? `${name} answered ${res.status}`,
       );
-      throw new ApiError(res.status, code, msg, doc.details);
+      const details = { ...(doc.details as Obj | undefined), request_id: doc.request_id };
+      throw new ApiError(
+        res.status,
+        code,
+        msg,
+        details,
+        typeof doc.cause === "string" ? doc.cause : undefined,
+        doc.fix as Fix | undefined,
+      );
     }
     return doc as T;
   }
 
+  /** `fetch`, with an answerless request as a `network_error` that names the server. */
+  private async send(url: string, init: RequestInit): Promise<Response> {
+    try {
+      return await (this.o.fetch ?? fetch)(url, init);
+    } catch (e) {
+      if (init.signal?.aborted) throw e;
+      throw networkError(this.url, e);
+    }
+  }
+
   /** Server-sent events of `path` (the live tail, 02 §15): yields `{event, data}` until `signal` aborts. */
   async *sse(path: string, signal?: AbortSignal): AsyncGenerator<{ event: string; data: string }> {
-    const res = await (this.o.fetch ?? fetch)(`${this.url}${path}`, {
+    const res = await this.send(`${this.url}${path}`, {
       headers: this.headers({ accept: "text/event-stream" }),
       signal,
     });

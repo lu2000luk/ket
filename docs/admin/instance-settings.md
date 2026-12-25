@@ -47,6 +47,7 @@ curl -X PATCH https://ket.example.com/api/v1/orgs/<org_id>/admin/settings \
   "value": 4,
   "default": 1,
   "min": 1,
+  "max": null,
   "source": "instance",
   "restart": true
 }
@@ -67,10 +68,20 @@ Each name links to its meaning, type and default in the
 | Geo | [`geo_headers`](../reference/env-vars.md#ket_geo_headers), [`geo_source`](../reference/env-vars.md#ket_geo_source), [`geo_custom_headers`](../reference/env-vars.md#ket_geo_custom_headers), [`ingest_region_header`](../reference/env-vars.md#ket_ingest_region_header), [`ingest_region_subdivision_header`](../reference/env-vars.md#ket_ingest_region_subdivision_header) | |
 | Outbound calls | [`webhooks_allow_private_network`](../reference/env-vars.md#ket_webhooks_allow_private_network), [`exports_allow_private_network`](../reference/env-vars.md#ket_exports_allow_private_network), [`connectors_allow_local_files`](../reference/env-vars.md#ket_connectors_allow_local_files) | |
 | Scripts | [`scripts_allow_http`](../reference/env-vars.md#ket_scripts_allow_http), [`esm_url`](../reference/env-vars.md#ket_esm_url) | [`workerd_procs`](../reference/env-vars.md#ket_workerd_procs), [`workerd_memory_max`](../reference/env-vars.md#ket_workerd_memory_max), [`scripts_sandbox_procs`](../reference/env-vars.md#ket_scripts_sandbox_procs), [`scripts_max_inflight`](../reference/env-vars.md#ket_scripts_max_inflight), [`scripts_wal_hook_max_bytes`](../reference/env-vars.md#ket_scripts_wal_hook_max_bytes), [`scripts_wal_hook_max_lag_s`](../reference/env-vars.md#ket_scripts_wal_hook_max_lag_s) |
-| Ingest | [`ingest_sync_hook_max_ms`](../reference/env-vars.md#ket_ingest_sync_hook_max_ms), [`ingest_skew_threshold_ms`](../reference/env-vars.md#ket_ingest_skew_threshold_ms) | [`wal_max_bytes`](../reference/env-vars.md#ket_wal_max_bytes) |
+| Ingest | [`ingest_sync_hook_max_ms`](../reference/env-vars.md#ket_ingest_sync_hook_max_ms), [`ingest_skew_threshold_ms`](../reference/env-vars.md#ket_ingest_skew_threshold_ms), [`forward_stats_days`](../reference/env-vars.md#ket_forward_stats_days) | [`wal_max_bytes`](../reference/env-vars.md#ket_wal_max_bytes), [`forward_max_lag_s`](../reference/env-vars.md#ket_forward_max_lag_s), [`forward_max_lag_bytes`](../reference/env-vars.md#ket_forward_max_lag_bytes), [`forward_pending_bytes`](../reference/env-vars.md#ket_forward_pending_bytes) |
 | Crashes | [`crash_spool_retention_s`](../reference/env-vars.md#ket_crash_spool_retention_s), [`crash_spool_max_bytes`](../reference/env-vars.md#ket_crash_spool_max_bytes) | [`symbolizer_threads`](../reference/env-vars.md#ket_symbolizer_threads) |
+| Sign-in | [`session_ttl_days`](../reference/env-vars.md#ket_session_ttl_days), [`oauth_refresh_ttl_days`](../reference/env-vars.md#ket_oauth_refresh_ttl_days) | |
+| Retention | [`crash_attachment_retention_days`](../reference/env-vars.md#ket_crash_attachment_retention_days), [`debug_artifact_retention_days`](../reference/env-vars.md#ket_debug_artifact_retention_days), [`ai_conversation_retention_days`](../reference/env-vars.md#ket_ai_conversation_retention_days), [`job_history_retention_days`](../reference/env-vars.md#ket_job_history_retention_days), [`webhook_delivery_retention_days`](../reference/env-vars.md#ket_webhook_delivery_retention_days) | |
+| Webhooks and imports | [`webhook_disable_after_days`](../reference/env-vars.md#ket_webhook_disable_after_days), [`upload_max_mb`](../reference/env-vars.md#ket_upload_max_mb) | |
 | Plugins | | [`plugins_enabled`](../reference/env-vars.md#ket_plugins_enabled) |
+| Ket to Ket | [`peering_requests`](../reference/env-vars.md#ket_peering_requests), [`instance_name`](../reference/env-vars.md#ket_instance_name) | |
 | Docs for the agent | `docs_mcp`, `docs_public_url`, `docs_auto_refresh`, `docs_bundle_url` | |
+
+Every number has bounds (`min`, `max`): a value outside them is refused with the range. A shorter retention deletes
+the older rows at the next run of its job, and they cannot be recovered; a shorter sign-in applies to new sign-ins.
+
+The query limits `KET_QUERY_TIMEOUT_S` and `KET_QUERY_MEMORY_MAX_BYTES` are environment variables only: the database
+connections read them before the stored settings are loaded.
 
 The docs settings have [their own page](docs-settings.md).
 

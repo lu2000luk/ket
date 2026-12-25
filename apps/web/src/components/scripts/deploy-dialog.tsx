@@ -4,6 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -23,7 +24,7 @@ import { ApiError, invalidateOp, useApi } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import type { Out, Script, ScriptVersion } from "@/lib/scripts";
 import { envSwitch } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { ChoiceField, capDiff, useScope } from "./parts";
 
 export function DeployDialog({
@@ -52,7 +53,7 @@ export function DeployDialog({
   const [reason, setReason] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   // the escalation a refused deploy names (confirmation_required / forbidden, details.capabilities)
   const [caps, setCaps] = useState<string[]>([]);
 
@@ -110,9 +111,10 @@ export function DeployDialog({
         void navigate({
           href: `/${org.slug}/${project.slug}/${targetEnv.slug}/deploy-requests/${dr.id}`,
         });
-      } else toast.success(t("deploy.done", { env: targetEnv.name }));
+      } else if (!toast.pullRequest(res.forge))
+        toast.success(t("deploy.done", { env: targetEnv.name }));
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
       const list = err instanceof ApiError ? err.details.capabilities : undefined;
       if (Array.isArray(list)) setCaps(list.map(String));
     } finally {
@@ -206,11 +208,7 @@ export function DeployDialog({
                 {busy}
               </p>
             )}
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
             {caps.length > 0 && (
               <div className="text-sm">
                 <p className="text-muted-foreground">{t("deploy.caps_needed")}</p>

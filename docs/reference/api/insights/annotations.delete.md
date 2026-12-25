@@ -18,7 +18,7 @@ DELETE /api/v1/projects/{project_id}/annotations/{id}
 | Confirmation | never |
 | MCP tool | [`annotations_delete`](../../mcp/insights.md#annotations_delete) |
 
-Deletes a manual or API annotation (undo: annotations.create with its fields). Automatic annotations are hidden instead (annotations.hide). Sends annotation.deleted.
+Deletes a manual or API annotation, also in Grafana when it is synced (undo: annotations.create with its fields). Automatic annotations and those Grafana owns are hidden instead (annotations.hide). Sends annotation.deleted.
 
 ## Parameters
 
@@ -47,6 +47,7 @@ Response `200`:
   "created_by": "key_01h455vb4pex5vsknk084sn02q",
   "ends_at": null,
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
+  "grafana": [],
   "hidden": false,
   "hidden_at": null,
   "id": "ann_01h455vb4pex5vsknk084sn02q",

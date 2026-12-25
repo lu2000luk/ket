@@ -23,7 +23,8 @@ event names, secret names, client slugs, connectors (name and kind, so `utils.ap
 client), computed keys, cohorts, the platform/device/feedback-source registries and (with env_id) that
 environment's flags autocomplete and type-check. Names stay open strings, so new ones never break a build.
 Config vars are typed by their type (nullable without a default or, with env_id, a value in that environment).
-Model aliases are untyped until that registry exists.
+ketPeers types utils.ket.connect(name).op(name, input) from the Ops each connected Ket instance shares, as cached
+by its last handshake. Model aliases are untyped until that registry exists.
 
 ## Parameters
 

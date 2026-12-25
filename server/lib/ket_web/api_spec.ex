@@ -14,7 +14,7 @@ defmodule KetWeb.ApiSpec do
   - `api_routes/0`: `POST /api/v1/batch` (`api.batch`), `GET /api/v1/openapi.json` (`api.openapi`) and
     `GET /api/v1/ops` (`api.ops`) of `KetWeb.OpsRouter`, plus the dashboard sign-in and bootstrap routes of
     `KetWeb.Session` (`api.instance`, `api.me`, `api.session.*`, `api.me.*`).
-  - The edge prefixes (`/i/v1`, `/f/v1`, `/ofrep/v1`, `/otlp/v1`, `/c/v1`): `edge/0`, hand-written from `KetWeb.Edge.Router`
+  - The edge prefixes (`/i/v1`, `/f/v1`, `/ofrep/v1`, `/otlp/v1`, `/logpush/v1`, `/c/v1`): `edge/0`, hand-written from `KetWeb.Edge.Router`
     and its sub-routers, bodies described loosely (they are SDK wire formats, documented in their modules).
 
   Regenerate the committed file (CI job `openapi` fails when it is stale):
@@ -83,7 +83,67 @@ defmodule KetWeb.ApiSpec do
       security: [%{"bearer" => []}, %{"cookie" => []}]
     }
     |> OpenApiSpex.resolve_schema_modules()
+    |> describe_common()
   end
+
+  # Response fields that mean the same in every Op; a schema's own description wins.
+  @common_times %{
+    created_at: "when it was created",
+    inserted_at: "when it was created",
+    updated_at: "when it was last changed",
+    started_at: "when it started",
+    finished_at: "when it ended"
+  }
+  @common_strings %{
+    env_id: "the environment it belongs to (`env_…`)",
+    project_id: "the project it belongs to (`prj_…`)",
+    org_id: "the organization it belongs to (`org_…`)"
+  }
+
+  defp describe_common(%OpenApi{} = spec) do
+    paths =
+      Map.new(spec.paths, fn {path, item} ->
+        ops = for {method, %Operation{} = op} <- Map.from_struct(item), do: {method, common(op)}
+        {path, struct(item, ops)}
+      end)
+
+    schemas = Map.new(spec.components.schemas, fn {name, s} -> {name, common(s)} end)
+    %{spec | paths: paths, components: %{spec.components | schemas: schemas}}
+  end
+
+  defp common(%Operation{responses: %{200 => %Response{content: %{} = content} = ok}} = op) do
+    content =
+      Map.new(content, fn {type, media} -> {type, %{media | schema: common(media.schema)}} end)
+
+    %{op | responses: Map.put(op.responses, 200, %{ok | content: content})}
+  end
+
+  defp common(%Schema{} = s) do
+    props =
+      s.properties &&
+        Map.new(s.properties, fn {name, p} ->
+          {name, p |> common() |> default_description(name)}
+        end)
+
+    %{
+      s
+      | properties: props,
+        items: common(s.items),
+        allOf: s.allOf && Enum.map(s.allOf, &common/1)
+    }
+  end
+
+  defp common(other), do: other
+
+  defp default_description(%Schema{description: nil, type: :string} = s, name) do
+    texts = if s.format == :"date-time", do: @common_times, else: @common_strings
+    %{s | description: texts[name]}
+  end
+
+  defp default_description(s, _name), do: s
+
+  @public ~w(shares.view shares.export peering.request_create peering.request_status
+             legal.verify_hash)
 
   @doc false
   # `{method, "/api/v1/.../{param}", %Operation{}}` for every registered Op
@@ -113,8 +173,8 @@ defmodule KetWeb.ApiSpec do
          description: op.description,
          tags: [to_string(op.toolset)],
          deprecated: if(op.deprecated, do: true),
-         # 08 §2.14: the share token in the body is the credential
-         security: if(op.name in ["shares.view", "shares.export"], do: []),
+         # 08 §2.14: the share token in the body is the credential; pairing requests (21 §8.3) have none
+         security: if(op.name in @public, do: []),
          extensions: extensions(op, input),
          parameters: params,
          requestBody: body,
@@ -253,6 +313,29 @@ defmodule KetWeb.ApiSpec do
         title: %Schema{type: :string},
         status: %Schema{type: :integer},
         code: %Schema{type: :string},
+        cause: %Schema{type: :string, description: "why it happened"},
+        fix: %Schema{
+          type: :object,
+          description: "how to fix it",
+          properties: %{
+            text: %Schema{type: :string},
+            command: %Schema{type: :string, description: "a command to run on the server"},
+            setting: %Schema{type: :string, description: "the env var or setting to change"},
+            page: %Schema{
+              type: :object,
+              description: "the dashboard page that solves it",
+              properties: %{
+                path: %Schema{
+                  type: :string,
+                  description: "a route, with `$org`, `$project` and `$env` to fill in"
+                },
+                label: %Schema{type: :string}
+              }
+            },
+            docs: %Schema{type: :string, description: "a page below `docs/`"}
+          },
+          required: [:text]
+        },
         request_id: %Schema{
           type: :string,
           description: "the `x-request-id` of the call, for support and logs"
@@ -436,6 +519,7 @@ defmodule KetWeb.ApiSpec do
   # {method, path, summary, request media types (nil: no body), response media, description}
   @json ["application/json"]
   @ingest ["application/json", "application/vnd.ket.kpk", "text/plain"]
+  @form_types ["application/json", "multipart/form-data", "application/x-www-form-urlencoded"]
   @edge [
     {:get, "/i/v1/capabilities", "Ingest capabilities (codecs, limits)", nil, "application/json",
      "kpk versions, codecs, max body bytes and events; cacheable for a day."},
@@ -487,6 +571,9 @@ defmodule KetWeb.ApiSpec do
     {:post, "/otlp/v1/metrics", "OTLP/HTTP metrics",
      ["application/x-protobuf", "application/json"], "application/x-protobuf",
      "OpenTelemetry ExportMetricsServiceRequest; secret key only."},
+    {:post, "/logpush/v1/{dataset}", "Cloudflare Logpush delivery", ["application/x-ndjson"],
+     "application/json",
+     "NDJSON rows of one Logpush dataset, gzipped or plain; the secret key of a `cloudflare_logpush` job in `Authorization` only (28 §10)."},
     {:get, "/c/v1/values/{key}", "Read a global computed value", nil, "application/json",
      "`{key, value, version, updated_at, expires_at}`; ETag / If-None-Match."},
     {:get, "/c/v1/users/{app_user_id}/values", "Read a user's computed values", nil,
@@ -510,6 +597,9 @@ defmodule KetWeb.ApiSpec do
     {:get, "/api/v1/objects/{token}", "Download a stored object (presigned link)", nil,
      "application/octet-stream",
      "The token from an export download link is the only credential; 404 when invalid, 410 when expired."},
+    {:get, "/api/v1/script-ctx/{token}", "Read the whole ctx of an external script delivery", nil,
+     "application/json",
+     "`data.ctx_url` of a delivery whose ctx was cut (`ctx_truncated`): the token is the only credential, works once and expires after 15 minutes; 404 after that."},
     {:put, "/api/v1/uploads/{token}", "Upload an object (presigned link)",
      ["application/octet-stream"], "application/json",
      "The token from an upload link (artifacts.create_upload) is the only credential; the body replaces the object. 404 when invalid, 410 when expired, 413 over the link's byte cap."},
@@ -531,7 +621,84 @@ defmodule KetWeb.ApiSpec do
      "The page of `{{ ket.unsubscribe_url }}`: asks to confirm (a GET never unsubscribes)."},
     {:post, "/p/v1/u/{token}", "Unsubscribe (RFC 8058 one-click)",
      ["application/x-www-form-urlencoded", "multipart/form-data"], "text/html",
-     "Unsubscribes synchronously: from the message's topic when the token names one, else from all marketing messages. A `List-Unsubscribe=One-Click` body (a mail client) gets an empty 200."}
+     "Unsubscribes synchronously: from the message's topic when the token names one, else from all marketing messages. A `List-Unsubscribe=One-Click` body (a mail client) gets an empty 200."},
+    {:get, "/p/v1/dsr/{org}/{project}/{form}", "Data request form page", nil, "text/html",
+     "The hosted page of a published form (no JavaScript needed) in the wanted language (`?lang=`, `Accept-Language`); `?type=` preselects a request type. 404 for an unknown form, 410 with its closing text for a closed one."},
+    {:post, "/p/v1/dsr/{org}/{project}/{form}", "Send the data request form page",
+     ["application/x-www-form-urlencoded", "multipart/form-data"], "text/html",
+     "What the page posts: the fields of `submit` and `step` (`submit`, `verify`, `resend`). 303 to the next page; the form again with an error at every wrong field."},
+    {:get, "/p/v1/dsr/widget.js", "Data request form widget", nil, "text/javascript",
+     "The script of the `script` snippet (`dsr_forms.embed_code`): `data-form` is the form's address, `data-trigger` a selector that opens it as a dialog. Cached for a year with `?v=<hash>`, else an hour."},
+    {:get, "/p/v1/dsr/verify/{token}", "Confirm a data request", nil, "text/html",
+     "The page of the emailed link: asks to confirm (a GET never confirms). 404 for a wrong or expired token."},
+    {:get, "/p/v1/dsr/status/{token}", "Data request status page", nil, "text/html",
+     "The state of one request, and the reply form when something was asked."},
+    {:get, "/p/v1/dsr/download/{token}", "Data export page", nil, "text/html",
+     "Asks for the code of the other email; its POST answers a page with the 15-minute link."},
+    {:get, "/p/v1/dsr/{org}/{project}/{form}.json", "Data request form", nil, "application/json",
+     "The published form in the wanted language (`?lang=`, `Accept-Language`) with an `ETag`: request types, fields, jurisdictions, strings, theme, captcha; with `?html=1` also `html`, the form as the widget shows it. The header `ket-form-token` goes back as `form_token`; `ket-form-jurisdiction` is the one to preselect. 404 for an unknown form, 410 for a closed one. Browsers need an origin of `protection.allowed_origins`."},
+    {:post, "/p/v1/dsr/{org}/{project}/{form}/submit", "Submit a data request form", @form_types,
+     "application/json",
+     "`{type, jurisdiction, identity: {email, app_user_id}, answers: {<key>: …}, locale, form_token, user_token, captcha_token}`; documents as multipart `files[<key>]`. 202 `{status: check_email | received, submission, verify: link | code | null, status_url, message}`, the same whether the person is known or not; 400 with `details.fields` `{<key>: <error code>}`, or `details.reason: form_token` when the form was open for over a day or published again (send again with `details.form_token`); 403 for the captcha; 429 over a limit."},
+    {:post, "/p/v1/dsr/{org}/{project}/{form}/verify", "Confirm a data request by code",
+     @form_types, "application/json",
+     "`{submission, code}` with the 6-digit code of the email: `{status, status_url}`. Every failure answers the same 400."},
+    {:post, "/p/v1/dsr/{org}/{project}/{form}/resend", "Send the confirmation again", @form_types,
+     "application/json", "`{submission}`: always 202, sent within the form's email limits."},
+    {:post, "/p/v1/dsr/verify/{token}", "Confirm a data request by link", nil, "application/json",
+     "The token of the emailed link: `{status, status_url}`; 404 for a wrong or expired one. Only a POST confirms."},
+    {:get, "/p/v1/dsr/status/{token}.json", "Data request status", nil, "application/json",
+     "What the requester may know: type, state, dates, the rejection reason or the open question, whether an export can be downloaded."},
+    {:post, "/p/v1/dsr/status/{token}/reply", "Answer a question about a data request",
+     @form_types, "application/json",
+     "`{text}`, documents as multipart `files[<key>]`; 409 when nothing was asked."},
+    {:post, "/p/v1/dsr/download/{token}", "Download a data export", @form_types,
+     "application/json",
+     "The token of the emailed link and `{code}` of the other email: `{url, expires_at}`, a 15-minute link to the zip."},
+    {:get, "/p/v1/legal/{org}/{project}/{slug}", "Published legal document", nil, "text/html",
+     "The published version of a document (`legal_documents.publish`) as a page without JavaScript, with its earlier versions and changes; `ETag` / If-None-Match. 404 when it is not published."},
+    {:get, "/p/v1/legal/{org}/{project}/{slug}.md", "Published legal document as Markdown", nil,
+     "text/markdown", "The published text."},
+    {:get, "/p/v1/legal/{org}/{project}/{slug}.json", "Published legal document as JSON", nil,
+     "application/json",
+     "`{title, type, locale, version, published_at, markdown, html, versions}`; readable from any origin."},
+    {:get, "/p/v1/legal/{org}/{project}/{slug}.pdf", "Published legal document as PDF", nil,
+     "application/pdf", "The published version's file."},
+    {:get, "/p/v1/legal/{org}/{project}/{slug}/v/{version}",
+     "Earlier version of a legal document", nil, "text/html",
+     "Any version that was published, also as `.md`, `.json` and `.pdf`. 404 for a version that never was."},
+    {:post, "/p/v1/legal/{org}/{project}/{slug}/subscribe", "Subscribe to sub-processor changes",
+     ["application/x-www-form-urlencoded"], "text/html",
+     "`{email}` from the form of a sub-processor list: mails a link to confirm. The answer is the same whether the address is known or not; 429 over the limit."},
+    {:get, "/p/v1/legal/subscription/{token}", "Confirm a subscription", nil, "text/html",
+     "The page of the emailed link; only its POST confirms."},
+    {:post, "/p/v1/legal/subscription/{token}", "Confirm a subscription",
+     ["application/x-www-form-urlencoded"], "text/html", "Confirms the address."},
+    {:get, "/p/v1/legal/unsubscribe/{token}", "Stop sub-processor notices", nil, "text/html",
+     "The page of the link in every notice; only its POST unsubscribes."},
+    {:post, "/p/v1/legal/unsubscribe/{token}", "Stop sub-processor notices",
+     ["application/x-www-form-urlencoded"], "text/html",
+     "Unsubscribes; also the RFC 8058 one-click target."},
+    {:get, "/p/v1/legal/objection/{token}", "Object to a sub-processor change", nil, "text/html",
+     "The page of the objection link in a notice: what changes and the form."},
+    {:post, "/p/v1/legal/objection/{token}", "Object to a sub-processor change",
+     ["application/x-www-form-urlencoded"], "text/html",
+     "`{text, name}`: files a legal request (`legal_requests.list`) for a member to decide."},
+    {:get, "/p/v1/legal/{org}/{project}/request/{slug}", "Request an agreement", nil, "text/html",
+     "The page where a customer asks for a document (`legal_request_pages.publish`), without JavaScript: `?document=` (a template key), `?lang=`. 404 when it was never published, 410 when closed."},
+    {:post, "/p/v1/legal/{org}/{project}/request/{slug}", "Send a request for an agreement",
+     ["application/x-www-form-urlencoded"], "text/html",
+     "The fields of the form with its `form_token`: mails a link or a code and redirects (303). The answer is the same whoever is known; 422 with the form and its errors, 429 over a limit."},
+    {:get, "/p/v1/legal/request/{token}", "Confirm a request for an agreement", nil, "text/html",
+     "The page after sending, or the page of the mailed link; only its POST confirms."},
+    {:post, "/p/v1/legal/request/{token}", "Confirm a request for an agreement",
+     ["application/x-www-form-urlencoded"], "text/html",
+     "`{step: code, code}`, `{step: resend}`, or the confirmation of the mailed link: redirects to the status page."},
+    {:get, "/p/v1/legal/status/{token}", "Status of a request for an agreement", nil, "text/html",
+     "The filled document to check, then how the request stands, with the reason of a rejection and the links to sign and to download. `/edit` changes the answers, `/preview.pdf` is the draft, `/signed.pdf` the file signed at an e-signature service."},
+    {:post, "/p/v1/legal/status/{token}", "Send a checked request for an agreement",
+     ["application/x-www-form-urlencoded"], "text/html",
+     "Issues the document at once and redirects to its signature page, or leaves it to a member."}
   ]
 
   @doc "The edge routes in the document, as `{method, path}`."
@@ -542,8 +709,8 @@ defmodule KetWeb.ApiSpec do
   defp edge_operations do
     for {method, path, summary, req, resp, desc} <- @edge do
       params =
-        for "{" <> rest <- String.split(path, "/"),
-            do: param(String.trim_trailing(rest, "}") |> String.to_atom(), :path, nil, true)
+        for [_, name] <- Regex.scan(~r/\{(\w+)\}/, path),
+            do: param(String.to_atom(name), :path, nil, true)
 
       body =
         req &&

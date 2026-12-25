@@ -694,6 +694,35 @@ describe("globals", () => {
     });
   });
 
+  test("utils.cap.verify calls cap.verify and gives camelCase fields", async () => {
+    const { env, seen } = fake(() => ({
+      ok: true,
+      data: {
+        success: false,
+        error: "Token expired",
+        unavailable: false,
+        action: null,
+        risk_flags: ["datacenter"],
+        behavior: null,
+      },
+    }));
+    g.crash.report = async () => g.utils.cap.verify("cap", "key:id:token");
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual({
+      success: false,
+      error: "Token expired",
+      unavailable: false,
+      action: null,
+      riskFlags: ["datacenter"],
+      behavior: null,
+    });
+    const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]);
+    expect(ops).toContainEqual({
+      op: "cap.verify",
+      args: { integration: "cap", token: "key:id:token" },
+    });
+  });
+
   test("utils.adSpend: snake_case rows to ad_spend.upsert, query rows, state through the source ops", async () => {
     const { env, seen } = fake((op) =>
       op === "ad_spend.upsert"
@@ -822,6 +851,292 @@ describe("globals", () => {
     });
     expect(ops).toContainEqual({ op: "annotations.update", args: { id: "ann_1", ends_at: null } });
     expect(ops).toContainEqual({ op: "annotations.delete", args: { id: "ann_1" } });
+  });
+
+  test("utils.legal: issue with a new or known party, list, status and send", async () => {
+    const row = {
+      id: "lgd_1",
+      number: "DPA-2026-0001",
+      type: "dpa",
+      title: "Data Processing Agreement",
+      status: "ready",
+      party_id: "lgp_1",
+      party_name: "Example GmbH",
+      current_version: 1,
+      effective_at: "2026-12-10",
+      expires_at: null,
+      tags: [],
+    };
+    const shown = {
+      id: "lgd_1",
+      number: "DPA-2026-0001",
+      type: "dpa",
+      title: "Data Processing Agreement",
+      status: "ready",
+      partyId: "lgp_1",
+      partyName: "Example GmbH",
+      version: 1,
+      effectiveAt: "2026-12-10",
+      expiresAt: null,
+      tags: [],
+    };
+    const envelope = {
+      id: "lge_1",
+      status: "completed",
+      version: 1,
+      sent_at: "2026-12-10T09:00:00Z",
+      expires_at: "2027-01-09T09:00:00Z",
+      completed_at: "2026-12-11T09:00:00Z",
+      sha256: "cd",
+    };
+    const sent = {
+      id: "lge_1",
+      status: "completed",
+      sentAt: "2026-12-10T09:00:00Z",
+      expiresAt: "2027-01-09T09:00:00Z",
+      signedAt: "2026-12-11T09:00:00Z",
+      sha256: "cd",
+    };
+    const { env, seen } = fake((op, args) =>
+      op === "legal_envelopes.request"
+        ? { ok: true, data: envelope }
+        : op === "legal_documents.list"
+          ? { ok: true, data: { documents: [row], next: null } }
+          : op === "legal_documents.get"
+            ? {
+                ok: true,
+                data: {
+                  document: row,
+                  version: null,
+                  envelope: args.id === "lgd_1" ? envelope : null,
+                },
+              }
+            : { ok: true, data: { document: row, version: { version: 1, sha256: "ab" } } },
+    );
+    g.crash.report = async () => [
+      await g.utils.legal.issue("ket-dpa", {
+        party: { legalName: "Example GmbH", vatNumber: "DE1" },
+        effectiveAt: "2026-12-10",
+      }),
+      await g.utils.legal.issue("ket-dpa", { party: "lgp_1" }),
+      await g.utils.legal.documents({ type: "dpa", party: "lgp_1" }),
+      await g.utils.legal.status("DPA-2026-0001"),
+      await g.utils.legal.status("lgd_1"),
+      await g.utils.legal.send("lgd_1", {
+        signers: [
+          { name: "Erika Muster", email: "e@example.com" },
+          { memberId: "mem_1", auto: true },
+        ],
+        expiryDays: 14,
+      }),
+    ];
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual([
+      { ...shown, sha256: "ab" },
+      { ...shown, sha256: "ab" },
+      [shown],
+      { ...shown, sha256: null, envelope: null },
+      { ...shown, sha256: null, envelope: sent },
+      sent,
+    ]);
+    const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]);
+    expect(ops).toContainEqual({
+      op: "legal_documents.create",
+      args: {
+        template: "ket-dpa",
+        party: { legal_name: "Example GmbH", vat_number: "DE1" },
+        effective_at: "2026-12-10",
+        render: true,
+      },
+    });
+    expect(ops).toContainEqual({
+      op: "legal_documents.create",
+      args: { template: "ket-dpa", party_id: "lgp_1", render: true },
+    });
+    expect(ops).toContainEqual({
+      op: "legal_documents.list",
+      args: { type: "dpa", party_id: "lgp_1" },
+    });
+    expect(ops).toContainEqual({ op: "legal_documents.get", args: { id: "DPA-2026-0001" } });
+    expect(ops).toContainEqual({
+      op: "legal_envelopes.request",
+      args: {
+        document_id: "lgd_1",
+        signers: [
+          { name: "Erika Muster", email: "e@example.com" },
+          { member_id: "mem_1", auto: true },
+        ],
+        expiry_days: 14,
+      },
+    });
+  });
+
+  test("utils.ket: each method is the peer's Op; users go by appId, a missing one is null", async () => {
+    const json = { columns: [{ name: "n", type: "Int64" }], rows: [[3]] };
+    const { env, seen } = fake((op, args) => {
+      if (op !== "ket_peers.op") return { ok: true, data: { via: op } };
+      switch (args.op) {
+        case "users.get":
+          return args.user.app_id === "gone"
+            ? {
+                ok: false,
+                error: {
+                  code: "not_found",
+                  message: "user not found",
+                  details: { remote_code: "not_found", remote_details: { field: "user" } },
+                },
+              }
+            : {
+                ok: true,
+                data: {
+                  user_id: "usr_r",
+                  app_user_id: "a1",
+                  first_seen: "2026-01-01T00:00:00Z",
+                  properties: { plan: "pro" },
+                },
+              };
+        case "flags.evaluate":
+          return { ok: true, data: { version: 1, flags: { beta: { value: true } } } };
+        case "computed.get":
+          return { ok: true, data: { value: args.input.key === "none" ? null : 5 } };
+        case "insights.export":
+          return {
+            ok: true,
+            data: {
+              name: "x.json",
+              content_type: "application/json",
+              rows: 1,
+              truncated: false,
+              content_base64: btoa(JSON.stringify(json)),
+            },
+          };
+        case "events.capture":
+          return args.input.events[0].event === "bad"
+            ? {
+                ok: true,
+                data: { rejected: [{ code: "invalid_event", message: "no such event" }] },
+              }
+            : { ok: true, data: { accepted: 1, rejected: [] } };
+        default:
+          return { ok: true, data: { done: args.op } };
+      }
+    });
+    await runIn(new Inv(env, "inv_9", Date.now() + 5000), async () => {
+      const p = g.utils.ket.connect("partner", { env: "shop/prod" });
+      expect(p.name).toBe("partner");
+      expect(await p.op("flags.list", { limit: 1 }, { wait: true, timeoutMs: 50 })).toEqual({
+        done: "flags.list",
+      });
+      await p.sql("SELECT 1", { a: 1 }, { dialect: "raw", env: "x" });
+      await p.info();
+      expect(await p.users.get({ appId: "a1" })).toEqual({
+        id: "usr_r",
+        appId: "a1",
+        createdAt: Date.parse("2026-01-01T00:00:00Z"),
+        lastSeenAt: null,
+        props: { plan: "pro" },
+      });
+      expect(await p.users.get({ appId: "gone" })).toBeNull();
+      expect(await p.flags.get("beta", { id: "usr_local", appId: "a1" })).toBe(true);
+      expect(await p.flags.get("absent")).toBeUndefined();
+      await p.flags.override({ appId: "a1" }, "beta", "on", { ttlMs: 9 });
+      await p.flags.override({ appId: "a1" }, "beta", null);
+      expect(await p.computed.get("k", { user: { appId: "a1" } })).toBe(5);
+      expect(await p.computed.get("none")).toBeUndefined();
+      await p.computed.set("k", 1, { ttlMs: 5 });
+      await p.computed.delete("k");
+      expect((await p.insights.run("ins_1", { range: "7d" })).data).toEqual([[3]]);
+      const { id } = await p.events.trigger("buy", {
+        user: { appId: "a1" },
+        props: { n: 1 },
+        ts: 7,
+      });
+      expect(id).toMatch(/^evt_[0-9a-f]{32}$/);
+      await p.events.trigger("anon");
+      await expect(p.events.trigger("bad")).rejects.toMatchObject({ code: "invalid_input" });
+      // a local user without an appId has no id on the other instance
+      await expect(p.users.get({ id: "usr_local", kv: {} })).rejects.toMatchObject({
+        code: "invalid_input",
+      });
+    });
+    const ops = seen.filter((s) => s.op === "ket_peers.op").map((s) => s.args as G);
+    expect(ops[0]).toMatchObject({
+      peer: "partner",
+      op: "flags.list",
+      input: { limit: 1 },
+      env: "shop/prod",
+      wait: true,
+      timeout_ms: 50,
+    });
+    expect(seen.find((s) => s.op === "ket_peers.sql")?.args).toMatchObject({
+      peer: "partner",
+      query: "SELECT 1",
+      params: { a: 1 },
+      dialect: "raw",
+      env: "x",
+    });
+    const one = (op: string) => ops.find((a) => a.op === op) as G;
+    expect(one("users.get")).toMatchObject({ user: { app_id: "a1" }, input: {} });
+    expect(one("flags.evaluate").input).toEqual({
+      keys: ["beta"],
+      context: { user: { appId: "a1" } },
+    });
+    expect(one("flags.set_user_override").input).toEqual({ key: "beta", variant: "on", ttl_ms: 9 });
+    expect(one("flags.clear_user_override").input).toEqual({ key: "beta" });
+    expect(one("insights.export").input).toMatchObject({
+      insight_id: "ins_1",
+      store: false,
+      inline: true,
+    });
+    const [buy, anon] = ops.filter((a) => a.op === "events.capture").map((a) => a.input.events[0]);
+    expect(buy).toMatchObject({ event: "buy", app_user_id: "a1", properties: { n: 1 }, ts: 7 });
+    expect(anon.anonymous_id).toBe(`ket:${anon.uuid}`);
+  });
+
+  test("utils.ket: users.get throws when the peer or its environment is missing, never null", async () => {
+    for (const details of [
+      { reason: "peer", peer: "partnr" },
+      { remote_code: "not_found", remote_details: {} },
+      undefined,
+    ]) {
+      const { env } = fake(() => ({
+        ok: false,
+        error: { code: "not_found", message: "not found", details },
+      }));
+      await runIn(new Inv(env, "inv_9", Date.now() + 5000), async () => {
+        await expect(
+          g.utils.ket.connect("partnr").users.get({ appId: "a1" }),
+        ).rejects.toMatchObject({ code: "not_found" });
+      });
+    }
+  });
+
+  test("utils.obs: instant or range, TraceQL metrics by step, sources within the hook's deadline", async () => {
+    const { env, seen } = fake((op) => ({
+      ok: true,
+      data: op === "obs.sources" ? { sources: [{ name: "local" }] } : {},
+    }));
+    await runIn(new Inv(env, "inv_9", Date.now() + 2000), async () => {
+      const { obs } = g.utils;
+      await obs.query({ shape: "labels", query: { signal: "logs" }, sources: "all" });
+      await obs.query({ shape: "labels", query: {}, sources: ["local"], timeoutMs: 20 });
+      expect(await obs.sources()).toEqual([{ name: "local" }]);
+      await obs.promql("up", { end: 0 });
+      await obs.promql("up", { start: 0, end: 60_000, stepMs: 15_000 });
+      await obs.logql("{}", { start: 0, limit: 5 });
+      await obs.traceql("{}");
+      await obs.traceql("{} | rate()", { stepMs: 1000 });
+    });
+    const args = seen.map((s) => s.args as G);
+    expect(args[0].sources).toBeUndefined();
+    expect(args[0].timeout_ms).toBeGreaterThan(1000);
+    expect(args[0].timeout_ms).toBeLessThanOrEqual(2000);
+    expect(args[1]).toMatchObject({ sources: ["local"], timeout_ms: 100 });
+    expect(args[3]).toMatchObject({ kind: "query", time: "1970-01-01T00:00:00.000Z" });
+    expect(args[4]).toMatchObject({ kind: "query_range", step_s: 15 });
+    expect(args[5]).toMatchObject({ kind: "query_range", limit: 5 });
+    expect(args[6].kind).toBe("search");
+    expect(args[7]).toMatchObject({ kind: "metrics", step_s: 1 });
   });
 
   test("utils.metrics: KRM series without gaps, latest, promql kinds, monitors (null when missing)", async () => {
@@ -958,6 +1273,80 @@ describe("globals", () => {
     expect(ops.find((o) => o.op === "railway.replicas")?.args).toEqual({ service: "api" });
     expect(ops.find((o) => o.op === "railway_scale.apply")?.args).toMatchObject({
       layout: { "us-west2": 2 },
+    });
+  });
+
+  test("cloudflare hooks register under their family ids; utils.cloudflare calls its bridge ops", async () => {
+    g.cloudflare.workerException = () => {};
+    g.cloudflare.deployChanged.background = () => {};
+    g.cloudflare.deliveryChanged = () => {};
+    const m = (await entry(fake().env).e.manifest()) as G;
+    expect(m.hooks.map((h: G) => h.id).sort()).toEqual([
+      "cloudflare.deliveryChanged",
+      "cloudflare.deployChanged.background",
+      "cloudflare.workerException",
+    ]);
+
+    const row = {
+      edge_request_id: "230b030023ae2822",
+      ts: "2026-12-10T10:00:00.000Z",
+      method: "GET",
+      host: "example.com",
+      path: "/a",
+      status: 403,
+      edge_region: "SJC",
+      total_ms: 3,
+      cloudflare: { origin_status: null, security_action: "block", worker_script: "api" },
+    };
+    const { env, seen } = fake((op, args) => {
+      if (op === "cloudflare_edge.http_log")
+        return args.id === "gone"
+          ? { ok: false, error: { code: "not_found", message: "no row" } }
+          : { ok: true, data: { http_log: args.id === "worker-only" ? null : row } };
+      if (op === "cloudflare.set_worker_export")
+        return { ok: false, error: { code: "forbidden_capability", message: "cloudflare:admin" } };
+      return { ok: true, data: [{ id: op }] };
+    });
+    g.feedback.submitted = async () => {
+      const cf = g.utils.cloudflare;
+      const log = await cf.edgeLog("230b030023ae2822-SJC");
+      return [
+        (await cf.destinations())[0].id,
+        (await cf.workers())[0].id,
+        (await cf.logpushJobs())[0].id,
+        log,
+        await cf.edgeLog("gone"),
+        await cf.edgeLog("worker-only"),
+        await cf.setWorkerExport("api", { traces: true }).catch((e: G) => e.code),
+      ];
+    };
+    const out = (await entry(env).e.invoke(call("feedback.submitted"))) as G;
+    expect(out.result).toEqual([
+      "cloudflare.destinations",
+      "cloudflare.workers",
+      "cloudflare.logpush_jobs",
+      {
+        rayId: "230b030023ae2822",
+        ts: Date.parse(row.ts),
+        method: "GET",
+        host: "example.com",
+        path: "/a",
+        status: 403,
+        originStatus: null,
+        colo: "SJC",
+        cacheStatus: null,
+        securityAction: "block",
+        workerScript: "api",
+        totalMs: 3,
+      },
+      null,
+      null,
+      "forbidden_capability",
+    ]);
+    const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]);
+    expect(ops.find((o) => o.op === "cloudflare.set_worker_export")?.args).toMatchObject({
+      worker: "api",
+      traces: true,
     });
   });
 

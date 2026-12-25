@@ -1,11 +1,11 @@
 <!-- ket: aliases=guides/krm/platform-monitors.md -->
-# Platform monitors (Railway)
+# Platform monitors (Railway, Cloudflare)
 
 A platform monitor is a KRM monitor without an agent: the platform measures the machine and Ket reads the numbers
-from its API. Railway is the first platform ([Running Ket on Railway](../railway.md)). Platform
-monitors live on the Nodes page next to agent monitors, use the same tables, retention, rollups, alerts, queries,
+from its API. Two platforms have them: Railway ([Running Ket on Railway](../railway.md)) and
+[Cloudflare Workers](#cloudflare-workers), at the end of this page. Platform monitors live on the Nodes page next to agent monitors, use the same tables, retention, rollups, alerts, queries,
 live boards and Grafana dashboards, and have no token, no agent API and no config editor: their settings are the
-tracked service's (`railway_services.update`).
+tracked service's (`railway_services.update`) or Worker's (`cloudflare_workers.track`).
 
 ## Monitors
 
@@ -79,3 +79,45 @@ status). A replica that runs but that no Ket node answers for shows with no Erla
 of its limit: `{metric: "krm.metric", filters: {metric: "railway.memory.utilization"}, aggregation: "avg",
 op: ">", threshold: 0.9, for_s: 600, group_by: ["monitor"]}`. The Railway-only metrics are in the
 [alerts guide](../../admin/alerts.md#railway-metrics).
+
+## Cloudflare Workers
+
+Every Worker tracked with `cloudflare_workers.track` is a monitor named `cf.<script>`, every zone in the connection's
+`traffic_zones` one named `cf.zone.<zone>`, and every account with a tracked Worker one named `cf.account.<id>` for its
+usage. They carry `platform` `cloudflare`, `platform_ref` (`kind`, `account_id`,
+and `script_name` or `zone_id` and `zone`) and `group_key` `cloudflare:<account id>`. Setup, history and limits:
+[Cloudflare Workers](../../guides/cloudflare.md#worker-metrics).
+
+| State | When |
+|---|---|
+| `online` | the Worker exists or has requests |
+| `degraded` | more than its `error_ratio` (5 % by default) of the requests in the last 15 minutes failed, or the last run of a Cron Trigger is missing |
+| `retired` | gone from the account's list of Workers for 24 hours, untracked, or its connection is off or deleted |
+
+A Worker is never `offline`: one without traffic is not down. Retired monitors are deleted after 30 days
+(`KET_CLOUDFLARE_RETIRED_KEEP_DAYS`).
+
+| Ket metric | Unit | Labels besides the account and the Worker or zone |
+|---|---|---|
+| `cloudflare.worker.requests` (counter) | `{request}` | `cloudflare.status`: `success`, `clientDisconnected`, `scriptThrewException`, `exceededResources`, `internalError` |
+| `cloudflare.worker.errors` (counter) | `{request}` | |
+| `cloudflare.worker.subrequests` (counter) | `{request}` | |
+| `cloudflare.worker.cpu_time` | `us` | `quantile`: `0.5`, `0.99` |
+| `cloudflare.worker.wall_time` | `us` | `quantile`: `0.5`, `0.99` |
+| `cloudflare.zone.requests` (counter) | `{request}` | `http.response.status_class`: `2xx` to `5xx` |
+| `cloudflare.security.events` (counter) | `{event}` | `cloudflare.action`, `cloudflare.source` |
+| `cloudflare.queue.backlog` | `{message}` | `cloudflare.queue`: messages waiting, on the Worker that consumes the queue |
+| `cloudflare.queue.retries` | `{retry}` | `cloudflare.queue`: retries per message handled |
+| `cloudflare.usage.requests` | `{request}` | the account's total of the month |
+| `cloudflare.usage.cpu_time` | `ms` | the same for CPU time |
+| `cloudflare.usage.observability_bytes` | `By` | traces and logs its destinations sent this month |
+| `cloudflare.usage.cost_estimate` | `USD` | an estimate from list prices |
+
+Worker series carry `cloudflare.account` and `cloudflare.script`, zone series `cloudflare.account` and
+`cloudflare.zone`. There is one point per minute, an hour per point in history that was backfilled. The metric catalog
+lists them under the collector `cloudflare`.
+
+In PromQL they answer as `job="cloudflare"`, `instance="<monitor>"`: `sum by (cloudflare_script)
+(rate(cloudflare_worker_requests_total{job="cloudflare"}[5m]))`. The dashboard template "Cloudflare worker" shows one
+Worker with its logs and traces, and the generated Grafana dashboards add "Cloudflare: workers" and "Cloudflare:
+worker". Alerts: [Cloudflare metrics](../../admin/alerts.md#cloudflare-metrics).

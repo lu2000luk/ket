@@ -36,6 +36,10 @@ export function formatAgo(iso: string, now = Date.now()): string {
 const number = new Intl.NumberFormat(locale);
 export const formatNumber = (n: number) => number.format(n);
 
+/** "1 day", "30 days". */
+export const formatUnit = (n: number, unit: "day" | "hour") =>
+  new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" }).format(n);
+
 const ROLES = new Set([
   "owner",
   "admin",

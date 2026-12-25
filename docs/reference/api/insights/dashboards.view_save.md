@@ -37,7 +37,7 @@ caller could not see). Returns the layout the caller now sees.
 | `restore_id` | body | string |  | the `id` of a layout of this scope that dashboards.view_reset removed: puts it back whole (undo) |
 | `scope` | body | "personal" \| "project" | yes | personal: the caller's own layout; project: the shared layout everyone sees (insights:admin) |
 | `tiles` | body | object[] |  |  |
-| `variables` | body | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)  |
+| `variables` | body | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label" \| "prom_label" \| "loki_label" \| "options", "metric"?, "label"?, "query"?, "options"?: [...], "multi"?, "title"?}, where its values come from)  |
 
 ## Example
 

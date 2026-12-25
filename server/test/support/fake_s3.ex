@@ -15,7 +15,10 @@ defmodule Ket.Test.FakeS3 do
   use Boundary, check: [in: false, out: false]
   import Plug.Conn
 
-  @doc "Starts a fake. Opts: `mode`, `buckets` (default `[\"ket\"]`), `min_part` (default 5 MiB), `key`."
+  @doc """
+  Starts a fake. Opts: `mode`, `buckets` (default `[\"ket\"]`), `min_part` (default 5 MiB), `key`; to serve other containers
+  (scripts/backup-drill) `ip`, `port` and `cdn_host`, the other name this server is reachable by.
+  """
   def start(opts \\ []) do
     {:ok, agent} =
       Agent.start(fn ->
@@ -24,6 +27,7 @@ defmodule Ket.Test.FakeS3 do
           buckets: MapSet.new(opts[:buckets] || ["ket"]),
           min_part: opts[:min_part] || 5 * 1_048_576,
           key: opts[:key] || "AKTEST",
+          cdn_host: opts[:cdn_host],
           objects: %{},
           uploads: %{},
           fails: %{},
@@ -32,7 +36,12 @@ defmodule Ket.Test.FakeS3 do
       end)
 
     {:ok, bandit} =
-      Bandit.start_link(plug: {__MODULE__, agent}, port: 0, ip: :loopback, startup_log: false)
+      Bandit.start_link(
+        plug: {__MODULE__, agent},
+        port: opts[:port] || 0,
+        ip: opts[:ip] || :loopback,
+        startup_log: false
+      )
 
     Process.unlink(bandit)
     {:ok, {_, port}} = ThousandIsland.listener_info(bandit)
@@ -179,12 +188,12 @@ defmodule Ket.Test.FakeS3 do
     send_resp(conn, 200, xml)
   end
 
-  defp handle(:get_object, conn, _agent, %{mode: :hf}, bucket, key) do
+  defp handle(:get_object, conn, _agent, %{mode: :hf} = st, bucket, key) do
     if get_req_header(conn, "authorization") == [] do
       error(conn, 400, "MissingAuth")
     else
       # the CDN is another host: 127.0.0.1 when the client came in through localhost
-      host = if conn.host == "localhost", do: "127.0.0.1", else: "localhost"
+      host = st[:cdn_host] || if conn.host == "localhost", do: "127.0.0.1", else: "localhost"
       loc = "http://#{host}:#{conn.port}/_cdn/#{bucket}/#{key}?X-Cdn-Signature=abc"
       conn |> put_resp_header("location", loc) |> send_resp(302, "")
     end

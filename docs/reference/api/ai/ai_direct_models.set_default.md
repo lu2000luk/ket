@@ -19,7 +19,7 @@ PUT /api/v1/projects/{project_id}/ai/direct-models/default
 | Idempotent | yes |
 | MCP tool | [`ai_direct_models_set_default`](../../mcp/ai.md#ai_direct_models_set_default) |
 
-Sets "new catalog models allow direct access" (OD-57) for the project or, with env_id, an environment override;
+Sets "new catalog models allow direct access" for the project or, with env_id, an environment override;
 null clears it at that scope (an env then inherits the project's, the project falls back to off). While on,
 every catalog model without an explicit per-model choice can be requested directly as
 `<provider slug>/<upstream_model>`; an explicit off (ai_direct_models.set enabled false) still blocks, an

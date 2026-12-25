@@ -399,6 +399,9 @@ defmodule Ket.Analytics.Dialect.DuckDB do
   @impl true
   def md5_hex(x), do: "md5(#{x})"
 
+  @impl true
+  def sha256_hex(x), do: "sha256(#{x})"
+
   # the session time zone is UTC (`Ket.Analytics.DuckDB.Owner`), so the cast keeps UTC wall time
   @impl true
   def now64, do: "CAST(now() AS TIMESTAMP)"
@@ -451,6 +454,17 @@ defmodule Ket.Analytics.Dialect.DuckDB do
     text = "try(decode(CAST(#{col} AS BLOB)))"
 
     "coalesce(CAST(json_extract_string(CASE WHEN json_valid(#{text}) THEN #{text} END, #{path}) AS VARCHAR[]), [])"
+  end
+
+  # RFC 7396: a null in the patch removes the key
+  @impl true
+  def json_drop(col, keys, text?) do
+    patch = keys |> Map.new(&{&1, nil}) |> Jason.encode!() |> lit()
+
+    if text?,
+      do:
+        "CASE WHEN json_valid(#{col}) THEN CAST(json_merge_patch(#{col}, #{patch}) AS VARCHAR) ELSE #{col} END",
+      else: "json_merge_patch(#{col}, #{patch})"
   end
 
   @impl true

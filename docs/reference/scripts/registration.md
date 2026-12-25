@@ -6,7 +6,7 @@
 ### `Handler`
 
 Every hook property below is an accessor pair: `get x(): HookPoint<C>; set x(h: HookSlot<C, R>)`. Assigning registers the
-sync variant; `x.background = …` registers the async one (R-5). Requires TypeScript ≥ 5.1 (unrelated get/set types).
+sync variant; `x.background = …` registers the async one. Requires TypeScript ≥ 5.1 (unrelated get/set types).
 
 ```ts
 type Handler<C, R = void> = (ctx: C) => Awaitable<R>;
@@ -29,7 +29,7 @@ type HookSlot<C, R = void> = Handler<C, R> | HookDef<C, R> | undefined;
 ### `HookPoint`
 
 Reading a hook property returns its HookPoint. Assigning to the property registers the sync (awaited) variant;
-assigning to `.background` registers the async variant, which is never awaited and whose return value is ignored (R-5, §6.2).
+assigning to `.background` registers the async variant, which is never awaited and whose return value is ignored.
 
 ```ts
 interface HookPoint<C> { background: HookSlot<C> }
@@ -37,7 +37,7 @@ interface HookPoint<C> { background: HookSlot<C> }
 
 ### `HookDep`
 
-A ctx path a cached hook result depends on (§6.4). Validated per hook family at manifest extraction.
+A ctx path a cached hook result depends on. Validated per hook family at manifest extraction.
 
 ```ts
 type HookDep =
@@ -52,18 +52,18 @@ type HookDep =
 ```ts
 interface HookOptions<C = unknown> {
   timeoutMs?: number;
-  /** `.background` registrations only: run durably (retried, at-least-once, §10). Always-durable families ignore it. */
+  /** `.background` registrations only: run durably (retried, at-least-once). Always-durable families ignore it. */
   durable?: boolean;
   /** durable only, 1..20, default 5 */
   maxAttempts?: number;
   /** lower runs first; default 100 */
   priority?: number;
-  /** Prefilter evaluated server-side before invoking (KEX, 05 §3), e.g. "event.props.plan == 'free'" or "user.verified". */
+  /** Prefilter evaluated server-side before invoking (KEX), e.g. "event.props.plan == 'free'" or "user.verified". */
   when?: string;
   /** 0..1 deterministic sampling on the trigger id */
   sample?: number;
   /** Sync hooks with a result only: cache the result (return value + returned effects) until one of these ctx paths
-   *  changes, the script is redeployed or cacheTtlMs ends (§6.4, R-27). Declaring deps makes the bridge read-only.
+   *  changes, the script is redeployed or cacheTtlMs ends. Declaring deps makes the bridge read-only.
    *  Anything else the handler reads (time, net.fetch bodies, ctx.config without "config") can be stale until the TTL. */
   deps?: ReadonlyArray<HookDep>;
   /** with deps: max age of a cached result in ms, 1000..604800000 (7 d), default 86400000 (24 h) */
@@ -100,17 +100,21 @@ interface Capabilities {
   ai?: ReadonlyArray<"decide" | "complete" | "prompts">;
   flags?: "read" | "override" | "write";
   offers?: boolean;                                       // ctx.user.offers.grant / revoke
-  journeys?: boolean;                                     // journeys.enroll (permission messaging:send, R-28)
-  messaging?: boolean;                                    // messaging.send: transactional sends (permission messaging:send, R-28)
+  journeys?: boolean;                                     // journeys.enroll (permission messaging:send)
+  messaging?: boolean;                                    // messaging.send: transactional sends (permission messaging:send)
   pii?: boolean;                                          // receive raw PII-tagged props (else masked)
   experiments?: "read" | "write";                     // read: get/list/results/compute/power; write: analyze/start/stop/conclude
-  policies?: "read" | "write";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)
-  insights?: "read";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)
-  notify?: ReadonlyArray<string> | "*";               // integrations utils.notify may send through (12 §2.5)
-  adSpend?: "read" | "write";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)
-  annotations?: "read" | "write";                     // utils.annotations: read = list, write = create/update/delete (22 §20)
-  metrics?: "read";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)
-  railway?: "read" | "admin";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (27 §18.1; `all` gives read)
-  // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
+  policies?: "read" | "write";                        // policies.policy(k): read = assignment/explain, write = update
+  insights?: "read";                                  // insights.run / insights.export of saved insights and dashboards
+  notify?: ReadonlyArray<string> | "*";               // integrations utils.notify may send through
+  adSpend?: "read" | "write";                         // utils.adSpend: read = query, write = upsert and the source's state
+  annotations?: "read" | "write";                     // utils.annotations: read = list, write = create/update/delete
+  legal?: "read" | "write";                           // utils.legal: read = documents, status; write = issue, send
+  metrics?: "read";                                   // utils.metrics: KRM series, PromQL and monitors
+  railway?: "read" | "admin";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (`all` gives read)
+  ketPeers?: { [name: string]: "read" | "write" };    // utils.ket.connect(name): write also runs Ops that are not reads
+  obs?: "read";                                       // utils.obs: obs.query, PromQL, LogQL, TraceQL; includes metrics: "read"
+  cloudflare?: "read" | "admin";                      // utils.cloudflare: read = destinations, workers, edge log, Logpush jobs; admin = setWorkerExport (`all` gives read)
+  // No net or secrets entries: any host and any project secret are allowed.
 }
 ```

@@ -202,7 +202,10 @@ defmodule Ket.Ops.LiveMetrics.VariableValues do
 
   alias Ket.Error
   alias Ket.Krm.Read
+  alias Ket.Obs.{LogQL, PromQL}
   alias OpenApiSpex.Schema
+
+  @label_window_s 86_400
 
   defmodule Input do
     @moduledoc false
@@ -213,9 +216,22 @@ defmodule Ket.Ops.LiveMetrics.VariableValues do
       type: :object,
       properties: %{
         env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
-        kind: %Schema{type: :string, enum: ["krm_monitor", "krm_label"]},
+        kind: %Schema{
+          type: :string,
+          enum: ["krm_monitor", "krm_label", "prom_label", "loki_label"]
+        },
         metric: %Schema{type: :string, maxLength: 256, description: "krm_label: the metric"},
-        label: %Schema{type: :string, maxLength: 256, description: "krm_label: the label"}
+        label: %Schema{
+          type: :string,
+          maxLength: 256,
+          description: "krm_label, prom_label, loki_label: the label"
+        },
+        query: %Schema{
+          type: :string,
+          maxLength: 4096,
+          description:
+            "prom_label, loki_label: the series or stream selector whose values are listed (default: all)"
+        }
       },
       required: [:env_id, :kind],
       additionalProperties: false
@@ -251,13 +267,16 @@ defmodule Ket.Ops.LiveMetrics.VariableValues do
     description: """
     The values a dashboard param with a source can take: krm_monitor lists the environment's KRM monitors (value
     the krm_ id, label the name, with their state), krm_label the values of one label of a KRM metric from the
-    series catalog (at most 1000, sorted). Node boards use them for their $monitor and $target variables.
+    series catalog, prom_label and loki_label the values of a label of the metrics (PromQL names) or logs of the
+    last 24 hours that `query` selects (at most 1000, sorted). Node boards use them for their $monitor and $target
+    variables, imported Grafana dashboards for label_values().
     """,
     permission: "analytics:read",
     scope: :environment,
     input: Input,
     output: Output,
     http: {:get, "/api/v1/environments/:env_id/dashboards/variable-values"},
+    pii_output: true,
     risk: :read,
     toolset: :insights,
     examples: [
@@ -289,6 +308,35 @@ defmodule Ket.Ops.LiveMetrics.VariableValues do
     end
   end
 
+  def run(actor, %{kind: kind, label: l} = input, opts)
+      when kind in ["prom_label", "loki_label"] and is_binary(l) and l != "" do
+    q = input.query || ""
+    now = DateTime.utc_now()
+    window = %{from: DateTime.add(now, -@label_window_s), to: now}
+
+    mask =
+      if Ket.Authz.can?(actor, "pii:read", opts[:target]),
+        do: [mask_pii: false],
+        else: [mask_pii: true, masked_keys: opts[:mask_pii] || MapSet.new()]
+
+    read = Keyword.take(opts, [:conn, :database]) ++ mask
+    env = opts[:target].env_id
+
+    with {:ok, values} <- label_values(kind, env, l, q, window, read) do
+      {:ok,
+       %{values: values |> Enum.take(1000) |> Enum.map(&%{value: &1, label: &1, state: nil})}}
+    end
+  end
+
+  def run(_actor, %{kind: kind}, _opts) when kind in ["prom_label", "loki_label"],
+    do: {:error, Error.new(:invalid_input, "#{kind} needs label")}
+
   def run(_actor, _input, _opts),
     do: {:error, Error.new(:invalid_input, "krm_label needs metric and label")}
+
+  defp label_values("prom_label", env, l, q, window, read),
+    do: PromQL.label_values(env, l, if(q == "", do: [], else: [q]), window, read)
+
+  defp label_values("loki_label", env, l, q, window, read),
+    do: LogQL.label_values(env, l, %{query: q, window: window}, read)
 end

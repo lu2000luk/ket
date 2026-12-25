@@ -41,6 +41,7 @@ defmodule Ket.Railway.Edge do
   alias Ket.Integrations.Integration
   alias Ket.Krm.Ingest
   alias Ket.Railway.{Budget, Client, Env, Kind}
+  alias Ket.Traces.Edge, as: Match
   alias Ket.Traces.{Read, Settings, Store}
 
   @modes ~w(off kept errors all)
@@ -66,7 +67,8 @@ defmodule Ket.Railway.Edge do
   @columns """
   toUnixTimestamp64Milli(ts), edge_request_id, toString(request_id), service_id, deployment_id, replica_id, method,
   path, host, status, total_ms, upstream_ms, edge_region, upstream_address, upstream_proto, downstream_proto,
-  upstream_errors, response_details, ip, user_agent, rx_bytes, tx_bytes, edge_only
+  upstream_errors, response_details, ip, user_agent, rx_bytes, tx_bytes, edge_only, edge_kind, cache_status,
+  security_action, worker_script
   """
 
   @doc "The edge sync modes, in order of what they store."
@@ -299,7 +301,7 @@ defmodule Ket.Railway.Edge do
 
     case ids do
       [] -> {:ok, %{}}
-      _ -> match(ctx.read, ids, w.from - @match_slack_ms, w.to + @match_slack_ms)
+      _ -> Match.match(ids, w.from - @match_slack_ms, w.to + @match_slack_ms, ctx.read)
     end
   end
 
@@ -553,23 +555,11 @@ defmodule Ket.Railway.Edge do
   @doc false
   def kept_sql do
     """
-    SELECT toString(env_id), edge_request_id, deployment_id, toString(request_id), toString(user_id), retention_days,
-      trace_id, toUnixTimestamp64Milli(ts)
+    SELECT #{Match.columns()}
     FROM request_traces
     WHERE ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC') AND ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')
       AND edge_kind = 'railway' AND edge_request_id != ''
     ORDER BY ts LIMIT 10000
-    """
-  end
-
-  @doc false
-  def match_sql do
-    """
-    SELECT toString(env_id), edge_request_id, deployment_id, toString(request_id), toString(user_id), retention_days,
-      trace_id, toUnixTimestamp64Milli(ts)
-    FROM request_traces
-    WHERE ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC') AND ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')
-      AND edge_request_id IN {ids:Array(String)}
     """
   end
 
@@ -584,14 +574,9 @@ defmodule Ket.Railway.Edge do
 
   defp kept_traces(ctx, w) do
     params = %{"from" => w.from, "to" => w.to}
-    with {:ok, rows} <- query(ctx.read, kept_sql(), params), do: {:ok, Enum.map(rows, &trace/1)}
-  end
 
-  defp match(ro, ids, from, to) do
-    params = %{"from" => from, "to" => to, "ids" => ids}
-
-    with {:ok, rows} <- query(ro, match_sql(), params),
-         do: {:ok, rows |> Enum.map(&trace/1) |> Map.new(&{&1.edge_request_id, &1})}
+    with {:ok, rows} <- query(ctx.read, kept_sql(), params),
+         do: {:ok, Enum.map(rows, &Match.trace/1)}
   end
 
   defp matched_ids(_ctx, [], _w), do: {:ok, MapSet.new()}
@@ -602,19 +587,6 @@ defmodule Ket.Railway.Edge do
 
     with {:ok, rows} <- query(ctx.read, matched_sql(), params),
          do: {:ok, MapSet.new(rows, &hd/1)}
-  end
-
-  defp trace([env, eid, dep, rid, user, retention, tid, ts]) do
-    %{
-      env: Ket.ID.encode("env", Ecto.UUID.dump!(to_string(env))),
-      edge_request_id: eid,
-      deployment_id: dep,
-      request_id: Ecto.UUID.dump!(to_string(rid)),
-      user_id: Ecto.UUID.dump!(to_string(user)),
-      retention_days: int(retention),
-      trace_id: tid,
-      ts: int(ts)
-    }
   end
 
   # --- rows ---------------------------------------------------------------------------------------------------------
@@ -842,7 +814,11 @@ defmodule Ket.Railway.Edge do
       c.user_agent,
       c.rx_bytes,
       c.tx_bytes,
-      c.edge_only
+      c.edge_only,
+      c.edge_kind,
+      "",
+      "",
+      ""
     ]
 
   @doc "A stored row as the API shows it; `mask_pii: true` leaves out the IP and masks the user agent."
@@ -871,14 +847,21 @@ defmodule Ket.Railway.Edge do
           ua,
           rx,
           tx,
-          edge_only
+          edge_only,
+          kind,
+          cache,
+          security,
+          worker
         ],
         opts
       ) do
     mask? = Keyword.get(opts, :mask_pii, false)
+    # a Cloudflare row keeps what has no column of its own as JSON in response_details (28 §11.2)
+    cloudflare = if kind == "cloudflare", do: cloudflare(details, cache, security, worker)
 
     %{
       edge_request_id: eid,
+      edge_kind: kind,
       request_id: req_id(rid),
       ts: ts |> int() |> DateTime.from_unix!(:millisecond),
       service_id: blank(sid),
@@ -895,7 +878,8 @@ defmodule Ket.Railway.Edge do
       upstream_proto: blank(uproto),
       downstream_proto: blank(dproto),
       upstream_errors: blank(errs),
-      response_details: blank(details),
+      response_details: if(cloudflare, do: nil, else: blank(details)),
+      cloudflare: cloudflare,
       ip: if(mask?, do: nil, else: blank(ip)),
       user_agent: if(mask? and blank(ua), do: PII.mask(ua), else: blank(ua)),
       rx_bytes: int(rx),
@@ -903,6 +887,35 @@ defmodule Ket.Railway.Edge do
       edge_only: int(edge_only) == 1
     }
   end
+
+  defp cloudflare(details, cache, security, worker) do
+    d =
+      case Jason.decode(details || "") do
+        {:ok, %{} = d} -> d
+        _ -> %{}
+      end
+
+    %{
+      zone: d["zone"],
+      parent_ray_id: d["parent_ray_id"],
+      cache_status: blank(cache),
+      origin_status: d["origin_status"],
+      ttfb_ms: d["ttfb_ms"],
+      tls_protocol: d["tls_protocol"],
+      security_action: blank(security),
+      security_source: d["security_source"],
+      security_rule: d["security_rule"],
+      security_rule_id: d["security_rule_id"],
+      worker_script: blank(worker),
+      worker_status: d["worker_status"],
+      worker_subrequest: d["worker_subrequest"] == true,
+      worker_cpu_ms: ms_of(d["worker_cpu_us"]),
+      worker_wall_ms: ms_of(d["worker_wall_us"])
+    }
+  end
+
+  defp ms_of(us) when is_number(us), do: us / 1000
+  defp ms_of(_), do: nil
 
   @doc """
   `railway_edge.http_log`: the edge HTTP log of `env_id` by edge request id or `req_` id; a kept request without a

@@ -1,7 +1,9 @@
 defmodule Ket.Git.Repository do
   @moduledoc """
   A project's git repository (`git_repos`, 03 §21.3). `settings`: `protected` (branch globs, `*` only: no
-  non-fast-forward push and no delete) and `max_branches` (default 100).
+  non-fast-forward push and no delete) and `max_branches` (default 100). `forge_url` set means the primary repository
+  is on a forge (14 §7.1, `Ket.GitSource`): this one follows it and refuses every other write. Until `frozen_until`
+  the repository moves between the two (14 §7.6) and takes no write but the move's.
   """
   use Ket.ID.Schema, prefix: "repo"
 
@@ -11,6 +13,8 @@ defmodule Ket.Git.Repository do
     field :project_id, Ket.ID.Type, prefix: "prj"
     field :default_branch, :string, default: "main"
     field :settings, Ket.Types.JSON, default: %{}
+    field :forge_url, :string
+    field :frozen_until, :utc_datetime_usec
     timestamps()
   end
 end

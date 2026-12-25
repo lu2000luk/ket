@@ -222,6 +222,47 @@ describe("script editor", () => {
     );
   });
 
+  it("a save the forge took as a pull request keeps the edits and their base", async () => {
+    const commits: OpInput[] = [];
+    const a = api({
+      "git_commits.create": (i) => {
+        commits.push(i);
+        return {
+          branch: "env/production",
+          commit: { sha: "c".repeat(40) },
+          messages: [],
+          forge: {
+            pull_request: {
+              id: "fpr_1",
+              number: 42,
+              url: "https://github.com/acme/app/pull/42",
+              target_branch: "production",
+            },
+          },
+        };
+      },
+    });
+    const { findByLabelText, findByText, getByRole, queryByText, user } = renderRoute(
+      "/acme/app/production/scripts/hello",
+      { api: a },
+    );
+    const code = (await findByLabelText(
+      "Editor: index.ts",
+      {},
+      { timeout: 5000 },
+    )) as HTMLTextAreaElement;
+    await user.clear(code);
+    await user.type(code, "mine");
+    await user.click(getByRole("button", { name: "Save (1)" }));
+    expect(await findByText(/production is unchanged: pull request #42/)).toBeTruthy();
+    expect(getByRole("button", { name: "Open pull request" })).toBeTruthy();
+    expect(queryByText(/^Committed/)).toBeNull();
+    expect(code.value).toBe("mine");
+    await user.click(getByRole("button", { name: "Save (1)" }));
+    await waitFor(() => expect(commits).toHaveLength(2));
+    expect(commits[1]).toMatchObject({ parent: HEAD });
+  });
+
   it("a branch without the script starts from the template", async () => {
     const { findByLabelText, findByRole } = renderRoute(
       "/acme/app/production/scripts/hello?branch=main",
@@ -391,7 +432,7 @@ describe("invocations", () => {
       { api: a },
     );
     expect(await findByText("x is undefined")).toBeTruthy();
-    await user.click(await findByRole("button", { name: /Open invocation inv_1/ }));
+    await user.click(await findByRole("button", { name: /^(?!More).*Open invocation inv_1/ }));
     expect(await findByText("boom line")).toBeTruthy();
     expect(await findByText("kv.get")).toBeTruthy();
     await user.click(await findByRole("button", { name: "Replay" }));
@@ -452,7 +493,7 @@ describe("invocations: one view", () => {
     expect(await findByText("Over 1 s")).toBeTruthy();
     await user.type(getByRole("searchbox", { name: "Search" }), "TypeErr");
     await waitFor(() => expect(calls.at(-1)).toMatchObject({ q: "TypeErr" }));
-    expect(await findByRole("button", { name: /Open invocation inv_1/ })).toBeTruthy();
+    expect(await findByRole("button", { name: /^(?!More).*Open invocation inv_1/ })).toBeTruthy();
 
     // All logs is a toggle in the same bar: run-only chips go, log lines come with their run
     await user.click(getByRole("button", { name: "All logs" }));
@@ -696,6 +737,34 @@ describe("configs, secrets, jobs", () => {
         value: "sk_new",
       }),
     );
+  });
+
+  it("a secret's row menu holds its buttons, and deleting from it asks for the name", async () => {
+    const deleted: OpInput[] = [];
+    const a = api({
+      "secrets.list": () => ({
+        secrets: [{ id: "sec_1", name: "STRIPE_KEY", values: [] }],
+        next: null,
+      }),
+      "secrets.delete": (i) => {
+        deleted.push(i);
+        return {};
+      },
+    });
+    const { findByRole, findByText, user } = renderRoute("/acme/app/production/secrets", {
+      api: a,
+    });
+    await user.pointer({ target: await findByText("STRIPE_KEY"), keys: "[MouseRight]" });
+    const menu = within(await findByRole("menu"));
+    menu.getByRole("menuitem", { name: "Copy name" });
+    await user.click(menu.getByRole("menuitem", { name: "Delete" }));
+    const dialog = within(await findByRole("alertdialog"));
+    const go = dialog.getByRole<HTMLButtonElement>("button", { name: /^Delete/ });
+    expect(go.disabled).toBe(true);
+    expect(deleted).toEqual([]);
+    await user.type(dialog.getByRole("textbox"), "STRIPE_KEY");
+    await user.click(go);
+    await waitFor(() => expect(deleted).toEqual([{ project_id: "prj_app", name: "STRIPE_KEY" }]));
   });
 
   it("runs a schedule now and retries a dead letter", async () => {

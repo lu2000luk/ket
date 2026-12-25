@@ -1,6 +1,6 @@
 defmodule Ket.CLI.Backup do
   @moduledoc """
-  `ket backup create|list|inspect|verify|restore` (13 §9). `inspect`, `verify` and `list` need no running node or
+  `ket backup create|list|inspect|verify|restore|check` (13 §9). `inspect`, `verify` and `list` need no running node or
   app DB; `create` and `restore` run in this process against the configured app DB and analytics database on a
   stopped instance (the dead-instance path), `create` goes through the running node when one heartbeats.
 
@@ -15,6 +15,10 @@ defmodule Ket.CLI.Backup do
     * `restore <file|url> [--mode dry_run|empty|replace] [--scope …] [--resume <rst_id>] [--yes]
       [--accept-unauthenticated] [--skip-preverify] [--skip-pre-restore] [--keyring-out <path>]`
       (`Ket.Backups.Restore`, 13 §8): refused while a node heartbeats (use `restores.create` there).
+    * `check [--against <file>] [--checksum-max N] [--json]` (`Ket.Backups.Check`, 13 §8.8): whether this instance is
+      ready to serve after a restore (schema, vault keys, readable analytics, script bundles), and with `--against`,
+      whether it holds what the `--json` report of another instance says: rows, event checksums, flag evaluations,
+      deployments, refused then while a node heartbeats. Exit code 3 when something is wrong.
 
   Keys: the keyring/KMS of the boot config (`KET_ENCRYPTION_KEYS`, `KET_KMS_URI`), the passphrase from
   `KET_BACKUP_PASSPHRASE` (env or `KET_SECRETS_DIR`) or a hidden prompt. Sources: a path, a `file://` URL or a
@@ -25,7 +29,7 @@ defmodule Ket.CLI.Backup do
   """
 
   alias Ket.Analytics.Migrate
-  alias Ket.Backups.{Destination, Format, Restore, URL}
+  alias Ket.Backups.{Check, Destination, Format, Restore, URL}
   alias Ket.CLI.{Prompt, Remote}
   alias Ket.ObjectStore.S3
 
@@ -52,13 +56,16 @@ defmodule Ket.CLI.Backup do
     json: :boolean
   ]
 
+  @check [against: :string, checksum_max: :integer, json: :boolean]
+
   @doc "The usage line."
   @spec usage() :: String.t()
   def usage,
     do:
       "create [--scope S] [--to URL] [--compress A:L] [--encrypt E] [--include K=V,...] | list [--from URL] | " <>
         "inspect <file|url> [--json] | verify <file|url> [--deep] [--json] [--allow-dev-format] | " <>
-        "restore <file|url> [--mode dry_run|empty|replace] [--scope S] [--resume RST] [--yes]"
+        "restore <file|url> [--mode dry_run|empty|replace] [--scope S] [--resume RST] [--yes] | " <>
+        "check [--against REPORT] [--checksum-max N] [--json]"
 
   @doc "Runs a `backup` subcommand with the env (secrets dir applied by the caller); returns the exit code."
   @spec run([String.t()], map, keyword) :: non_neg_integer
@@ -102,6 +109,19 @@ defmodule Ket.CLI.Backup do
 
       _ ->
         usage_error("usage: ket backup " <> usage(), opts)
+    end
+  end
+
+  def run(["check" | args], _env, opts) do
+    case OptionParser.parse(args, strict: @check) do
+      {flags, [], []} ->
+        check(flags, opts)
+
+      _ ->
+        usage_error(
+          "usage: ket backup check [--against <file>] [--checksum-max <rows>] [--json]",
+          opts
+        )
     end
   end
 
@@ -240,8 +260,7 @@ defmodule Ket.CLI.Backup do
           failed(e, opts)
 
         {:error, message} ->
-          Prompt.status(:error, message, opts)
-          1
+          Remote.unreachable(message, opts)
       end
     end
   end
@@ -460,6 +479,115 @@ defmodule Ket.CLI.Backup do
     end
   end
 
+  # --- check ------------------------------------------------------------------------------------------------------
+
+  defp check(flags, opts) do
+    with {:ok, expected} <- expected(flags[:against]),
+         :ok <- repo(opts),
+         :ok <- quiet(flags) do
+      side = analytics_side(opts, :source)
+
+      try do
+        report =
+          Check.report(side,
+            now: expected && expected["now"],
+            checksum_max: flags[:checksum_max]
+          )
+
+        closed =
+          if side,
+            do: [],
+            else: [
+              "the analytics database did not open, so it was not checked: start it and check KET_CH_URL or " <>
+                "KET_DORIS_URL (ket doctor names the reason); DuckDB opens only while Ket is stopped"
+            ]
+
+        found =
+          closed ++
+            Check.problems(report) ++ if(expected, do: Check.compare(expected, report), else: [])
+
+        print_check(report, found, expected, flags, opts)
+        if found == [], do: 0, else: 3
+      after
+        if side, do: Migrate.close(side)
+      end
+    else
+      {:error, %Ket.Error{} = e} -> failed(e, opts)
+      {:error, message} -> usage_error(message, opts)
+    end
+  end
+
+  defp expected(nil), do: {:ok, nil}
+
+  # sobelow_skip ["Traversal.FileModule"]
+  # the operator's own CLI argument, read on their own machine
+  defp expected(path) do
+    with {:ok, text} <- File.read(path),
+         {:ok, %{"tables" => %{}, "now" => _} = report} <- Jason.decode(text) do
+      {:ok, report}
+    else
+      {:error, reason} when is_atom(reason) ->
+        {:error, "--against #{path}: #{:file.format_error(reason)}"}
+
+      _ ->
+        {:error, "--against #{path}: not a report of `ket backup check --json`"}
+    end
+  end
+
+  # rows a running node writes would show up as differences
+  defp quiet(flags) do
+    case flags[:against] && running_reason() do
+      nil -> :ok
+      reason -> {:error, reason <> " (stop Ket before comparing it with a report)"}
+    end
+  end
+
+  defp print_check(report, found, expected, flags, opts) do
+    if flags[:json] do
+      IO.puts(Jason.encode!(Map.put(report, "problems", found), pretty: true))
+    else
+      rows = report["tables"] |> Map.values() |> Enum.sum()
+
+      events =
+        for {_, %{"rows" => n}} <- report["analytics"] || %{}, reduce: 0, do: (acc -> acc + n)
+
+      flag_count = for {_, %{"flags" => n}} <- report["flags"], reduce: 0, do: (acc -> acc + n)
+
+      Prompt.status(
+        :info,
+        "#{rows} rows in the app DB, #{events} in the analytics database, #{flag_count} flags, " <>
+          "#{map_size(report["scripts"])} live deployments",
+        opts
+      )
+
+      warn_counted(report, expected || %{}, opts)
+
+      for m <- found, do: Prompt.status(:error, m, opts)
+
+      ok =
+        if path = flags[:against],
+          do: "nothing is missing against #{path}",
+          else: "ready to serve"
+
+      if found == [], do: Prompt.status(:ok, ok, opts)
+    end
+  end
+
+  defp warn_counted(report, expected, opts) do
+    case Enum.uniq(Check.only_counted(report) ++ Check.only_counted(expected)) do
+      [] ->
+        :ok
+
+      tables ->
+        Prompt.status(
+          :warn,
+          "only counted, their values were not compared: #{Enum.join(tables, ", ")} " <>
+            "(raise --checksum-max above their rows, for the --against report too)",
+          opts
+        )
+    end
+  end
+
   # --- shared -----------------------------------------------------------------------------------------------------
 
   defp parse_scope("instance"),
@@ -618,9 +746,9 @@ defmodule Ket.CLI.Backup do
     end
   end
 
-  defp failed(%{code: code, message: message}, opts) do
-    Prompt.status(:error, message, opts)
-    exit_code(code)
+  defp failed(%Ket.Error{} = e, opts) do
+    Prompt.error(e, opts)
+    exit_code(e.code)
   end
 
   defp exit_code(code)
@@ -634,7 +762,12 @@ defmodule Ket.CLI.Backup do
   defp exit_code(_), do: 1
 
   defp usage_error(message, opts) do
-    Prompt.status(:error, message, opts)
+    Prompt.status(
+      :error,
+      message,
+      Keyword.put_new(opts, :fix, "`ket help backup` lists the flags")
+    )
+
     2
   end
 

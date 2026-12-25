@@ -58,6 +58,8 @@ interface PickerCommon {
   searchPlaceholder?: string;
   /** shown when the filter matches nothing */
   empty?: string;
+  /** the filter text as it changes: a caller with more options than it loaded asks the server for the matches */
+  onSearch?: (query: string) => void;
   disabled?: boolean;
   size?: "sm" | "default" | "lg";
   className?: string;
@@ -84,6 +86,7 @@ export function Picker(props: PickerProps): React.ReactElement {
     className,
     id,
     chips,
+    onSearch,
   } = props;
   const selected = props.multiple ? props.value : props.value == null ? [] : [props.value];
   const [order, setOrder] = useState<string[]>(() => pickerOrder(options, selected));
@@ -146,12 +149,13 @@ export function Picker(props: PickerProps): React.ReactElement {
         const o = by.get(v);
         return [o?.label, o?.hint, v].some((s) => s?.toLowerCase().includes(q));
       }}
+      onInputValueChange={onSearch}
       disabled={disabled}
       autoHighlight
     >
       <Combobox.Trigger
         id={id}
-        aria-label={summary ? `${label}: ${summary}` : label}
+        aria-label={summary && summary !== label ? `${label}: ${summary}` : label}
         data-slot="picker-trigger"
         className={cn(selectTriggerVariants({ size }), "min-w-0", className)}
       >

@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0233_script_invocation_external.sql (11 §6.1).
+-- ket:noop external_ref is in the script_invocations CREATE TABLE of 0057, runtime is text there

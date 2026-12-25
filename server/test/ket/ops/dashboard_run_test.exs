@@ -435,6 +435,13 @@ defmodule Ket.Ops.DashboardRunTest do
              "#{key}: #{op} input #{inspect(input)} does not fit"
     end
 
+    # a dashboard may be in minutes or years, imported numbers may not
+    for {i, expected} <- [{"minute", "hour"}, {"year", "month"}],
+        key <- ["cap.overview", "uptime.monitors"] do
+      calls = Runner.widget_calls(key, %{}, %{w | interval: i}, {%{}, t})
+      assert [^expected] = for({_, %{"interval" => got}} <- calls, do: got)
+    end
+
     # the KPI strip of every metric
     for m <- Widgets.kpis() do
       assert [_ | _] = Runner.widget_calls("kpi", %{"metric" => m}, w, {%{}, t}),

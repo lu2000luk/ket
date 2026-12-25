@@ -5,6 +5,11 @@
 
 | Operation | Route | Summary |
 |---|---|---|
+| [`cloudflare_crons.list`](cloudflare_crons.list.md) | `GET /api/v1/environments/{env_id}/cloudflare/crons` | List the Cron Triggers of tracked Workers |
+| [`cloudflare_metrics.backfill`](cloudflare_metrics.backfill.md) | `POST /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/backfill` | Read a Worker's metric history from Cloudflare |
+| [`cloudflare_metrics.streams`](cloudflare_metrics.streams.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/streams` | Cloudflare metrics polling: streams, budget, tracked Workers |
+| [`cloudflare_workers.track`](cloudflare_workers.track.md) | `POST /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/workers` | Track a Cloudflare Worker's metrics |
+| [`cloudflare_workers.untrack`](cloudflare_workers.untrack.md) | `DELETE /api/v1/orgs/{org_id}/integrations/{id}/cloudflare/workers/{script}` | Stop tracking a Cloudflare Worker |
 | [`krm.config_ack`](krm.config_ack.md) | `POST /api/v1/environments/{env_id}/krm/agent/config/ack` | KRM agent config ack |
 | [`krm.config_poll`](krm.config_poll.md) | `GET /api/v1/environments/{env_id}/krm/agent/config` | KRM agent config long poll |
 | [`krm.hello`](krm.hello.md) | `POST /api/v1/environments/{env_id}/krm/agent/hello` | KRM agent hello |
@@ -17,6 +22,7 @@
 | [`krm_config.update`](krm_config.update.md) | `PATCH /api/v1/environments/{env_id}/krm-monitors/{monitor}/config` | Change a KRM monitor's own config overrides |
 | [`krm_config.validate`](krm_config.validate.md) | `POST /api/v1/environments/{env_id}/krm-config/validate` | Validate a KRM config |
 | [`krm_config.versions`](krm_config.versions.md) | `GET /api/v1/environments/{env_id}/krm-monitors/{monitor}/config/versions` | List a KRM monitor's config versions |
+| [`krm_downloads.list`](krm_downloads.list.md) | `GET /api/v1/environments/{env_id}/krm-downloads` | List the KRM binaries this Ket serves |
 | [`krm_enrollment.create`](krm_enrollment.create.md) | `POST /api/v1/environments/{env_id}/krm-enrollment-keys` | Create a KRM enrollment key |
 | [`krm_enrollment.list`](krm_enrollment.list.md) | `GET /api/v1/environments/{env_id}/krm-enrollment-keys` | List KRM enrollment keys |
 | [`krm_enrollment.revoke`](krm_enrollment.revoke.md) | `DELETE /api/v1/environments/{env_id}/krm-enrollment-keys/{key_id}` | Revoke a KRM enrollment key |
